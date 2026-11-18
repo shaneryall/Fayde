@@ -94,7 +94,10 @@ The Python interface follows the command line:
   `detect`, are 1-based, as in FITS and in the command-line report.
 - The `header` argument accepts a dictionary, a list of header cards, or an
   `astropy.io.fits.Header`. The WCS argument of `verify`, `refit`, and `stars_at` accepts the
-  same types.
+  same types, as do the `previous_wcs` and `previous_header` options of the solve methods. To
+  solve the next frame of a pass, pass the earlier frame's `wcs_cards` and header with these
+  options. For more information, see
+  [Solve the next frame of a pass](usage.md#solve-the-next-frame-of-a-pass).
 - The `instrument` argument accepts a profile dictionary or the path to a profile file.
   The `detect` function also takes `instrument` or `instrument_path`. During detection, Fayde
   applies the profile's `charge_transfer` and `periodic_pattern` corrections. For more

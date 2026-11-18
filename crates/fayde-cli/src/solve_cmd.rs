@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use fayde_api::{
-    build_request, AtCheck, AtPosition, ImageRequestError, Operation, PreparedImage,
+    build_request, AtCheck, AtPosition, ImageRequestError, Operation, PreparedImage, PreviousFrame,
     RequestOptions, Solver,
 };
 use fayde_core::{PixelConvention, PixelPos, SkyPos};
@@ -54,6 +54,8 @@ const KNOWN: &[&str] = &[
     "max-stars",
     "o",
     "output",
+    "previous-wcs",
+    "previous-header",
 ];
 const FLAGS: &[&str] = &[
     "no-priors",
@@ -99,7 +101,16 @@ pub(crate) fn run(args: &[&str], mode: Mode) -> Result<(), String> {
         return solve_once(&o, mode, None);
     };
     crate::check_output_path(path)?;
-    for key in ["wcs", "sources", "image", "header", "instrument", "ucac4"] {
+    for key in [
+        "wcs",
+        "sources",
+        "image",
+        "header",
+        "instrument",
+        "ucac4",
+        "previous-wcs",
+        "previous-header",
+    ] {
         if let Some(input) = o.get(key) {
             crate::check_output_against_input(path, input, &format!("the --{key} input"))?;
         }
@@ -130,7 +141,12 @@ fn solve_once(
     mode: Mode,
     out_path: Option<&str>,
 ) -> Result<(), String> {
+    let previous = match mode {
+        Mode::Solve => previous_frame(o)?,
+        Mode::Verify | Mode::Refit => None,
+    };
     let mut opts = request_options(o)?;
+    opts.previous = previous;
     let start = |warnings: &[String]| -> Result<(Solver, Operation), String> {
         for w in warnings {
             eprintln!("fayde: warning: {w}");
@@ -365,7 +381,28 @@ fn request_options(o: &HashMap<String, String>) -> Result<RequestOptions, String
         relax_priors_on_failure: o.contains_key("relax-priors-on-failure"),
         header,
         instrument,
+        previous: None,
     })
+}
+
+fn previous_frame(o: &HashMap<String, String>) -> Result<Option<PreviousFrame>, String> {
+    let header_of = |p: &String| -> Result<fayde_wcs::Header, String> {
+        Ok(FitsFile::open(p)
+            .map_err(|e| format!("{p}: {e}"))?
+            .primary()
+            .header
+            .clone())
+    };
+    match (o.get("previous-wcs"), o.get("previous-header")) {
+        (None, None) => Ok(None),
+        (None, Some(_)) => Err("--previous-header goes with --previous-wcs".into()),
+        (Some(wcs), header) => Ok(Some(PreviousFrame {
+            wcs: header_of(wcs)?,
+            header: header
+                .map(|p| fayde_fits::read_image_header(p).map_err(|e| format!("{p}: {e}")))
+                .transpose()?,
+        })),
+    }
 }
 
 fn write_solution(path: &str, sol: &Solution, req: &SolveRequest) -> Result<(), String> {
@@ -399,8 +436,11 @@ fn write_solution(path: &str, sol: &Solution, req: &SolveRequest) -> Result<(), 
 fn unused_options(o: &HashMap<String, String>, mode: Mode) {
     let (name, unused): (&str, &[&str]) = match mode {
         Mode::Solve => return,
-        Mode::Verify => ("verify", &["index", "o", "output"]),
-        Mode::Refit => ("refit", &["index"]),
+        Mode::Verify => (
+            "verify",
+            &["index", "o", "output", "previous-wcs", "previous-header"],
+        ),
+        Mode::Refit => ("refit", &["index", "previous-wcs", "previous-header"]),
     };
     for k in unused.iter().filter(|k| o.contains_key(**k)) {
         let dashes = if k.len() == 1 { "-" } else { "--" };

@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use fayde_api::{
-    build_request, AtCheck, AtPosition, Operation, PreparedImage, Report, RequestOptions,
-    Solver as ApiSolver,
+    build_request, AtCheck, AtPosition, Operation, PreparedImage, PreviousFrame, Report,
+    RequestOptions, Solver as ApiSolver,
 };
 use fayde_core::{PixelConvention, SkyPos};
 use fayde_fits::InstrumentProfile;
@@ -66,6 +66,8 @@ struct Opts {
     instrument: Option<Value>,
     instrument_path: Option<String>,
     wcs: Option<HeaderIn>,
+    previous_wcs: Option<HeaderIn>,
+    previous_header: Option<HeaderIn>,
     #[serde(default)]
     origin: u8,
     wcs_sigma_arcsec: Option<f64>,
@@ -277,6 +279,14 @@ fn request_options(o: &Opts) -> Result<RequestOptions, String> {
         relax_priors_on_failure: o.relax_priors_on_failure,
         header: o.header.as_ref().map(HeaderIn::to_header).transpose()?,
         instrument,
+        previous: match (&o.previous_wcs, &o.previous_header) {
+            (None, None) => None,
+            (None, Some(_)) => return Err("previous_header goes with previous_wcs".into()),
+            (Some(w), h) => Some(PreviousFrame {
+                wcs: w.to_header()?,
+                header: h.as_ref().map(HeaderIn::to_header).transpose()?,
+            }),
+        },
     })
 }
 
@@ -401,6 +411,9 @@ impl Solver {
             }
             None => return Err(err("stars_at needs wcs")),
         };
+        if o.previous_wcs.is_some() || o.previous_header.is_some() {
+            return Err(err("previous_wcs and previous_header are solve options"));
+        }
         let opts = request_options(&o).map_err(|e| err(&e))?;
         let at = AtCheck {
             wcs_sigma_arcsec: o.wcs_sigma_arcsec,
@@ -433,6 +446,11 @@ fn operation(mode: &str, o: &Opts) -> PyResult<Operation> {
         (None, "solve") => Operation::Solve,
         (None, _) => return Err(PyValueError::new_err(format!("unknown mode {mode}"))),
     };
+    if mode != "solve" && (o.previous_wcs.is_some() || o.previous_header.is_some()) {
+        return Err(PyValueError::new_err(
+            "previous_wcs and previous_header are solve options",
+        ));
+    }
     if o.wcs_sigma_arcsec.is_some() || o.search_radius_arcsec.is_some() || o.max_stars.is_some() {
         return Err(PyValueError::new_err(
             "wcs_sigma_arcsec, search_radius_arcsec and max_stars are stars_at options",

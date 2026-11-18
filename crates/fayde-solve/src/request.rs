@@ -126,6 +126,7 @@ pub struct SolveRequest {
     pub sources: Vec<Source>,
     pub priors: Priors,
     pub policy: Policy,
+    pub previous: Option<Wcs>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -144,6 +145,7 @@ pub enum SolveMethod {
     PairSeeds,
     PatternHash,
     Refit,
+    Sequence,
 }
 
 #[derive(Debug, Clone, PartialEq)]

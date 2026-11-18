@@ -24,10 +24,14 @@ fn ucac4_dir() -> PathBuf {
 }
 
 fn truth() -> TanWcs {
+    truth_at(CENTRE)
+}
+
+fn truth_at(centre: (f64, f64)) -> TanWcs {
     let s = SCALE / 3600.0;
     let (sr, cr) = ROLL.to_radians().psin_cos();
     TanWcs::new(
-        SkyPos::from_degrees(CENTRE.0, CENTRE.1).unwrap(),
+        SkyPos::from_degrees(centre.0, centre.1).unwrap(),
         PixelPos::new((W as f64 - 1.0) / 2.0, (W as f64 - 1.0) / 2.0),
         [[-s * cr, s * sr], [s * sr, s * cr]],
     )
@@ -35,8 +39,12 @@ fn truth() -> TanWcs {
 }
 
 fn render(path: &Path, header: &[String]) {
+    render_with(path, header, &truth());
+}
+
+fn render_with(path: &Path, header: &[String], wcs: &TanWcs) {
     let cat = Ucac4Catalog::open(ucac4_dir()).unwrap();
-    let wcs = truth();
+    let wcs = *wcs;
     let q = StarQuery {
         epoch: Epoch::julian_year(2025.0),
         mag_max: Some(15.5),
@@ -109,6 +117,10 @@ fn fayde(args: &[&str]) -> (Value, std::process::ExitStatus, String) {
 }
 
 fn check_solution(r: &Value) {
+    check_solution_against(r, &truth());
+}
+
+fn check_solution_against(r: &Value, truth: &TanWcs) {
     assert_eq!(r["solved"], true, "{r}");
     let (ra, dec) = (
         r["crval_deg"][0].as_f64().unwrap(),
@@ -116,7 +128,7 @@ fn check_solution(r: &Value) {
     );
     let sep = SkyPos::from_degrees(ra, dec)
         .unwrap()
-        .separation(truth().crval())
+        .separation(truth.crval())
         .to_degrees()
         * 3600.0;
     assert!(sep < 0.5, "centre off by {sep:.2}″");
@@ -274,6 +286,86 @@ fn solves_a_raw_image_from_its_own_header_and_detect_writes_a_usable_list() {
     let (profile, status, err) = fayde(&["calibrate", "--solved", frames.to_str().unwrap()]);
     assert!(status.success(), "{err}");
     assert_eq!(profile["calibration"]["frames"], 5);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+#[ignore = "needs UCAC4 data: set FAYDE_UCAC4_DIR, run with --include-ignored"]
+fn solves_the_next_frame_of_a_pass_from_the_previous_one() {
+    let d = scratch("seq");
+    let pointing = |c: (f64, f64)| {
+        vec![
+            format!("RA      = {:>20}", c.0 + 0.01),
+            format!("DEC     = {:>20}", c.1 + 0.02),
+        ]
+    };
+    let centre_b = (CENTRE.0 + 0.17, CENTRE.1 + 0.03);
+    let (a, b) = (d.join("a.fits"), d.join("b.fits"));
+    render(&a, &pointing(CENTRE));
+    render_with(&b, &pointing(centre_b), &truth_at(centre_b));
+    let u = ucac4_dir();
+    let u = u.to_str().unwrap();
+    let a_wcs = d.join("a.wcs");
+    let (r, status, err) = fayde(&[
+        "solve",
+        "--image",
+        a.to_str().unwrap(),
+        "--ucac4",
+        u,
+        "--scale",
+        "3.0",
+        "--radius",
+        "0.2",
+        "--epoch",
+        "2025.0",
+        "-o",
+        a_wcs.to_str().unwrap(),
+    ]);
+    assert!(status.success(), "{err}");
+    check_solution(&r);
+
+    let b_args = [
+        "solve",
+        "--image",
+        b.to_str().unwrap(),
+        "--ucac4",
+        u,
+        "--epoch",
+        "2025.0",
+    ];
+    let (r, status, err) = fayde(&b_args);
+    assert!(status.success(), "{err}");
+    assert_eq!(r["solved"], false);
+    assert!(
+        r["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("nothing to search"),
+        "{r}"
+    );
+
+    let previous = ["--previous-wcs", a_wcs.to_str().unwrap()];
+    let (r, status, err) = fayde(&[&b_args[..], &previous].concat());
+    assert!(status.success(), "{err}");
+    assert_eq!(r["solved"], false, "{r}");
+    assert_eq!(r["search"][0]["stage"], "previous frame");
+    assert_eq!(r["search"][0]["outcome"], "exhausted");
+
+    let header = ["--previous-header", a.to_str().unwrap()];
+    let (r, status, err) = fayde(&[&b_args[..], &previous, &header].concat());
+    assert!(status.success(), "{err}");
+    check_solution_against(&r, &truth_at(centre_b));
+    assert_eq!(r["method"], "Sequence");
+    assert_eq!(r["solved_by_stage"], "previous frame");
+    assert_eq!(r["hypotheses_tested"], 1);
+    let used = &r["priors"]["previous_frame"];
+    assert_eq!(used["pointing_origin"], "RA/DEC");
+    let slew = SkyPos::from_degrees(CENTRE.0, CENTRE.1)
+        .unwrap()
+        .separation(SkyPos::from_degrees(centre_b.0, centre_b.1).unwrap())
+        .to_degrees();
+    let shift = used["pointing_shift_deg"].as_f64().unwrap();
+    assert!((shift - slew).abs() < 1e-3, "{used}");
     let _ = std::fs::remove_dir_all(&d);
 }
 

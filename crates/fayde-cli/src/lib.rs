@@ -103,7 +103,8 @@ const USAGE: &str = "usage:
   fayde index info <file>
   fayde detect --image <frame.fits> [-o <frame.sources.fits>] [detection options]
   fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --ucac4 <dir> [request options]
-               [--index <a.fidx>]... [-o <out.wcs>]
+               [--index <a.fidx>]... [--previous-wcs <prev.wcs> [--previous-header <prev.fits>]]
+               [-o <out.wcs>]
   fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) --ucac4 <dir> --wcs <in.wcs> [request options]
   fayde verify --ucac4 <dir> --wcs <in.wcs> (--at <x,y>... | --at-sky <ra,dec>... | --at-sources <file>)
                [--header <frame.fits>] [--epoch <year>] [--pixel-error <px>] [--wcs-sigma <arcsec>]
@@ -132,7 +133,7 @@ const USAGE: &str = "usage:
 
 const REQUEST_HELP: &str =
     "fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --ucac4 <dir> [options] [--index <a.fidx>]...
-             [-o <out.wcs>]
+             [--previous-wcs <prev.wcs> [--previous-header <prev.fits>]] [-o <out.wcs>]
 fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) --ucac4 <dir> --wcs <in.wcs> [options]
 fayde verify --ucac4 <dir> --wcs <in.wcs> (--at <x,y> | --at-sky <ra,dec> | --at-sources <file>)...
 fayde refit  (--sources <frame.sources.fits> | --image <frame.fits>) --ucac4 <dir> --wcs <in.wcs> [options]
@@ -184,6 +185,14 @@ Search and fit
   --max-hypotheses <n>     hypothesis budget       default 5000000
   --deadline <s>           wall-clock budget from the start            default none
   --max-sip-order <n>      highest SIP order tried (BIC chooses), up to 9   default 3
+Sequence (solve only)
+  --previous-wcs <prev.wcs>  solved WCS of an earlier frame of the same pass and image size:
+                           tried as one hypothesis if the planned search finds no solution
+                           (method Sequence, stage \"previous frame\")
+  --previous-header <prev.fits>  that frame's header (a FITS image or header file): the
+                           WCS moves by the change in header pointing between the two
+                           frames, and turns by the change in roll when the profile has a
+                           roll rule                    default: none (the WCS is not moved)
 Output
   -o <out.wcs>             solved WCS with provenance comments (solve, refit). A run that
                            writes none (no solution, or an error once the options are

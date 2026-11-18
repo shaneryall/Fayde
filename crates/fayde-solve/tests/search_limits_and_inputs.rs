@@ -134,6 +134,7 @@ fn a_huge_deadline_is_no_deadline() {
             ..fayde_solve::Priors::default()
         },
         policy: fayde_solve::Policy::default(),
+        previous: None,
     };
     req.policy.deadline = Some(std::time::Duration::MAX);
     let cat = MemoryCatalog::new(vec![]);

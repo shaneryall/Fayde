@@ -109,6 +109,7 @@ fn real_field() -> Option<RealField> {
             epoch,
             ..Policy::default()
         },
+        previous: None,
     };
     Some(RealField {
         cat,

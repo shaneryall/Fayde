@@ -5,6 +5,27 @@ Versioning rules: `docs/versioning.md`.
 Versions up to 0.2.1 were development versions and were not published; their notes are kept
 because the index files and their hashes date from 0.1.0.
 
+## Unreleased
+
+- Sequence mode: solve a frame from a solved frame of the same pass. With
+  `fayde solve --previous-wcs PREV.wcs --previous-header PREV.fits` (Python `previous_wcs` and
+  `previous_header`), Fayde moves the earlier frame's WCS by the change in header pointing
+  between the two frames, as a rotation of the sphere so that it holds near the poles, and turns
+  it by the change in roll when the instrument profile has a roll rule. When the usual search finds
+  nothing, Fayde tries the result, matching the stars within 24, then 12, 6 and 3 px, as one
+  hypothesis that must pass verification and the prior limits like any solution, and fit its
+  matches with an error-scale factor of at most 3. The prediction is also tried when there is
+  nothing else to search (no pointing and no index). Frames the search solves are unchanged. On
+  a real archive of 46,215 trailed frames, it solved 45 frames the search could not.
+  The report's `method` is `Sequence`, the stage `previous frame`, and `priors.previous_frame`
+  describes the prediction. A WCS of another image size is not used, with a warning. On an
+  archive of real frames tracking satellites, 1,639 of 3,103 frames
+  without a solution had a solved frame of the same pass within 2 minutes, and refitting the
+  neighbor's WCS moved by the pointing change solved 211 of 927 such frames in a test. Without
+  the new options, solves are unchanged. For Rust users, `SolveRequest` gains `previous`,
+  `SolveMethod` gains `Sequence`, `RequestOptions` gains `previous` (a `PreviousFrame`), and
+  `fayde_wcs::carry_wcs` makes the prediction.
+
 ## 0.5.0 (2026-11-25)
 
 - Periodic background patterns. An instrument profile's `periodic_pattern` field lists the

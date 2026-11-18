@@ -321,6 +321,7 @@ fn near_rectangular_pattern_survives_canonical_order_swap() {
                 max_sip_order: 1,
                 ..Policy::default()
             },
+            previous: None,
         };
         let out = solve_with_index(&req, &cat, &index).unwrap();
         let Outcome::Solved(sol) = out else {

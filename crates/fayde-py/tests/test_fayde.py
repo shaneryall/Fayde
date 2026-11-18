@@ -315,3 +315,28 @@ def test_solve_image(solver, frame, with_trails):
     else:
         assert "retried_as_points" not in r
         assert r["detection"]["streaks"] == []
+
+
+def test_sequence_mode_from_a_previous_frame(solver, frame):
+    x, y, flux = frame
+    cards = solver.solve(x, y, flux=flux, **PRIORS)["wcs_cards"]
+    bare = dict(width=SIZE, height=SIZE, epoch=2000.0, deadline=20.0)
+    r = solver.solve(x, y, flux=flux, **bare)
+    assert not r["solved"] and r["reason"].startswith("nothing to search")
+    header = {"RA": CRVAL[0], "DEC": CRVAL[1]}
+    r = solver.solve(x, y, flux=flux, header=header, previous_wcs=cards,
+                     previous_header=header, **bare)
+    assert r["solved"], r.get("reason")
+    assert r["method"] == "Sequence"
+    assert r["solved_by_stage"] == "previous frame" and r["hypotheses_tested"] == 1
+    assert r["priors"]["previous_frame"]["pointing_shift_deg"] == 0.0
+    moved = {"RA": CRVAL[0] + 0.5, "DEC": CRVAL[1]}
+    r = solver.solve(x, y, flux=flux, header=moved, previous_wcs=cards,
+                     previous_header=header, **bare)
+    assert not r["solved"]
+    assert r["search"][0] == dict(r["search"][0], stage="previous frame", outcome="exhausted")
+    assert r["reason"].startswith("the previous frame's WCS did not pass verification")
+    with pytest.raises(ValueError, match="solve options"):
+        solver.refit(x, y, cards, previous_wcs=cards, **bare)
+    with pytest.raises(ValueError, match="previous_header goes with previous_wcs"):
+        solver.solve(x, y, previous_header=header, **bare)

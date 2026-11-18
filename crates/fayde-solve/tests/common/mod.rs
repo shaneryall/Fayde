@@ -217,6 +217,7 @@ fn field_any(
             parity: None,
         },
         policy: Policy::default(),
+        previous: None,
     };
     (
         MemoryCatalog::new(stars),

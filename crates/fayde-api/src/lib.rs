@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use std::time::Duration;
+use std::{f64::consts::PI, time::Duration};
 
 use fayde_catalog::{ucac4::Ucac4Catalog, Catalog};
 use fayde_core::{Epoch, PixelConvention, PixelPos, Portable, SkyPos};
@@ -58,6 +58,13 @@ pub struct RequestOptions {
     pub relax_priors_on_failure: bool,
     pub header: Option<Header>,
     pub instrument: Option<InstrumentProfile>,
+    pub previous: Option<PreviousFrame>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PreviousFrame {
+    pub wcs: Header,
+    pub header: Option<Header>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -196,6 +203,18 @@ pub fn build_request(
         (None, None) => None,
         _ => return Err("trail length and trail angle go together".into()),
     };
+    let previous = match &o.previous {
+        Some(p) => carry_previous(
+            p,
+            header,
+            hp.as_ref().and_then(|h| h.pointing),
+            profile,
+            (width, height),
+            no_header_wcs,
+            &mut warnings,
+        )?,
+        None => None,
+    };
     let defaults = Policy::default();
     let request = SolveRequest {
         frame: Frame {
@@ -232,8 +251,9 @@ pub fn build_request(
             max_hypotheses: o.max_hypotheses.unwrap_or(defaults.max_hypotheses),
             ..defaults
         },
+        previous: previous.as_ref().map(|(w, _)| w.clone()),
     };
-    let priors = json!({
+    let mut priors = json!({
         "pointing": pointing.map(|(p, src)| json!({"ra_deg": p.to_degrees().0, "dec_deg": p.to_degrees().1, "radius_deg": radius, "sigma_deg": pointing_sigma, "origin": src})),
         "scale": scale.map(|(s, sig, src)| json!({"arcsec_per_px": s, "sigma_arcsec_per_px": sig, "origin": src})),
         "roll": roll.map(|(a, s, m, src)| json!({"deg": a.to_degrees(), "sigma_deg": s.to_degrees(), "max_dev_deg": m.to_degrees(), "origin": src})),
@@ -244,11 +264,86 @@ pub fn build_request(
         "truncated_sources": request.sources.iter().filter(|s| s.truncated).count(),
         "pixel_error_px": request.policy.default_sigma_px,
     });
+    if let Some((_, used)) = previous {
+        priors["previous_frame"] = used;
+    }
     Ok(Built {
         request,
         priors,
         warnings,
     })
+}
+
+fn carry_previous(
+    p: &PreviousFrame,
+    header: Option<&Header>,
+    pointing: Option<(SkyPos, &'static str)>,
+    profile: Option<&InstrumentProfile>,
+    size: (u32, u32),
+    no_header_wcs: bool,
+    warnings: &mut Vec<String>,
+) -> Result<Option<(Wcs, Value)>, String> {
+    let wcs = Wcs::from_header(&p.wcs).map_err(|e| format!("previous WCS: {e}"))?;
+    let prev_size = header_priors(&p.wcs)
+        .size
+        .or_else(|| p.header.as_ref().and_then(|h| header_priors(h).size));
+    if let Some((w, h)) = prev_size.filter(|&s| s != size) {
+        warnings.push(format!(
+            "previous WCS is for a {w} x {h} image and this frame is {} x {}: not used",
+            size.0, size.1
+        ));
+        return Ok(None);
+    }
+    let prev_header = p.header.as_ref();
+    let image_size = (Some(size.0), Some(size.1));
+    let prev_pointing = prev_header.and_then(|h| {
+        if no_header_wcs {
+            fayde_fits::header_priors_for_size(&h.without_wcs(), image_size).pointing
+        } else {
+            fayde_fits::header_priors_for_size(h, image_size).pointing
+        }
+    });
+    let shift = match (prev_header, prev_pointing, pointing) {
+        (None, ..) => None,
+        (Some(_), Some((from, _)), Some((to, origin))) => Some((from, to, origin)),
+        (Some(_), None, _) => {
+            warnings.push("previous header has no pointing: the previous WCS is not moved".into());
+            None
+        }
+        (Some(_), Some(_), None) => {
+            warnings
+                .push("this frame's header has no pointing: the previous WCS is not moved".into());
+            None
+        }
+    };
+    let rule = profile.filter(|p| p.roll.is_some());
+    let roll_change = match (rule, prev_header) {
+        (Some(rule), Some(prev)) => {
+            let roll = |h: &Header| rule.priors(h).roll.map(|(angle, ..)| angle);
+            match (roll(prev), roll(&header.cloned().unwrap_or_default())) {
+                (Some(prev), Some(this)) => Some((this - prev + PI).rem_euclid(2.0 * PI) - PI),
+                _ => {
+                    warnings.push(
+                        "the instrument roll rule gives no roll for one of the frames: the \
+                         previous WCS is not turned"
+                            .into(),
+                    );
+                    None
+                }
+            }
+        }
+        _ => None,
+    };
+    let carried = fayde_wcs::carry_wcs(&wcs, shift.map(|(f, t, _)| (f, t)), roll_change)
+        .map_err(|e| format!("previous WCS: {e}"))?;
+    let (ra, dec) = carried.crval().to_degrees();
+    let used = json!({
+        "crval_deg": [ra, dec],
+        "pointing_shift_deg": shift.map(|(f, t, _)| f.separation(t).to_degrees()),
+        "pointing_origin": shift.map(|(.., origin)| origin),
+        "roll_change_deg": roll_change.map(f64::to_degrees),
+    });
+    Ok(Some((carried, used)))
 }
 
 pub struct Solver {
@@ -1146,6 +1241,151 @@ mod tests {
         let pt = b.request.priors.pointing.unwrap();
         assert!((pt.sigma.to_degrees() - 0.1).abs() < 1e-12);
         assert!((pt.max_radius.to_degrees() - 3.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn previous_frame_is_carried_to_the_frame() {
+        let s = 3.0 / 3600.0;
+        let solved = |size: u32| {
+            let tan = fayde_wcs::TanWcs::new(
+                SkyPos::from_degrees(10.0, 20.05).unwrap(),
+                PixelPos::new(511.5, 511.5),
+                [[-s, 0.0], [0.0, s]],
+            )
+            .unwrap();
+            let mut cards = Wcs::from(tan).to_cards();
+            cards.push(format!("IMAGEW  = {size:>20}"));
+            cards.push(format!("IMAGEH  = {size:>20}"));
+            Header::parse_cards(cards.iter().map(String::as_str))
+        };
+        let header = |ra: f64, dec: f64, roll: f64| {
+            let cards = [
+                format!("RA      = {ra:>20}"),
+                format!("DEC     = {dec:>20}"),
+                format!("ROLLKEY = {roll:>20}"),
+            ];
+            Header::parse_cards(cards.iter().map(String::as_str))
+        };
+        let with = |previous: PreviousFrame, instrument: Option<InstrumentProfile>| {
+            build_request(
+                vec![],
+                (None, None),
+                &RequestOptions {
+                    header: Some(header(10.5, 20.3, 32.0)),
+                    previous: Some(previous),
+                    instrument,
+                    ..opts()
+                },
+            )
+        };
+        let roll = |w: &Wcs| w.cd()[0][1].patan2(w.cd()[1][1]).to_degrees();
+
+        let b = with(
+            PreviousFrame {
+                wcs: solved(1024),
+                header: Some(header(10.0, 20.0, 30.0)),
+            },
+            None,
+        )
+        .unwrap();
+        let w = b.request.previous.as_ref().unwrap();
+        let (from, to) = (
+            SkyPos::from_degrees(10.0, 20.0).unwrap(),
+            SkyPos::from_degrees(10.5, 20.3).unwrap(),
+        );
+        let m = fayde_wcs::rotation_between(from.to_unit_vector(), to.to_unit_vector());
+        let want = fayde_wcs::rotate(
+            &m,
+            SkyPos::from_degrees(10.0, 20.05).unwrap().to_unit_vector(),
+        );
+        assert!(w.crval().to_unit_vector().angle_to(want) < 1e-14);
+        assert!(roll(w).abs() < 1e-12, "no roll rule: the roll is kept");
+        let used = &b.priors["previous_frame"];
+        assert!(
+            (used["pointing_shift_deg"].as_f64().unwrap() - from.separation(to).to_degrees()).abs()
+                < 1e-12
+        );
+        assert_eq!(used["pointing_origin"], "RA/DEC");
+        assert!(used["roll_change_deg"].is_null());
+
+        let profile = InstrumentProfile::from_json(
+            r#"{"roll": {"keyword": "ROLLKEY", "offset_deg": 0.0, "sign": 1,
+                         "sigma_deg": 0.5, "max_dev_deg": 3.0}}"#,
+        )
+        .unwrap();
+        let b = with(
+            PreviousFrame {
+                wcs: solved(1024),
+                header: Some(header(10.0, 20.0, 30.0)),
+            },
+            Some(profile.clone()),
+        )
+        .unwrap();
+        assert!((roll(b.request.previous.as_ref().unwrap()) - 2.0).abs() < 1e-9);
+        assert!(
+            (b.priors["previous_frame"]["roll_change_deg"]
+                .as_f64()
+                .unwrap()
+                - 2.0)
+                .abs()
+                < 1e-9
+        );
+
+        let b = with(
+            PreviousFrame {
+                wcs: solved(1024),
+                header: None,
+            },
+            Some(profile),
+        )
+        .unwrap();
+        assert_eq!(
+            b.request.previous.as_ref().unwrap(),
+            &Wcs::from_header(&solved(1024)).unwrap()
+        );
+        assert!(b.priors["previous_frame"]["pointing_shift_deg"].is_null());
+
+        let b = with(
+            PreviousFrame {
+                wcs: solved(1024),
+                header: Some(Header::parse_cards(["ROLLKEY =                 30.0"])),
+            },
+            None,
+        )
+        .unwrap();
+        assert!(b.request.previous.is_some());
+        assert!(b
+            .warnings
+            .iter()
+            .any(|w| w.contains("previous header has no pointing")));
+
+        let b = with(
+            PreviousFrame {
+                wcs: solved(512),
+                header: Some(header(10.0, 20.0, 30.0)),
+            },
+            None,
+        )
+        .unwrap();
+        assert!(b.request.previous.is_none());
+        assert!(b.priors.get("previous_frame").is_none());
+        assert!(
+            b.warnings
+                .iter()
+                .any(|w| w.contains("512 x 512") && w.contains("not used")),
+            "{:?}",
+            b.warnings
+        );
+
+        let e = with(
+            PreviousFrame {
+                wcs: Header::parse_cards(["IMAGEW  =                 1024"]),
+                header: None,
+            },
+            None,
+        )
+        .unwrap_err();
+        assert!(e.starts_with("previous WCS:"), "{e}");
     }
 
     #[test]

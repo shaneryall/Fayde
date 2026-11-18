@@ -194,6 +194,7 @@ fn high_order_refits_emit_reusable_wcs() {
                 ..Default::default()
             },
             priors: Default::default(),
+            previous: None,
         };
         let mut stars = Vec::new();
         for i in 0..28 {

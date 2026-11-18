@@ -43,6 +43,8 @@ const HELD_OUT_MARGIN: f64 = 1.05;
 const FINAL_FIT_MAX_ITERATIONS: usize = 20;
 const TRUNCATED_SIGMA_FACTOR: f64 = 4.0;
 const SIMILARITY_TANGENT_PASSES: usize = 8;
+const PREVIOUS_RADII_PX: [f64; 4] = [24.0, 12.0, 6.0, 3.0];
+const PREVIOUS_MAX_ERROR_SCALE: f64 = 3.0;
 const PAIR_INNER_SIGMAS: f64 = 3.0;
 const PAIR_INNER_MAX_FRACTION: f64 = 0.5;
 
@@ -758,6 +760,7 @@ fn new_ctx<'a>(
     req: &'a SolveRequest,
     catalog: &'a dyn Catalog,
     priors: &Priors,
+    previous: Option<&Wcs>,
 ) -> Result<Ctx<'a>, SolveError> {
     let started = Instant::now();
     let p = &req.policy;
@@ -788,7 +791,7 @@ fn new_ctx<'a>(
         }
         None => (0.0, f64::INFINITY),
     };
-    validate(req, priors)?;
+    validate(req, priors, previous)?;
 
     let n = req.sources.len();
     let mut ranked: Vec<((u8, f64), f64, Ranked)> = req
@@ -914,6 +917,7 @@ fn new_ctx<'a>(
 
 #[derive(Debug, Clone)]
 enum Stage {
+    Previous,
     PairSeeds {
         radius: f64,
     },
@@ -1002,7 +1006,7 @@ fn passes(log_odds: f64, tested: u64, accept: f64) -> bool {
     log_odds - (tested.max(1) as f64).pln() >= accept
 }
 
-fn validate(req: &SolveRequest, priors: &Priors) -> Result<(), SolveError> {
+fn validate(req: &SolveRequest, priors: &Priors, previous: Option<&Wcs>) -> Result<(), SolveError> {
     let bad = |what: &str| Err(SolveError::InvalidInput(what.into()));
     let fin = |v: f64| v.is_finite();
     if let Some(pt) = priors.pointing {
@@ -1044,6 +1048,17 @@ fn validate(req: &SolveRequest, priors: &Priors) -> Result<(), SolveError> {
     }
     if p.max_sip_order > 9 {
         return bad("max_sip_order must be at most 9, the limit of the SIP convention");
+    }
+    if let Some(w) = previous {
+        let (ra, dec) = w.crval().to_degrees();
+        let sip_finite = w.sip.as_ref().is_none_or(|s| {
+            [&s.a, &s.b, &s.ap, &s.bp]
+                .iter()
+                .all(|p| p.terms.iter().all(|t| fin(t.2)))
+        });
+        if !(fin(ra) && fin(dec) && sip_finite) {
+            return bad("previous WCS must be finite");
+        }
     }
     Ok(())
 }
@@ -1087,6 +1102,7 @@ const RELAXED_SCALE_SIGMA: f64 = 0.01;
 
 fn relaxed_request(req: &SolveRequest) -> Option<SolveRequest> {
     let mut r = req.clone();
+    r.previous = None;
     r.priors.roll = None;
     r.priors.parity = None;
     if let Some(sc) = r.priors.scale.as_mut() {
@@ -1187,25 +1203,29 @@ fn solve_auto_once(
     indexes: &[Index],
     already_tested: u64,
 ) -> Result<Outcome, SolveError> {
-    let mut ctx = new_ctx(req, catalog, &req.priors)?;
+    let mut ctx = new_ctx(req, catalog, &req.priors, req.previous.as_ref())?;
     ctx.tested = already_tested;
-    let stages = plan(&ctx, indexes);
-    if stages.is_empty() && !indexes.is_empty() {
-        return Ok(ctx.abstain("no index covers the pointing prior"));
-    }
-    if stages.is_empty() {
-        // A valid request this configuration cannot search (e.g. a scale prior dropped for
-        // unknown binning, and no index): an answer, not an error.
-        return Ok(ctx.abstain(
+    let mut stages = plan(&ctx, indexes);
+    let nothing = match (stages.is_empty(), indexes.is_empty()) {
+        (false, _) => None,
+        (true, false) => Some("no index covers the pointing prior"),
+        (true, true) => Some(
             "nothing to search: without both a pointing and a tight scale prior, a pattern index is needed",
-        ));
+        ),
+    };
+    if let (Some(reason), None) = (nothing, &req.previous) {
+        return Ok(ctx.abstain(reason));
     }
     if ctx.ranked.len() < 4 {
         return Ok(ctx.abstain("fewer than 4 usable sources"));
     }
+    if req.previous.is_some() {
+        stages.push(Stage::Previous);
+    }
     for stage in stages {
         let (t0, h0) = (Instant::now(), ctx.tested);
         let (label, result) = match stage {
+            Stage::Previous => ("previous frame".to_string(), previous_frame(&mut ctx)?),
             Stage::PairSeeds { radius } => (
                 format!("pair seeds r<{:.2}°", radius.to_degrees()),
                 pair_seeds(&mut ctx, radius)?,
@@ -1252,7 +1272,44 @@ fn solve_auto_once(
             None => ctx.outside_pointing = false,
         }
     }
-    Ok(ctx.abstain("no hypothesis passed verification"))
+    Ok(match nothing {
+        Some(reason) => ctx.abstain(&format!(
+            "the previous frame's WCS did not pass verification; {reason}"
+        )),
+        None => ctx.abstain("no hypothesis passed verification"),
+    })
+}
+
+fn previous_frame(ctx: &mut Ctx<'_>) -> Result<Option<Stop>, SolveError> {
+    let req = ctx.req;
+    let predicted = req.previous.as_ref().expect("checked by caller");
+    if ctx.out_of_budget() {
+        return Ok(Some(Stop::Budget));
+    }
+    ctx.method = SolveMethod::Sequence;
+    ctx.index_hash = None;
+    ctx.tested += 1;
+    let set = cone_around(ctx, predicted)?;
+    let mut start = predicted.clone();
+    for radius_px in PREVIOUS_RADII_PX {
+        if ctx.past_deadline() {
+            return Ok(Some(Stop::Budget));
+        }
+        match ctx.rematch_fit(&set, &start, radius_px, 1, FINAL_OBS_PER_PARAM) {
+            Some((_, fitted)) => start = fitted,
+            None => return Ok(None),
+        }
+    }
+    if ctx.past_deadline() {
+        return Ok(Some(Stop::Budget));
+    }
+    let score = assess(&ctx.tests, &ctx.refs(&set, &start), ctx.w * ctx.h, 1.0, &[]).log_odds
+        + ctx.prior_log_ratio(&start);
+    ctx.best = Some(ctx.best.map_or(score, |b| b.max(score)));
+    Ok(ctx
+        .final_fit(&set, start, &[])
+        .filter(|s| s.error_scale <= PREVIOUS_MAX_ERROR_SCALE)
+        .map(|s| Stop::Solved(Box::new(s))))
 }
 
 fn cone_around<'a>(ctx: &Ctx<'a>, wcs: &Wcs) -> Result<RefSet<'a>, SolveError> {
@@ -1266,7 +1323,7 @@ pub fn verify_wcs(
     catalog: &dyn Catalog,
     wcs: &Wcs,
 ) -> Result<Verification, SolveError> {
-    let ctx = new_ctx(req, catalog, &Priors::default())?;
+    let ctx = new_ctx(req, catalog, &Priors::default(), None)?;
     let set = cone_around(&ctx, wcs)?;
     let refs = ctx.refs(&set, wcs);
     let a = assess(&ctx.tests, &refs, ctx.w * ctx.h, 1.0, &[]);
@@ -1305,7 +1362,7 @@ pub fn refine_wcs(
     catalog: &dyn Catalog,
     wcs: &Wcs,
 ) -> Result<Outcome, SolveError> {
-    let mut ctx = new_ctx(req, catalog, &req.priors)?;
+    let mut ctx = new_ctx(req, catalog, &req.priors, req.previous.as_ref())?;
     ctx.method = SolveMethod::Refit;
     ctx.tested = 1;
     if ctx.ranked.len() < 4 {

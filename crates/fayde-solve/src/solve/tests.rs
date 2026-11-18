@@ -52,8 +52,9 @@ fn crowded_local_refit_resists_offset_false_sources() {
         sources,
         priors: Priors::default(),
         policy: Policy::default(),
+        previous: None,
     };
-    let ctx = new_ctx(&req, &cat, &req.priors).unwrap();
+    let ctx = new_ctx(&req, &cat, &req.priors, req.previous.as_ref()).unwrap();
     let set = RefSet::from_cone(&cat, truth.crval(), 1f64.to_radians(), &ctx.query).unwrap();
     let fitted = ctx
         .local_refit(&set, truth)

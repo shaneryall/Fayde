@@ -128,6 +128,7 @@ pub(crate) fn run(args: &[&str]) -> Result<(), String> {
                 pattern_sources,
                 ..Policy::default()
             },
+            previous: None,
         };
         let t0 = Instant::now();
         let out = solve_with_index(&req, &cat, &index).map_err(|e| e.to_string())?;

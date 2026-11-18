@@ -420,6 +420,62 @@ fayde solve --image FRAME --ucac4 UCAC4_DIR --index INDEX --no-priors -o OUTPUT
 Replace `INDEX` with the path to a pattern index, for example `allsky-1.0.fidx`. To use
 several indexes, add `--index` once for each file.
 
+### Solve the next frame of a pass
+
+When you solve the frames of one pass in time order, a solved frame can help solve the next
+one. Between two frames, a telescope that tracks a target moves the field by about the change
+in its header pointing, and the roll changes little. Fayde can carry the WCS of a solved frame
+to the next frame and try it when the search finds nothing. Use this mode when the next frame
+has too few stars for the search, or when Fayde can't search, for example without a pixel scale
+or a pattern index.
+
+To solve a frame from an earlier frame of the same pass, follow these steps:
+
+1. Solve the earlier frame and write its WCS:
+
+   ```bash
+   fayde solve --image PREVIOUS --ucac4 UCAC4_DIR -o PREVIOUS_WCS
+   ```
+
+2. Solve the frame with the earlier frame's WCS and header:
+
+   ```bash
+   fayde solve --image FRAME --ucac4 UCAC4_DIR --previous-wcs PREVIOUS_WCS \
+     --previous-header PREVIOUS -o OUTPUT
+   ```
+
+   Replace the following:
+
+   - `PREVIOUS`: The earlier frame's FITS image or header file, for example `frame-041.fits`
+   - `PREVIOUS_WCS`: The WCS file of the earlier frame's solution, for example `frame-041.wcs`
+
+Fayde predicts the frame's WCS from the earlier one as follows:
+
+- Fayde moves the WCS by the change in pointing between the two frame headers. It reads both
+  pointings the same way, from a header WCS or from the pointing keywords when you add
+  `--no-header-wcs`. An error in the header pointing that both frames share cancels out. The
+  `--ra`, `--dec`, and `--no-pointing` options change the pointing prior, not this shift.
+- If the instrument profile has a roll rule, Fayde also turns the WCS by the change in roll
+  between the two headers. Otherwise the WCS keeps its roll.
+- Without `--previous-header`, Fayde tries the WCS without moving it. This works only when the
+  two frames point at almost the same place.
+- The WCS must be for an image of the same size as the frame. Otherwise Fayde adds a warning to
+  the report and doesn't use the WCS.
+
+If the planned search finds no solution, Fayde tries the predicted WCS as one more hypothesis.
+It matches stars within 24 pixels, fits the WCS with progressively smaller match radii, and
+applies the usual verification and hard prior limits. When the prediction succeeds, `method`
+is `Sequence` and `solved_by_stage` is `previous frame`. The `search` field lists the stages in
+execution order. The report's `priors` field has a `previous_frame` field with the following
+values:
+
+| Field | Meaning |
+|---|---|
+| `crval_deg` | The predicted right ascension and declination of the image center, in degrees |
+| `pointing_shift_deg` | The angle between the two header pointings, in degrees, or `null` when Fayde didn't move the WCS |
+| `pointing_origin` | The header keywords that gave the frame's pointing, or `null` |
+| `roll_change_deg` | The change in roll from the instrument profile's roll rule, in degrees, or `null` |
+
 ### Limit the search time
 
 Search time increases with the area within the pointing radius. The following measurements
@@ -482,11 +538,11 @@ position error at the sampled positions across the frame.
 | `log_odds` | The natural logarithm of the odds of the solution against sources at random positions |
 | `best_log_odds` | Without a solution, the highest `log_odds` that a hypothesis reached, or `null` |
 | `nfa` | Model-based false-alarm score, `hypotheses_tested × exp(−log_odds)`. Calibration of the adaptive search requires null trials. |
-| `method` | How Fayde found the solution: `PairSeeds` from star pairs around the pointing, `PatternHash` from a pattern index, or `Refit` from the WCS that you gave |
+| `method` | How Fayde found the solution: `PairSeeds` from star pairs around the pointing, `PatternHash` from a pattern index, `Refit` from the WCS that you gave, or `Sequence` from an earlier frame's WCS. For more information about `Sequence`, see [Solve the next frame of a pass](#solve-the-next-frame-of-a-pass). |
 | `index_hash` | The content hash of the pattern index that found the solution, or `null` |
 | `solved_by_stage` | The name of the search stage that found the solution |
 | `sip_order` | The order of the SIP distortion polynomial, or 1 when the solution has no distortion terms |
-| `priors` | The priors that Fayde used, and in each prior's `origin` field, where the prior came from: the command line, the instrument profile, or a header keyword. It also gives the instrument profile's name, the trail, the number of truncated sources, and the default position error. |
+| `priors` | The priors that Fayde used, and in each prior's `origin` field, where the prior came from: the command line, the instrument profile, or a header keyword. It also gives the instrument profile's name, the trail, the number of truncated sources, the default position error, and with `--previous-wcs`, the prediction from the earlier frame (`previous_frame`). |
 | `warnings` | Header values that Fayde didn't use, and options that `--no-priors` or `--no-pointing` dropped. When the header has no observation time and you don't set the epoch, a warning starts with `no observation time`, and Fayde uses the catalog positions at epoch J2000.0. |
 | `prior_violated`, `violated_priors` | Whether the solution breaks a hard limit of the priors, and which: `pointing`, `scale`, `roll`, or `parity`. This can happen only with `--search-outside-pointing` or `--relax-priors-on-failure`. |
 | `relaxed_priors` | `true` when the solution comes from the retry with wider limits that `--relax-priors-on-failure` allows |

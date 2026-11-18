@@ -18,10 +18,18 @@ Options (keyword arguments), the same as the command line's:
 (``"negative"``/``"positive"``), ``trail_length``, ``trail_angle``, ``epoch`` (Julian year),
 ``deadline``, ``max_hypotheses``, ``max_sip_order``, ``pixel_error``, ``accept_log_odds``, ``no_priors``,
 ``no_pointing``, ``no_header_wcs``, ``search_outside_pointing``, ``relax_priors_on_failure``,
-``header``, ``instrument``, ``origin``.
+``header``, ``instrument``, ``origin``; for the solve methods also ``previous_wcs`` and
+``previous_header`` (sequence mode, below).
 
 ``header`` is a dict, a list of 80-character cards, or an ``astropy.io.fits.Header``.
 ``instrument`` is a profile dict or the path of a profile JSON file.
+
+Sequence mode: ``previous_wcs`` is the solved WCS of an earlier frame of the same pass and image
+size (a dict, cards or an ``astropy.io.fits.Header``, such as that frame's report's
+``wcs_cards``), and ``previous_header`` that frame's header. Fayde moves the WCS by the change in
+header pointing between the two frames (and turns it by the change in roll when the instrument
+profile has a roll rule). If the planned search finds no solution, Fayde tests the prediction
+as one more hypothesis. A verified prediction has method ``"Sequence"`` and stage ``"previous frame"``.
 """
 
 from __future__ import annotations
@@ -202,7 +210,7 @@ def _options(options: Dict[str, Any]) -> Dict[str, Any]:
     for k, v in options.items():
         if v is None:
             continue
-        if k in ("header", "wcs"):
+        if k in ("header", "wcs", "previous_wcs", "previous_header"):
             opts[k] = _header(v)
         elif k == "instrument":
             if isinstance(v, dict):
@@ -235,7 +243,11 @@ class Solver:
 
     def solve(self, x: Sequence[float], y: Sequence[float], **options: Any) -> Report:
         """Solve a source list. Returns the report; ``report["solved"]`` says whether it solved
-        (an abstention has ``reason``, ``best_log_odds``, ``hypotheses_tested``, ``search``)."""
+        (an abstention has ``reason``, ``best_log_odds``, ``hypotheses_tested``, ``search``).
+
+        To solve the next frame of a pass from a solved one, pass ``previous_wcs`` (that frame's
+        ``wcs_cards``) and ``previous_header`` (its header): see sequence mode in the module
+        documentation."""
         return self._run("solve", x, y, options)
 
     def solve_detection(self, detection: DetectReport, **options: Any) -> Report:
