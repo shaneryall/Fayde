@@ -41,7 +41,7 @@ body:
     id: catalog
     attributes:
       label: Catalog
-      description: For example UCAC4, and where its files came from.
+      description: For example UCAC4, Tycho-2, or a Gaia table imported to .fcat.
   - type: textarea
     id: data
     attributes:

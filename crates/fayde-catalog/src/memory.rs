@@ -27,8 +27,8 @@ fn matches_query(star: &Star, query: &StarQuery) -> bool {
 impl Catalog for MemoryCatalog {
     fn id(&self) -> CatalogId {
         CatalogId {
-            name: "memory",
-            release: "",
+            name: "memory".into(),
+            release: String::new(),
             location: format!("{} stars", self.stars.len()),
         }
     }

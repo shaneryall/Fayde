@@ -34,8 +34,8 @@ fn fingerprint(index: &Index, tag: &str) -> Fingerprint {
 
 fn synthetic_id() -> CatalogId {
     CatalogId {
-        name: "synthetic",
-        release: "0",
+        name: "synthetic".into(),
+        release: "0".into(),
         location: String::new(),
     }
 }

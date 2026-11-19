@@ -760,7 +760,9 @@ Fayde's results haven't been compared with other solvers on shared public frames
 
 ## 10. Decisions
 
-1. The index is built at a fixed epoch, high-proper-motion stars are excluded from patterns, and
-   positions are propagated rigorously at query time (§5.2).
-2. Fayde is licensed GPL-3.0-or-later from 0.3.3, with every dependency under a permissive license,
-   so the copyright holder can relicense. Versions 0.3.0 to 0.3.2 were Apache-2.0.
+1. Indexes serve every class of instrument: `fayde index build` takes any field width below 90°.
+   UCAC4 suits narrow fields and Tycho-2 wide ones ([`index-set.md`](../index-set.md)).
+2. The index is built at a fixed epoch, high-proper-motion stars are left out of it, and catalog
+   positions are propagated to the observation epoch at query time (§5.2).
+3. Fayde is licensed GPL-3.0-or-later from 0.3.3, with every dependency under a permissive
+   license, so the copyright holder can relicense. Versions 0.3.0 to 0.3.2 were Apache-2.0.

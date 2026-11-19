@@ -2,7 +2,7 @@
 
 Use `pip install` to install both the Python module and the `fayde` command. To use the command
 without Python, install the command-line tool on its own. Then
-[get the UCAC4 catalog](catalog.md).
+[choose and connect a star catalog](catalog.md).
 
 ## Prerequisites
 
@@ -14,8 +14,10 @@ To install Fayde, use a computer that runs one of these systems:
 
 You also need the following:
 
-- About 9 GB of free disk space for the UCAC4 catalog
+- Free disk space for a star catalog: 170 MB for Tycho-2, or 9 GB for UCAC4
 - For the Python package, CPython 3.10 or later
+
+For more information about catalogs, see [Choose and connect a star catalog](catalog.md).
 
 To solve a frame, you also need a FITS image from your own observation. The image must meet
 these requirements:
@@ -32,7 +34,7 @@ these requirements:
 ## Install the command-line tool
 
 Each release includes a prebuilt `fayde` binary. You don't need Rust to install it. After you
-install the tool, continue to [Get the UCAC4 catalog](catalog.md).
+install the tool, continue to [Choose and connect a star catalog](catalog.md).
 
 ### Install on Linux or macOS
 

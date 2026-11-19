@@ -52,3 +52,10 @@ path = "fuzz_targets/instrument_profile.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "fcat"
+path = "fuzz_targets/fcat.rs"
+test = false
+doc = false
+bench = false

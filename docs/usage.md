@@ -1,7 +1,7 @@
 # Use the command line
 
-To install the `fayde` command, see [Install Fayde](install.md). To download the catalog for
-solving, see [Get the UCAC4 catalog](catalog.md).
+To install the `fayde` command, see [Install Fayde](install.md). To download a star catalog and
+connect it, see [Choose and connect a star catalog](catalog.md).
 
 ## Solve a frame
 
@@ -10,13 +10,14 @@ To solve an image with the local catalog and check the result, follow these step
 1. In a terminal, pass the FITS image and the catalog to `fayde solve`:
 
    ```bash
-   fayde solve --image FRAME --ucac4 UCAC4_DIR -o OUTPUT
+   fayde solve --image FRAME --catalog CATALOG -o OUTPUT
    ```
 
    Replace the following:
 
    - `FRAME`: The path to the FITS image, for example `frame.fits`
-   - `UCAC4_DIR`: The path to the directory that contains `u4b`
+   - `CATALOG`: The path to the star catalog, for example the UCAC4 directory that contains
+     `u4b`. To check it, run `fayde catalog check CATALOG`.
    - `OUTPUT`: The path to the WCS file to write, for example `frame.wcs`
 
    The directory of `OUTPUT` must exist, and `OUTPUT` can't be one of the input files. If a
@@ -43,26 +44,28 @@ When a run writes no solution, Fayde removes any file that already exists at `OU
 keeps the file if it rejects the command before the run starts, if its initial check finds
 that it can't write to `OUTPUT`, or if `OUTPUT` is one of the input files.
 
-### Set the catalog directory once
+<a id="set-the-catalog-directory-once"></a>
 
-To leave out `--ucac4`, set the `FAYDE_UCAC4` environment variable to the path to the catalog
-directory. Each `fayde` command that has a `--ucac4` option uses the variable when you leave out
-the option. A `--ucac4` option on the command line takes precedence. In Python, `fayde.Solver()`
-without a catalog directory also uses the variable.
+### Set the catalog once
+
+To leave out `--catalog`, set the `FAYDE_CATALOG` environment variable to the path to the
+catalog. Each `fayde` command that has a `--catalog` option uses the variable when you leave out
+the option. A `--catalog` option on the command line takes precedence. In Python,
+`fayde.Solver()` without a catalog also uses the variable.
 
 On Linux or macOS, set the variable for the current terminal session:
 
 ```bash
-export FAYDE_UCAC4="UCAC4_DIR"
+export FAYDE_CATALOG="CATALOG"
 ```
 
 On Windows, set the variable for the current PowerShell session:
 
 ```powershell
-$env:FAYDE_UCAC4 = "UCAC4_DIR"
+$env:FAYDE_CATALOG = "CATALOG"
 ```
 
-Replace `UCAC4_DIR` with the path to the directory that contains `u4b`.
+Replace `CATALOG` with the path to the catalog.
 
 ### Use your own source list
 
@@ -73,7 +76,7 @@ see the [source list format](source-list.md).
 To solve a source list, pass it together with the FITS file that has the frame's header:
 
 ```bash
-fayde solve --sources SOURCES --header FRAME --ucac4 UCAC4_DIR -o OUTPUT
+fayde solve --sources SOURCES --header FRAME --catalog CATALOG -o OUTPUT
 ```
 
 Replace `SOURCES` with the path to the source list, for example `frame.sources.fits`. Fayde uses
@@ -185,7 +188,7 @@ the frame header. To solve an image whose header lacks the pointing or the pixel
 them:
 
 ```bash
-fayde solve --image FRAME --ra RA --dec DEC --scale SCALE --ucac4 UCAC4_DIR -o OUTPUT
+fayde solve --image FRAME --ra RA --dec DEC --scale SCALE --catalog CATALOG -o OUTPUT
 ```
 
 Replace the following:
@@ -230,7 +233,7 @@ the pixel scale, parity, a rule for deriving the roll from a header keyword, and
 accuracy in the frame headers. To use a profile, add `--instrument`:
 
 ```bash
-fayde solve --image FRAME --instrument PROFILE --ucac4 UCAC4_DIR -o OUTPUT
+fayde solve --image FRAME --instrument PROFILE --catalog CATALOG -o OUTPUT
 ```
 
 Replace `PROFILE` with the path to the profile file.
@@ -281,7 +284,7 @@ these solutions, follow these steps:
 1. In a terminal, solve at least five frames with an approximate pixel scale:
 
    ```bash
-   fayde solve --image FRAME --scale SCALE --ucac4 UCAC4_DIR -o WCS
+   fayde solve --image FRAME --scale SCALE --catalog CATALOG -o WCS
    ```
 
    Replace the following:
@@ -343,7 +346,7 @@ To measure the smear, add `--charge-transfer` to the `fayde calibrate` command i
 [Calibrate an instrument profile](#calibrate-an-instrument-profile):
 
 ```bash
-fayde calibrate --solved LIST --charge-transfer --ucac4 UCAC4_DIR -o PROFILE
+fayde calibrate --solved LIST --charge-transfer --catalog CATALOG -o PROFILE
 ```
 
 Each line of `LIST` must name the FITS image, not only a header, because Fayde detects the
@@ -414,7 +417,7 @@ once from the catalog. To build the recommended indexes, see
 To solve with a pattern index and ignore all priors, use `--index` and `--no-priors`:
 
 ```bash
-fayde solve --image FRAME --ucac4 UCAC4_DIR --index INDEX --no-priors -o OUTPUT
+fayde solve --image FRAME --catalog CATALOG --index INDEX --no-priors -o OUTPUT
 ```
 
 Replace `INDEX` with the path to a pattern index, for example `allsky-1.0.fidx`. To use
@@ -434,13 +437,13 @@ To solve a frame from an earlier frame of the same pass, follow these steps:
 1. Solve the earlier frame and write its WCS:
 
    ```bash
-   fayde solve --image PREVIOUS --ucac4 UCAC4_DIR -o PREVIOUS_WCS
+   fayde solve --image PREVIOUS --catalog CATALOG -o PREVIOUS_WCS
    ```
 
 2. Solve the frame with the earlier frame's WCS and header:
 
    ```bash
-   fayde solve --image FRAME --ucac4 UCAC4_DIR --previous-wcs PREVIOUS_WCS \
+   fayde solve --image FRAME --catalog CATALOG --previous-wcs PREVIOUS_WCS \
      --previous-header PREVIOUS -o OUTPUT
    ```
 
@@ -550,7 +553,7 @@ position error at the sampled positions across the frame.
 | `search` | The search stages in order. Each stage has `stage`, `hypotheses`, `seconds`, and `outcome`. |
 | `seconds` | The wall-clock time of the solve, in seconds |
 | `wcs_cards` | The solution as 80-character FITS header cards, including `IMAGEW` and `IMAGEH` |
-| `pairs` | The matched sources. Each pair has the source's index in the source list (`source`) and position (`x`, `y`), the catalog star's UCAC4 running number (`star_id`), position at the solve epoch (`ra_deg`, `dec_deg`), and magnitude (`mag`), the star's predicted position (`predicted_x`, `predicted_y`), the source position minus the predicted position in pixels (`residual_px`), and the probability that the match is real (`inlier_prob`). |
+| `pairs` | The matched sources. Each pair has the source's index in the source list (`source`) and position (`x`, `y`), the catalog star's identifier (`star_id`: the UCAC4 running number; for Tycho-2, TYC1 × 10⁶ + TYC2 × 10 + TYC3; for a table, its identifier column or line number), position at the solve epoch (`ra_deg`, `dec_deg`), and magnitude (`mag`), the star's predicted position (`predicted_x`, `predicted_y`), the source position minus the predicted position in pixels (`residual_px`), and the probability that the match is real (`inlier_prob`). |
 | `covariance` | The covariance of the fitted coefficients, the same for each tangent-plane axis. `matrix_rad2` is the matrix row by row, in square radians. `terms` gives the powers of the pixel offsets from `crpix_fits`, divided by `norm_px`, that the coefficients multiply. |
 | `detection` | The detection report without its source lists or its separate `identity` field. For more information about its fields, see [Read the detection report](#read-the-detection-report). |
 | `identity` | The Fayde version and commit, the catalog and the solve epoch, and the pattern indexes with their content hashes |
@@ -632,13 +635,13 @@ profile, `charge_transfer` is `null`.
 To check a WCS from any solver against the catalog, use `fayde verify`:
 
 ```bash
-fayde verify --image FRAME --ucac4 UCAC4_DIR --wcs WCS
+fayde verify --image FRAME --catalog CATALOG --wcs WCS
 ```
 
 To fit the WCS again from the matched stars and write the result, use `fayde refit`:
 
 ```bash
-fayde refit --image FRAME --ucac4 UCAC4_DIR --wcs WCS -o OUTPUT
+fayde refit --image FRAME --catalog CATALOG --wcs WCS -o OUTPUT
 ```
 
 Replace the following:
@@ -657,13 +660,13 @@ positions with `--at`, sky positions with `--at-sky`, or a source list with `--a
 To check positions from a source list, use `--at-sources`:
 
 ```bash
-fayde verify --ucac4 UCAC4_DIR --wcs WCS --header FRAME --at-sources SOURCES
+fayde verify --catalog CATALOG --wcs WCS --header FRAME --at-sources SOURCES
 ```
 
 To check a pixel position and a sky position at a specified epoch, use `--at` and `--at-sky`:
 
 ```bash
-fayde verify --ucac4 UCAC4_DIR --wcs WCS --epoch 2020.89 --at 412.3,88.1 --at-sky 172.5,1.6
+fayde verify --catalog CATALOG --wcs WCS --epoch 2020.89 --at 412.3,88.1 --at-sky 172.5,1.6
 ```
 
 Pixel positions are 1-based, as in FITS: the center of the first pixel is at (1, 1). Sky

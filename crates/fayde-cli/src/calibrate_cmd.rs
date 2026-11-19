@@ -14,6 +14,7 @@ pub(crate) fn run(args: &[&str]) -> Result<(), String> {
         "name",
         "o",
         "output",
+        "catalog",
         "ucac4",
         "epoch",
     ];
@@ -36,7 +37,7 @@ pub(crate) fn run(args: &[&str]) -> Result<(), String> {
         crate::check_output_against_input(path, list_path, "the --solved input")?;
     }
     let solver = if transfer {
-        Some(fayde_api::Solver::open(&crate::ucac4_dir(&o)?, &[])?)
+        Some(fayde_api::Solver::open(&crate::catalog_path(&o)?, &[])?)
     } else {
         None
     };

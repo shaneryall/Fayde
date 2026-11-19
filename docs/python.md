@@ -8,15 +8,16 @@ find the stars in an image and solve it, create the solver and call `solve_image
 ```python
 import fayde
 
-solver = fayde.Solver("/path/to/UCAC4")
+solver = fayde.Solver("/path/to/catalog")
 report = solver.solve_image("frame.fits")
 if report["solved"]:
     cards = report["wcs_cards"]
 ```
 
-Replace `/path/to/UCAC4` with the path to your catalog directory and `frame.fits` with the path
-to your FITS image. If the `FAYDE_UCAC4` environment variable contains the path to the catalog
-directory, you can omit the catalog argument: `fayde.Solver()`.
+Replace `/path/to/catalog` with the path to your star catalog, such as a UCAC4 or Tycho-2
+directory or a Gaia CSV file, and `frame.fits` with the path to your FITS image. If the
+`FAYDE_CATALOG` environment variable contains the path to the catalog, you can omit the catalog
+argument: `fayde.Solver()`.
 
 The `image` argument accepts the path to a FITS file, a 2-D NumPy array, or an Astropy HDU. For
 an array, pass the frame's header with `header`. You can use Fayde without NumPy or Astropy.
@@ -28,7 +29,7 @@ from these positions, check the WCS, fit the WCS again, and find catalog stars a
 positions, use these methods:
 
 ```python
-solver = fayde.Solver("/path/to/UCAC4", indexes=["allsky-1.0.fidx"])
+solver = fayde.Solver("/path/to/catalog", indexes=["allsky-1.0.fidx"])
 report = solver.solve(x, y, flux=flux, header=hdr, instrument="profiles/example.json",
                       deadline=5.0)
 if report["solved"]:

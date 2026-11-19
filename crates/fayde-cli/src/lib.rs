@@ -1,10 +1,10 @@
 use std::{collections::HashMap, time::Instant};
 
-use fayde_catalog::ucac4::Ucac4Catalog;
 use fayde_index::{build_from_catalog_with_progress, BuildParams, Index};
 
 mod bench;
 mod calibrate_cmd;
+mod catalog_cmd;
 mod compare;
 mod detect_cmd;
 mod solve_cmd;
@@ -16,6 +16,7 @@ pub fn run(args: &[String]) -> u8 {
             Some("index") if args.get(1).is_some_and(|a| a == "build") => INDEX_BUILD_HELP,
             Some("detect") => DETECT_HELP,
             Some("calibrate") => CALIBRATE_HELP,
+            Some("catalog") => catalog_cmd::HELP,
             _ => USAGE,
         };
         return finish(out(help));
@@ -35,6 +36,7 @@ pub fn run(args: &[String]) -> u8 {
     {
         ["index", "build", rest @ ..] => index_build(rest),
         ["index", "info", file] => index_info(file),
+        ["catalog", rest @ ..] => catalog_cmd::run(rest),
         ["bench", rest @ ..] => bench::run(rest),
         ["compare", rest @ ..] => compare::run(rest),
         ["detect", rest @ ..] => detect_cmd::run(rest),
@@ -96,20 +98,20 @@ pub(crate) fn check_output_against_input(
 }
 
 const USAGE: &str = "usage:
-  fayde index build --ucac4 <dir> --fov <deg> -o <file> [--epoch <year>] [--mag-limit <m>]
+  fayde index build --catalog <path> --fov <deg> -o <file> [--epoch <year>] [--mag-limit <m>]
                     [--stars-per-fov <n>] [--oversampling <x>] [--patterns-per-field <n>]
                     [--stars-per-field <n>] [--pattern-stars-per-fov <n>] [--min-edge <deg>]
                     [--region <ra,dec,r>]
   fayde index info <file>
   fayde detect --image <frame.fits> [-o <frame.sources.fits>] [detection options]
-  fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --ucac4 <dir> [request options]
+  fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> [request options]
                [--index <a.fidx>]... [--previous-wcs <prev.wcs> [--previous-header <prev.fits>]]
                [-o <out.wcs>]
-  fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) --ucac4 <dir> --wcs <in.wcs> [request options]
-  fayde verify --ucac4 <dir> --wcs <in.wcs> (--at <x,y>... | --at-sky <ra,dec>... | --at-sources <file>)
+  fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> --wcs <in.wcs> [request options]
+  fayde verify --catalog <path> --wcs <in.wcs> (--at <x,y>... | --at-sky <ra,dec>... | --at-sources <file>)
                [--header <frame.fits>] [--epoch <year>] [--pixel-error <px>] [--wcs-sigma <arcsec>]
                [--search-radius <arcsec>] [--max-stars <n>]
-  fayde refit  (--sources <frame.sources.fits> | --image <frame.fits>) --ucac4 <dir> --wcs <in.wcs> [request options]
+  fayde refit  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> --wcs <in.wcs> [request options]
                [-o <out.wcs>]
      detection options (with --image): --fwhm <px> --detect-threshold <sigma> --saturation <adu>
        --gain <e/adu> --max-sources <n> (--trail-angle also guides detection)
@@ -123,20 +125,24 @@ const USAGE: &str = "usage:
        --relax-priors-on-failure
   fayde calibrate --solved <list> [--roll-keyword <KEY>] [--binning <XKEY>[,<YKEY>]]
                   [--name <text>] [--no-header-wcs] [-o <profile.json>]
-                  [--charge-transfer --ucac4 <dir>] [--periodic-pattern]
-  fayde compare --ucac4 <dir> --index <a.fidx>[,<b.fidx>] --frames <frames.json> [--limit <n>]
+                  [--charge-transfer --catalog <path>] [--periodic-pattern]
+  fayde compare --catalog <path> --index <a.fidx>[,<b.fidx>] --frames <frames.json> [--limit <n>]
                 [--instrument <profile.json>] [--no-header-wcs] [--hinted-only] [--deadline <s>]
-  fayde bench --ucac4 <dir> --index <file> [--frames <n>] [--seed <n>] [--size <px>] [--scale <arcsec/px>]
+  fayde bench --catalog <path> --index <file> [--frames <n>] [--seed <n>] [--size <px>] [--scale <arcsec/px>]
               [--image-mag <m>] [--deadline <s>] [--pattern-sources <n>]
-  --ucac4 <dir> may be left out when the environment variable FAYDE_UCAC4 names the directory.
+  fayde catalog check <path>
+  fayde catalog import <table.csv> -o <stars.fcat> [--ra <col>] [--dec <col>] [--mag <col>] [--epoch <year>]
+  --catalog <path> is a UCAC4 or Tycho-2 directory, an .fcat file, or a CSV star table (see
+  docs/catalog.md); `fayde catalog check <path>` says whether it is ready. It may be left out
+  when the environment variable FAYDE_CATALOG names it. --ucac4 and FAYDE_UCAC4 are older names.
   Each command lists its options and defaults with --help.";
 
 const REQUEST_HELP: &str =
-    "fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --ucac4 <dir> [options] [--index <a.fidx>]...
+    "fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> [options] [--index <a.fidx>]...
              [--previous-wcs <prev.wcs> [--previous-header <prev.fits>]] [-o <out.wcs>]
-fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) --ucac4 <dir> --wcs <in.wcs> [options]
-fayde verify --ucac4 <dir> --wcs <in.wcs> (--at <x,y> | --at-sky <ra,dec> | --at-sources <file>)...
-fayde refit  (--sources <frame.sources.fits> | --image <frame.fits>) --ucac4 <dir> --wcs <in.wcs> [options]
+fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> --wcs <in.wcs> [options]
+fayde verify --catalog <path> --wcs <in.wcs> (--at <x,y> | --at-sky <ra,dec> | --at-sources <file>)...
+fayde refit  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> --wcs <in.wcs> [options]
              [-o <out.wcs>]
 
 Once the inputs are read, the report (JSON) goes to stdout for every outcome: a solution, an
@@ -151,7 +157,8 @@ Inputs
                            a source list from your own detector: a FITS binary table with
                            X, Y (FITS pixels, first pixel centre at 1, 1); optional FLUX,
                            SIGMA or SIGMA_PX, P_STAR, TRUNCATED; --xyls is an older name
-  --ucac4 <dir>            UCAC4 directory (holding u4b/, optionally u4i/)
+  --catalog <path>         star catalogue: UCAC4 or Tycho-2 directory, .fcat file, or CSV
+                           table (docs/catalog.md); --ucac4 is an older name
   --index <a.fidx>         pattern index; repeat for several (solve only; needed without a
                            pointing and tight scale)
   --header <frame.fits>    frame header: pointing, scale, epoch, size, binning
@@ -224,11 +231,11 @@ nominal scale (fayde solve --scale <arcsec/px> ... -o frame.wcs), then calibrate
                            WCS in the header, and make the profile tell the solver the same
   --charge-transfer        also fit the CCD's charge-transfer smear (faint stars displaced
                            away from the readout edge): the listed FITS files must be the
-                           images; needs --ucac4. Detection options (--fwhm ...) apply
+                           images; needs --catalog. Detection options (--fwhm ...) apply
   --periodic-pattern       also find stripes from readout pickup (a wave of fixed frequency in
                            every frame's background), to subtract before detection; the listed
                            FITS files must be the images
-  --ucac4 <dir>            UCAC4 directory, for --charge-transfer
+  --catalog <path>         star catalogue, for --charge-transfer; --ucac4 is an older name
   -o <profile.json>        also write the profile to a file
 
 The profile goes to stdout. Its \"calibration\" member holds the numbers behind it: frames
@@ -267,7 +274,7 @@ reads the frame's header from the image unless --header is given.
   -o <frame.sources.fits>     also write the sources as a source list (Fayde's FITS table:
                               X, Y, FLUX, SIGMA, P_STAR, TRUNCATED); name it after the frame";
 
-const INDEX_BUILD_HELP: &str = "fayde index build --ucac4 <dir> --fov <deg> -o <file> [options]
+const INDEX_BUILD_HELP: &str = "fayde index build --catalog <path> --fov <deg> -o <file> [options]
 
   --fov <deg>                     field of view the index serves (required)
   --epoch <year>                  star positions propagated to       default 2025
@@ -280,17 +287,33 @@ const INDEX_BUILD_HELP: &str = "fayde index build --ucac4 <dir> --fov <deg> -o <
   --min-edge <deg>                shortest pattern edge              default 0.05
   --region <ra,dec,r>             regional index (degrees)           default all sky
 
+An index works only with the catalogue it was built from: give the same --catalog when solving.
 Recommended set, sizes and memory: docs/index-set.md. `fayde index info <file>` prints the
 content hash.";
 
-pub(crate) fn ucac4_dir(o: &HashMap<String, String>) -> Result<String, String> {
-    if let Some(d) = o.get("ucac4") {
-        return Ok(d.clone());
+/// The catalogue path: `--catalog` (or its older name `--ucac4`), else the `FAYDE_CATALOG`
+/// environment variable (or the older `FAYDE_UCAC4`).
+pub(crate) fn catalog_path(o: &HashMap<String, String>) -> Result<String, String> {
+    match (o.get("catalog"), o.get("ucac4")) {
+        (Some(_), Some(_)) => {
+            return Err("--catalog and --ucac4 are the same option: give one".into())
+        }
+        (Some(d), None) | (None, Some(d)) => return Ok(d.clone()),
+        (None, None) => {}
     }
-    match std::env::var("FAYDE_UCAC4") {
-        Ok(d) if !d.trim().is_empty() => Ok(d),
-        _ => Err("--ucac4 is required (or set FAYDE_UCAC4 to the UCAC4 directory)".into()),
+    for var in ["FAYDE_CATALOG", "FAYDE_UCAC4"] {
+        if let Ok(d) = std::env::var(var) {
+            if !d.trim().is_empty() {
+                return Ok(d);
+            }
+        }
     }
+    Err(
+        "no star catalogue given: add --catalog <path>, or set FAYDE_CATALOG to it. \
+         Fayde reads UCAC4, Tycho-2, and star tables such as a Gaia download \
+         (docs/catalog.md). To check a catalogue, run: fayde catalog check <path>"
+            .into(),
+    )
 }
 
 pub(crate) fn options(
@@ -373,6 +396,7 @@ fn index_build(args: &[&str]) -> Result<(), String> {
     let o = options(
         args,
         &[
+            "catalog",
             "ucac4",
             "o",
             "output",
@@ -389,7 +413,7 @@ fn index_build(args: &[&str]) -> Result<(), String> {
         ],
         &[],
     )?;
-    let dir = &crate::ucac4_dir(&o)?;
+    let dir = &crate::catalog_path(&o)?;
     if o.contains_key("o") && o.contains_key("output") {
         return Err("-o and --output are the same option: give one".into());
     }
@@ -435,9 +459,9 @@ fn index_build(args: &[&str]) -> Result<(), String> {
     }
     p.validate().map_err(|e| e.to_string())?;
     check_output_path(out)?;
-    let cat = Ucac4Catalog::open(dir).map_err(|e| e.to_string())?;
+    let cat = fayde_catalog::open(dir).map_err(|e| e.to_string())?;
     let t0 = Instant::now();
-    let index = build_from_catalog_with_progress(&cat, &p, &mut |m| {
+    let index = build_from_catalog_with_progress(&*cat, &p, &mut |m| {
         eprintln!("[{:>7.1}s] {m}", t0.elapsed().as_secs_f64());
     })
     .map_err(|e| e.to_string())?;
@@ -482,6 +506,18 @@ mod tests {
         assert_eq!(index_paths(&o), vec![comma, "x.fidx", "y.fidx"]);
         let _ = std::fs::remove_dir_all(&dir);
         assert!(options(&["--ucac4", "a", "--ucac4", "b"], &["ucac4"], &[]).is_err());
+    }
+
+    #[test]
+    fn catalog_and_its_older_name() {
+        let o = |args: &[&str]| options(args, &["catalog", "ucac4"], &[]).unwrap();
+        assert_eq!(
+            catalog_path(&o(&["--catalog", "tycho2"])).unwrap(),
+            "tycho2"
+        );
+        assert_eq!(catalog_path(&o(&["--ucac4", "UCAC4"])).unwrap(), "UCAC4");
+        let e = catalog_path(&o(&["--catalog", "a", "--ucac4", "b"])).unwrap_err();
+        assert!(e.contains("same option"), "{e}");
     }
 
     #[test]

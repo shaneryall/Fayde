@@ -813,8 +813,8 @@ mod tests {
             })
             .collect();
         let catalog = CatalogId {
-            name: "synthetic",
-            release: "0",
+            name: "synthetic".into(),
+            release: "0".into(),
             location: String::new(),
         };
         for region in [None, Some([45.0, 0.0, 1.0])] {
@@ -881,8 +881,8 @@ mod tests {
             ..BuildParams::default()
         };
         let id = CatalogId {
-            name: "T",
-            release: "0",
+            name: "T".into(),
+            release: "0".into(),
             location: String::new(),
         };
         assert!(matches!(

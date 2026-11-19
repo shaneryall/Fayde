@@ -24,8 +24,8 @@ fn index() -> Index {
         ..BuildParams::default()
     };
     let id = CatalogId {
-        name: "synthetic",
-        release: "0",
+        name: "synthetic".into(),
+        release: "0".into(),
         location: String::new(),
     };
     build(&stars, id, &params).unwrap()

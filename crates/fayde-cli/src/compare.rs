@@ -2,7 +2,6 @@ use fayde_core::Portable;
 use std::time::Instant;
 
 use fayde_api::{build_request, RequestOptions};
-use fayde_catalog::ucac4::Ucac4Catalog;
 use fayde_core::{to_arcsec, PixelConvention, PixelPos};
 use fayde_fits::InstrumentProfile;
 use fayde_index::Index;
@@ -31,7 +30,7 @@ struct Run {
 
 fn run_one(
     req: &SolveRequest,
-    cat: &Ucac4Catalog,
+    cat: &dyn fayde_catalog::Catalog,
     indexes: &[Index],
     reference: Option<&Wcs>,
     w: f64,
@@ -117,6 +116,7 @@ pub(crate) fn run(args: &[&str]) -> Result<(), String> {
     let o = options(
         args,
         &[
+            "catalog",
             "ucac4",
             "index",
             "frames",
@@ -133,7 +133,7 @@ pub(crate) fn run(args: &[&str]) -> Result<(), String> {
         .map(|p| InstrumentProfile::load(p).map_err(|e| format!("{p}: {e}")))
         .transpose()?;
     let deadline = Some(seconds(&o, "deadline")?.unwrap_or(std::time::Duration::from_secs(60)));
-    let cat = Ucac4Catalog::open(crate::ucac4_dir(&o)?).map_err(|e| e.to_string())?;
+    let cat = fayde_catalog::open(crate::catalog_path(&o)?).map_err(|e| e.to_string())?;
     let paths = index_paths(&o);
     if paths.is_empty() && !hinted_only {
         return Err("--index is required (the blind run needs one; or give --hinted-only)".into());

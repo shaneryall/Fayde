@@ -3,7 +3,7 @@
 The `fayde` Python package provides the [Fayde](https://github.com/shaneryall/Fayde) astrometric
 plate solver. You provide a FITS image of a star field and information about the frame, such
 as its pointing, pixel scale, and observation time. Fayde finds the stars in the image,
-matches them against the UCAC4 star catalog, and returns a verified world coordinate system
+matches them against a star catalog, and returns a verified world coordinate system
 (WCS) solution with its measured accuracy.
 
 ## Prerequisites
@@ -12,9 +12,10 @@ To use the package, you need the following:
 
 - CPython 3.10 or later. One wheel works with every later version, and you don't need Rust
   to install it.
-- To solve frames, a local copy of the UCAC4 catalog. Detection with `fayde.detect` works without
-  one. The catalog isn't included with this package. For download instructions, see
-  [Get the UCAC4 catalog](https://github.com/shaneryall/Fayde/blob/main/docs/catalog.md).
+- To solve frames, a local copy of a star catalog. Detection with `fayde.detect` works without
+  one. The catalog isn't included with this package. For download
+  instructions, see
+  [Choose and connect a star catalog](https://github.com/shaneryall/Fayde/blob/main/docs/catalog.md).
 
 ## Install the package
 
@@ -42,15 +43,16 @@ find the stars in an image and solve it, create the solver and call `solve_image
 ```python
 import fayde
 
-solver = fayde.Solver("/path/to/UCAC4")
+solver = fayde.Solver("/path/to/catalog")
 report = solver.solve_image("frame.fits")
 if report["solved"]:
     cards = report["wcs_cards"]
 ```
 
-Replace `/path/to/UCAC4` with the path to your catalog directory and `frame.fits` with the path
-to your FITS image. If the `FAYDE_UCAC4` environment variable contains the path to the catalog
-directory, you can omit the catalog argument: `fayde.Solver()`.
+Replace `/path/to/catalog` with the path to your star catalog, such as a UCAC4 or Tycho-2
+directory or a Gaia CSV file, and `frame.fits` with the path to your FITS image. If the
+`FAYDE_CATALOG` environment variable contains the path to the catalog, you can omit the catalog
+argument: `fayde.Solver()`.
 
 The `image` argument accepts the path to a FITS file, a 2-D NumPy array, or an Astropy HDU. For
 an array, pass the frame's header with `header`. You can use Fayde without NumPy or Astropy.
@@ -62,7 +64,7 @@ list, check the WCS, fit the WCS again, and find catalog stars at the source pos
 these methods:
 
 ```python
-solver = fayde.Solver("/path/to/UCAC4", indexes=["allsky-1.0.fidx"])
+solver = fayde.Solver("/path/to/catalog", indexes=["allsky-1.0.fidx"])
 report = solver.solve(x, y, flux=flux, header=hdr, instrument="profiles/example.json",
                       deadline=5.0)
 if report["solved"]:

@@ -370,6 +370,81 @@ fn solves_the_next_frame_of_a_pass_from_the_previous_one() {
 }
 
 #[test]
+#[ignore = "needs UCAC4 data: set FAYDE_UCAC4_DIR, run with --include-ignored"]
+fn solves_with_a_star_table_and_an_imported_catalogue() {
+    let d = scratch("table");
+    let img = d.join("frame.fits");
+    render(&img, &[]);
+    let cat = Ucac4Catalog::open(ucac4_dir()).unwrap();
+    let q = StarQuery {
+        mag_max: Some(16.0),
+        ..StarQuery::default()
+    };
+    let stars = cat.cone(truth().crval(), 0.55f64.to_radians(), &q).unwrap();
+    let opt = |v: Option<f32>| v.map_or(String::new(), |v| v.to_string());
+    let mut csv = String::from("id,ra,dec,pmra,pmdec,mag\n");
+    for s in &stars {
+        let (ra, dec) = s.pos.to_degrees();
+        csv += &format!(
+            "{},{ra:.9},{dec:.9},{},{},{}\n",
+            s.id,
+            opt(s.pm_mas_yr[0]),
+            opt(s.pm_mas_yr[1]),
+            opt(s.mag)
+        );
+    }
+    let table = d.join("stars.csv");
+    std::fs::write(&table, csv).unwrap();
+    let fcat = d.join("stars.fcat");
+    let run = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_fayde"))
+            .args(args)
+            .output()
+            .unwrap();
+        (o.status, String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    let (ok, text) = run(&["catalog", "check", table.to_str().unwrap()]);
+    assert!(ok.success() && text.contains("Ready"), "{text}");
+    let (ok, text) = run(&[
+        "catalog",
+        "import",
+        table.to_str().unwrap(),
+        "-o",
+        fcat.to_str().unwrap(),
+    ]);
+    assert!(ok.success(), "{text}");
+    assert!(
+        text.contains(&format!("Imported {} stars", stars.len())),
+        "{text}"
+    );
+    let (ok, text) = run(&["catalog", "check", fcat.to_str().unwrap()]);
+    assert!(ok.success() && text.contains("Ready"), "{text}");
+    for catalogue in [&table, &fcat] {
+        let (r, status, err) = fayde(&[
+            "solve",
+            "--image",
+            img.to_str().unwrap(),
+            "--catalog",
+            catalogue.to_str().unwrap(),
+            "--ra",
+            "150.0",
+            "--dec",
+            "2.0",
+            "--radius",
+            "0.2",
+            "--scale",
+            "3.0",
+            "--epoch",
+            "2025.0",
+        ]);
+        assert!(status.success(), "{err}");
+        check_solution(&r);
+        assert_eq!(r["identity"]["catalog"]["name"], "stars", "{r}");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn image_option_errors() {
     let d = scratch("err");
     let (_, status, err) = fayde(&[

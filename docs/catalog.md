@@ -1,14 +1,65 @@
-# Get the UCAC4 catalog
+# Choose and connect a star catalog
 
-Fayde reads the UCAC4 catalog (Zacharias et al. 2013) from a local copy of its original binary
-files. Fayde doesn't include the catalog. The Strasbourg astronomical Data Center (CDS)
-publishes it as [catalog I/322A](https://vizier.cfa.harvard.edu/ftp/cats/I/322A/).
-The download is about 8.9 GB.
+Fayde matches the stars in your image against a star catalog on your own disk. Fayde doesn't
+include a catalog, so you download one and tell Fayde where it is with `--catalog`.
+
+To connect a catalog, follow these steps:
+
+1. [Pick a catalog](#pick-a-catalog) that suits your images.
+2. Download it as described in that catalog's section.
+3. Check the download:
+
+   ```bash
+   fayde catalog check PATH
+   ```
+
+   Replace `PATH` with the catalog directory or file. Fayde says what it found, whether it's
+   complete, which image sizes it suits, and the commands that fix anything missing.
+
+4. Solve with it:
+
+   ```bash
+   fayde solve --image frame.fits --catalog PATH -o frame.wcs
+   ```
+
+To leave out `--catalog`, set the `FAYDE_CATALOG` environment variable to the path. For more
+information, see [Set the catalog once](usage.md#set-the-catalog-once).
+
+## Pick a catalog
+
+| Catalog | Download | Stars | Faintest | Suits images | What to give `--catalog` |
+|---|---|---|---|---|---|
+| [UCAC4](#ucac4) | 8.9 GB | 113 million | magnitude 16 | 0.2° wide and up | The `UCAC4` directory |
+| [Tycho-2](#tycho-2) | 170 MB | 2.5 million | magnitude 11.5 | about 1.5° wide and up | The `Tycho2` directory |
+| [Gaia DR3](#gaia-dr3-or-another-star-table) | You choose | You choose | You choose | Depends on the magnitude limit | The `.csv` file, or the `.fcat` file you import it to |
+| [Any star table](#gaia-dr3-or-another-star-table) | — | — | — | Depends on its depth | The `.csv` file, or the `.fcat` file you import it to |
+
+Choose by the width of your images:
+
+- For images narrower than about 1.5°, such as from a long focal length or a small sensor, use
+  UCAC4, or a Gaia download limited to magnitude 15 or fainter.
+- For images wider than about 1.5°, such as from a camera lens or a wide-field telescope,
+  Tycho-2 is enough, and it's 50 times smaller than UCAC4.
+- For the best accuracy, or for only part of the sky, download Gaia DR3 for the region and depth
+  that you need.
+
+A catalog suits an image when it has about 100 stars in the image's area. `fayde catalog check`
+prints the narrowest image width that a catalog suits.
+
+> [!NOTE]
+> A [pattern index](index-set.md) works only with the catalog that it was built from. If you
+> change catalogs, build new indexes with `--catalog` set to the new catalog. Fayde reports an
+> error when an index and the catalog don't match.
+
+## UCAC4
+
+UCAC4 (Zacharias et al. 2013) covers the whole sky to magnitude 16. The Strasbourg astronomical
+Data Center (CDS) publishes it as [catalog I/322A](https://vizier.cfa.harvard.edu/ftp/cats/I/322A/).
 
 Use a terminal on Linux or macOS, or PowerShell on Windows. On Windows, use `curl.exe` in place
 of `curl` in the download commands.
 
-To download the catalog, follow these steps:
+To download UCAC4, follow these steps:
 
 1. On Linux or macOS, create the catalog directories:
 
@@ -34,8 +85,8 @@ To download the catalog, follow these steps:
    curl -fO "https://vizier.cfa.harvard.edu/ftp/cats/I/322A/UCAC4/u4b/z[001-900]"
    ```
 
-   If the download stops, start it again from the file that was downloading. For example, if it
-   stopped at `z412`, change the range to `z[412-900]`.
+   If the download stops, run `fayde catalog check UCAC4` after step 6. It lists the missing
+   files and the `curl` commands that download them.
 
 4. Go to the `u4i` directory:
 
@@ -50,28 +101,17 @@ To download the catalog, follow these steps:
    ```
 
    Fayde uses `u4index.unf` to seek directly to the stars that it needs and `u4hpm.dat` for the
-   proper motions of fast-moving stars. If `u4index.unf` is missing, Fayde finds the same stars
-   by searching each zone file.
+   proper motions of fast-moving stars. Without `u4index.unf`, Fayde finds the same stars more
+   slowly.
 
-6. Return to the directory where you started:
+6. Return to the directory where you started, and check the catalog:
 
    ```bash
    cd ../..
+   fayde catalog check UCAC4
    ```
 
-7. On Linux or macOS, count the zone files:
-
-   ```bash
-   ls UCAC4/u4b | wc -l
-   ```
-
-   On Windows, count the zone files:
-
-   ```powershell
-   (Get-ChildItem UCAC4\u4b).Count
-   ```
-
-   Check that the output is `900`. If it's lower, download the missing files again.
+   The output says `Ready` when all 900 zone files are present.
 
 The catalog directory has this layout:
 
@@ -86,10 +126,147 @@ UCAC4/
     └── u4index.unf
 ```
 
-When a Fayde command has a `--ucac4` option, give it the path to the `UCAC4` directory, which
-is the directory that contains `u4b`. Download all 900 zone files, because Fayde reports an
-error when a zone that it needs is missing.
+Give `--catalog` the `UCAC4` directory, which is the directory that contains `u4b`.
 
-To leave out `--ucac4`, set the `FAYDE_UCAC4` environment variable to the path to the `UCAC4`
-directory. For more information about this variable, see
-[Set the catalog directory once](usage.md#set-the-catalog-directory-once).
+## Tycho-2
+
+Tycho-2 (Høg et al. 2000) covers the whole sky to about magnitude 11.5. CDS publishes it as
+[catalog I/259](https://vizier.cfa.harvard.edu/ftp/cats/I/259/). Fayde reads the whole catalog
+into memory, about 200 MB, each time it starts.
+
+To download Tycho-2, follow these steps in a terminal on Linux or macOS:
+
+1. Create the catalog directory and go to it:
+
+   ```bash
+   mkdir Tycho2 && cd Tycho2
+   ```
+
+2. Download the 20 parts of the main catalog and supplement 1:
+
+   ```bash
+   curl -fO "https://vizier.cfa.harvard.edu/ftp/cats/I/259/tyc2.dat.[00-19].gz"
+   curl -fO "https://vizier.cfa.harvard.edu/ftp/cats/I/259/suppl_1.dat.gz"
+   ```
+
+   Supplement 1 adds about 17,600 of the brightest stars, which the main catalog leaves out.
+   Wide-field images need them.
+
+3. Decompress the files:
+
+   ```bash
+   gunzip *.gz
+   ```
+
+4. Return to the directory where you started, and check the catalog:
+
+   ```bash
+   cd ..
+   fayde catalog check Tycho2
+   ```
+
+On Windows, download the same files with `curl.exe`, and decompress them with a tool such as
+7-Zip.
+
+Give `--catalog` the `Tycho2` directory, which contains `tyc2.dat.00` to `tyc2.dat.19`.
+
+## Gaia DR3 or another star table
+
+Fayde reads any star table saved as text: CSV, tab-separated, semicolon-separated, or
+bar-separated. This covers downloads from the Gaia archive, VizieR, Astropy, TOPCAT, or a
+spreadsheet. The table needs right ascension and declination, in degrees or as sexagesimal text.
+Include a magnitude column too: Fayde uses it to pick the brightest stars.
+
+Fayde also uses proper motions, position errors, an epoch column, and a numeric star identifier
+when the table has them.
+
+Fayde finds the columns by their usual names, such as `ra`, `RA_ICRS`, `RAJ2000`, `dec`,
+`phot_g_mean_mag`, `Gmag`, `Vmag`, `pmra`, and `ref_epoch`. For a table with other column names,
+see [Import a large table](#import-a-large-table).
+
+### Download Gaia DR3 for a region
+
+To download the Gaia DR3 stars around your target with Python and
+[astroquery](https://astroquery.readthedocs.io/), follow these steps:
+
+1. Install astroquery:
+
+   ```bash
+   python -m pip install astroquery
+   ```
+
+2. Run this script:
+
+   ```python
+   from astroquery.gaia import Gaia
+
+   Gaia.ROW_LIMIT = -1
+   job = Gaia.launch_job_async("""
+       SELECT source_id, ra, dec, ra_error, dec_error, pmra, pmdec,
+              pmra_error, pmdec_error, ref_epoch, phot_g_mean_mag
+       FROM gaiadr3.gaia_source
+       WHERE phot_g_mean_mag < 16
+         AND 1 = CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 150.0, 2.0, 5.0))
+   """)
+   job.get_results().write("gaia.csv", format="csv")
+   ```
+
+   In the `CIRCLE`, replace `150.0, 2.0` with the right ascension and declination of your
+   target, and `5.0` with a radius in degrees that covers your images. To reach fainter stars for
+   narrow images, raise the magnitude limit `16`.
+
+3. Check the table:
+
+   ```bash
+   fayde catalog check gaia.csv
+   ```
+
+   Fayde reports the columns that it found and how much of the sky the table covers. Fayde can't
+   solve images outside that area.
+
+You can also download the same columns as CSV from the
+[Gaia archive](https://gea.esac.esa.int/archive/) website.
+
+### Import a large table
+
+Fayde reads a `.csv` file in full each time it starts. For a table with more than about a million
+stars, import it once into an `.fcat` file, which Fayde opens without reading it in full and from
+which it reads only the part of the sky that it needs:
+
+```bash
+fayde catalog import gaia.csv -o gaia.fcat
+```
+
+Then give `--catalog gaia.fcat`. Importing needs about 50 bytes of memory per star.
+
+`fayde catalog import` takes these options:
+
+| Option | Use it to |
+|---|---|
+| `--ra COLUMN`, `--dec COLUMN` | Name the position columns, when Fayde doesn't find them |
+| `--mag COLUMN` | Name the magnitude column |
+| `--pmra COLUMN`, `--pmdec COLUMN` | Name the proper-motion columns, in mas/yr |
+| `--id COLUMN` | Name an integer star-identifier column |
+| `--epoch YEAR` | Give the epoch of the positions, when the table has no epoch column |
+| `--mag-limit M` | Leave out stars fainter than magnitude `M` |
+| `--name TEXT` | Name the catalog in solve reports |
+
+Without an epoch column, Fayde assumes epoch 2016.0 for a Gaia table and J2000 for any other
+table. For Gaia DR2, give `--epoch 2015.5`.
+
+## Troubleshooting
+
+Run `fayde catalog check PATH` first. It names the problem and prints the fix. These are the
+most common problems:
+
+| Message | Fix |
+|---|---|
+| `no star catalogue given` | Add `--catalog PATH`, or set `FAYDE_CATALOG`. |
+| `zone files are missing` | Run the `curl` commands that `fayde catalog check` prints. |
+| `still compressed` | Decompress the files with `gunzip`. |
+| `cannot tell which column is ...` | Name the column with `--ra`, `--dec`, or `--mag`, and import the table. |
+| `was built from the ... catalogue` | Use the catalog that the index was built from, or build a new index. |
+| `save the table as CSV` | Fayde doesn't read FITS tables or VOTables. Save the table as CSV with Astropy or TOPCAT. |
+
+The `--ucac4` option and the `FAYDE_UCAC4` environment variable from earlier versions still work.
+They're older names for `--catalog` and `FAYDE_CATALOG`.

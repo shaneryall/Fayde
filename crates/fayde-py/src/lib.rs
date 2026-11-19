@@ -298,10 +298,10 @@ struct Solver {
 #[pymethods]
 impl Solver {
     #[new]
-    #[pyo3(signature = (ucac4, indexes = Vec::new()))]
-    fn new(py: Python<'_>, ucac4: String, indexes: Vec<String>) -> PyResult<Self> {
+    #[pyo3(signature = (catalog, indexes = Vec::new()))]
+    fn new(py: Python<'_>, catalog: String, indexes: Vec<String>) -> PyResult<Self> {
         let inner = py
-            .detach(|| ApiSolver::open(&ucac4, &indexes))
+            .detach(|| ApiSolver::open(&catalog, &indexes))
             .map_err(PyValueError::new_err)?;
         Ok(Self { inner })
     }

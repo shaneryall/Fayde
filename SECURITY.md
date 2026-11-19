@@ -20,7 +20,7 @@ When a fix is released, the release notes credit you, unless you ask not to be n
 ## Scope
 
 Fayde reads files that may come from other people: FITS images and tables, source lists, WCS
-files, instrument profiles, star catalogs, and pattern indexes. Any of
+files, instrument profiles, star catalogs, `.fcat` catalog files, and pattern indexes. Any of
 these that makes Fayde crash, hang, use unbounded memory or time, or write outside the output
 paths you gave it is a vulnerability.
 

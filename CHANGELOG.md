@@ -5,6 +5,25 @@ Versioning rules: `docs/versioning.md`.
 Versions up to 0.2.1 were development versions and were not published; their notes are kept
 because the index files and their hashes date from 0.1.0.
 
+## Unreleased
+
+- Catalogs other than UCAC4. `--catalog <path>` (and `FAYDE_CATALOG`) takes a UCAC4
+  directory, a Tycho-2 directory (`tyc2.dat.00` … with `suppl_1.dat`), a CSV or other text star
+  table such as a Gaia download, or an `.fcat` file; Fayde works out which it is. `--ucac4` and
+  `FAYDE_UCAC4` still work as older names, and Python's `fayde.Solver` takes `catalog` (or
+  `ucac4`).
+- `fayde catalog check <path>` says what catalog is at a path, whether it is complete, which
+  image widths it suits and how much of the sky it covers, and prints the commands that fix it,
+  such as the `curl` commands for missing UCAC4 zones.
+- `fayde catalog import <table> -o <file.fcat>` turns a star table into a file that opens fast
+  and reads only the cells a cone needs. Columns are found by their usual names or named with
+  `--ra`, `--dec`, `--mag`, `--pmra`, `--pmdec`, `--id`; `--epoch` and `--mag-limit` are
+  optional.
+- A pattern index is refused, with the command that builds a matching one, when it was built
+  from another catalog than the one given.
+- `docs/catalog.md` is now "Choose and connect a star catalog": which catalog suits which
+  image width, how to download each, and troubleshooting.
+
 ## 0.6.0 (2026-12-01)
 
 - Sequence mode: solve a frame from a solved frame of the same pass. With

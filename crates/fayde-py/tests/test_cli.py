@@ -42,7 +42,7 @@ def test_usage_error_exits_1() -> None:
 def test_help_exits_0() -> None:
     r = run("solve", "--help")
     assert r.returncode == 0, r.stderr
-    assert "--ucac4" in r.stdout
+    assert "--catalog" in r.stdout
 
 
 def test_module_entry_point() -> None:

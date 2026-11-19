@@ -1,7 +1,7 @@
 use fayde_core::Portable;
 use std::time::Instant;
 
-use fayde_catalog::{ucac4::Ucac4Catalog, Catalog, StarQuery};
+use fayde_catalog::{Catalog, StarQuery};
 use fayde_core::{to_arcsec, Epoch, PixelPos, UnitVector};
 use fayde_detect::synth::Rng;
 use fayde_index::Index;
@@ -14,6 +14,7 @@ pub(crate) fn run(args: &[&str]) -> Result<(), String> {
     let o = options(
         args,
         &[
+            "catalog",
             "ucac4",
             "index",
             "frames",
@@ -29,7 +30,7 @@ pub(crate) fn run(args: &[&str]) -> Result<(), String> {
     let deadline = Some(seconds(&o, "deadline")?.unwrap_or(std::time::Duration::from_secs(60)));
     let pattern_sources: usize =
         num(&o, "pattern-sources")?.unwrap_or(Policy::default().pattern_sources);
-    let cat = Ucac4Catalog::open(crate::ucac4_dir(&o)?).map_err(|e| e.to_string())?;
+    let cat = fayde_catalog::open(crate::catalog_path(&o)?).map_err(|e| e.to_string())?;
     let index =
         Index::read(o.get("index").ok_or("--index is required")?).map_err(|e| e.to_string())?;
     let frames: usize = num(&o, "frames")?.unwrap_or(100);

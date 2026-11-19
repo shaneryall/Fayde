@@ -14,6 +14,7 @@ use crate::{index_paths, num, options, seconds};
 const KNOWN: &[&str] = &[
     "sources",
     "xyls",
+    "catalog",
     "ucac4",
     "index",
     "header",
@@ -107,6 +108,7 @@ pub(crate) fn run(args: &[&str], mode: Mode) -> Result<(), String> {
         "image",
         "header",
         "instrument",
+        "catalog",
         "ucac4",
         "previous-wcs",
         "previous-header",
@@ -155,7 +157,7 @@ fn solve_once(
             Mode::Solve => index_paths(o),
             Mode::Verify | Mode::Refit => Vec::new(),
         };
-        let solver = Solver::open(&crate::ucac4_dir(o)?, &indexes)?;
+        let solver = Solver::open(&crate::catalog_path(o)?, &indexes)?;
         let operation = match mode {
             Mode::Solve => Operation::Solve,
             Mode::Verify | Mode::Refit => {
@@ -257,7 +259,7 @@ fn run_at(o: &HashMap<String, String>) -> Result<(), String> {
         }
     }
     let opts = request_options(o)?;
-    let solver = Solver::open(&crate::ucac4_dir(o)?, &[])?;
+    let solver = Solver::open(&crate::catalog_path(o)?, &[])?;
     let path = o.get("wcs").ok_or("--wcs is required")?;
     let f = FitsFile::open(path).map_err(|e| format!("{path}: {e}"))?;
     let wcs = Wcs::from_header(&f.primary().header).map_err(|e| format!("{path}: {e}"))?;

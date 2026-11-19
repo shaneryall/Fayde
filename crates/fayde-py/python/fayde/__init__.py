@@ -223,23 +223,37 @@ def _options(options: Dict[str, Any]) -> Dict[str, Any]:
 
 
 class Solver:
-    """A UCAC4 catalogue and pattern indexes, opened once and reused.
+    """A star catalogue and pattern indexes, opened once and reused.
 
-    ``ucac4`` is the UCAC4 directory (holding ``u4b/``, optionally ``u4i/``); by default the
-    ``FAYDE_UCAC4`` environment variable. ``indexes`` are the ``.fidx`` files used by
-    :meth:`solve`. Thread-safe: the GIL is released while solving.
+    ``catalog`` is the catalogue: a UCAC4 directory (holding ``u4b/``), a Tycho-2 directory
+    (holding ``tyc2.dat.00`` …), an ``.fcat`` file from ``fayde catalog import``, or a CSV star
+    table. By default the ``FAYDE_CATALOG`` environment variable (or the older ``FAYDE_UCAC4``).
+    ``ucac4`` is the older name of ``catalog``. ``indexes`` are the ``.fidx`` files used by
+    :meth:`solve`; each must have been built from this catalogue. Thread-safe: the GIL is
+    released while solving.
     """
 
     def __init__(
         self,
-        ucac4: "str | os.PathLike[str] | None" = None,
+        catalog: "str | os.PathLike[str] | None" = None,
         indexes: Iterable["str | os.PathLike[str]"] = (),
+        *,
+        ucac4: "str | os.PathLike[str] | None" = None,
     ):
-        if ucac4 is None:
-            ucac4 = os.environ.get("FAYDE_UCAC4") or None
-            if ucac4 is None:
-                raise ValueError("give the UCAC4 directory, or set FAYDE_UCAC4 to it")
-        self._native = _native.Solver(os.fspath(ucac4), [os.fspath(p) for p in indexes])
+        if catalog is not None and ucac4 is not None:
+            raise ValueError("catalog and ucac4 are the same argument: give one")
+        if catalog is None:
+            catalog = ucac4
+        if catalog is None:
+            catalog = (
+                os.environ.get("FAYDE_CATALOG") or os.environ.get("FAYDE_UCAC4") or None
+            )
+            if catalog is None:
+                raise ValueError(
+                    "give the star catalogue, or set FAYDE_CATALOG to it "
+                    "(UCAC4, Tycho-2, or a star table; see docs/catalog.md)"
+                )
+        self._native = _native.Solver(os.fspath(catalog), [os.fspath(p) for p in indexes])
 
     def solve(self, x: Sequence[float], y: Sequence[float], **options: Any) -> Report:
         """Solve a source list. Returns the report; ``report["solved"]`` says whether it solved

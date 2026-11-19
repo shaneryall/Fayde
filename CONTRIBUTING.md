@@ -21,7 +21,7 @@ the following crates:
 |---|---|
 | `fayde-core` | Sky positions, unit vectors, pixel conventions |
 | `fayde-wcs` | TAN and SIP projection, and FITS WCS header cards |
-| `fayde-catalog` | The `Catalog` trait, an in-memory catalog, the UCAC4 reader, and proper-motion propagation |
+| `fayde-catalog` | The `Catalog` trait, an in-memory catalog, the UCAC4, Tycho-2 and star-table readers, the `.fcat` format, and proper-motion propagation |
 | `fayde-index` | HEALPix, k-d tree, uniform star selection, the 4-star pattern hash table, and the index file |
 | `fayde-solve` | Hypothesis generation, verification, and the WCS fit |
 | `fayde-fits` | FITS reader, images, source lists, priors from a header, and the `.wcs` writer |
@@ -87,8 +87,8 @@ Rust and [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz), and then run thi
 cargo +nightly fuzz run fits_image
 ```
 
-The other targets are `wcs_header`, `pattern_index`, `source_list`, and
-`instrument_profile`.
+The other targets are `wcs_header`, `pattern_index`, `source_list`, `instrument_profile`, and
+`fcat`.
 
 Continuous integration also checks the Python package against an installed wheel. To run the
 same checks, follow these steps:

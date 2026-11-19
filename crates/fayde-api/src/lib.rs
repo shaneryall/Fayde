@@ -2,7 +2,7 @@
 
 use std::{f64::consts::PI, time::Duration};
 
-use fayde_catalog::{ucac4::Ucac4Catalog, Catalog};
+use fayde_catalog::Catalog;
 use fayde_core::{Epoch, PixelConvention, PixelPos, Portable, SkyPos};
 use fayde_detect::FrameMode;
 use fayde_fits::{header_priors, parse_parity, InstrumentProfile};
@@ -346,8 +346,36 @@ fn carry_previous(
     Ok(Some((carried, used)))
 }
 
+/// An index matches only the catalogue it was built from: its stars and their identifiers come
+/// from that catalogue, and matches are checked against the open one.
+fn check_index_catalog(
+    path: &str,
+    index: &Index,
+    catalog: &fayde_catalog::CatalogId,
+) -> Result<(), String> {
+    let m = index.meta();
+    let same_name = m.catalog_name.eq_ignore_ascii_case(&catalog.name);
+    let same_release = m.catalog_release.is_empty()
+        || catalog.release.is_empty()
+        || m.catalog_release == catalog.release;
+    if same_name && same_release {
+        return Ok(());
+    }
+    let built = if m.catalog_release.is_empty() {
+        m.catalog_name.clone()
+    } else {
+        format!("{} ({})", m.catalog_name, m.catalog_release)
+    };
+    Err(format!(
+        "{path} was built from the {built} catalogue, but the catalogue given is {} ({}) at {}. \
+         Give the catalogue the index was built from, or build an index from this one: \
+         fayde index build --catalog \"{}\" --fov <deg> -o <file>",
+        catalog.name, catalog.release, catalog.location, catalog.location
+    ))
+}
+
 pub struct Solver {
-    catalog: Ucac4Catalog,
+    catalog: Box<dyn Catalog + Send + Sync>,
     indexes: Vec<Index>,
     index_paths: Vec<String>,
 }
@@ -365,13 +393,17 @@ pub enum Operation {
 }
 
 impl Solver {
-    pub fn open(ucac4_dir: &str, index_paths: &[String]) -> Result<Self, String> {
+    /// Open the catalogue at `catalog_path` (any format [`fayde_catalog::open()`] reads) and the
+    /// pattern indexes, which must have been built from that catalogue.
+    pub fn open(catalog_path: &str, index_paths: &[String]) -> Result<Self, String> {
         let absolute = |p: &str| {
             std::path::absolute(p)
                 .map(|a| a.to_string_lossy().into_owned())
                 .map_err(|e| format!("{p}: {e}"))
         };
-        let catalog = Ucac4Catalog::open(absolute(ucac4_dir)?).map_err(|e| e.to_string())?;
+        let catalog = fayde_catalog::open(absolute(catalog_path)?).map_err(|e| {
+            format!("catalogue: {e}. For details, run: fayde catalog check \"{catalog_path}\"")
+        })?;
         let index_paths: Vec<String> = index_paths
             .iter()
             .map(|p| absolute(p))
@@ -380,6 +412,10 @@ impl Solver {
             .iter()
             .map(|p| Index::read(p).map_err(|e| format!("{p}: {e}")))
             .collect::<Result<_, _>>()?;
+        let id = catalog.id();
+        for (path, index) in index_paths.iter().zip(&indexes) {
+            check_index_catalog(path, index, &id)?;
+        }
         Ok(Self {
             catalog,
             indexes,
@@ -387,8 +423,8 @@ impl Solver {
         })
     }
 
-    pub fn catalog(&self) -> &Ucac4Catalog {
-        &self.catalog
+    pub fn catalog(&self) -> &dyn Catalog {
+        &*self.catalog
     }
 
     pub fn run(&self, b: &Built, operation: &Operation) -> Report {
@@ -400,18 +436,18 @@ impl Solver {
     }
 
     pub fn solve(&self, b: &Built) -> Report {
-        let out = solve_auto(&b.request, &self.catalog, &self.indexes);
+        let out = solve_auto(&b.request, &*self.catalog, &self.indexes);
         self.outcome(out, b, true)
     }
 
     pub fn refit(&self, b: &Built, wcs: &Wcs) -> Report {
-        let out = refine_wcs(&b.request, &self.catalog, wcs);
+        let out = refine_wcs(&b.request, &*self.catalog, wcs);
         self.outcome(out, b, false)
     }
 
     pub fn verify(&self, b: &Built, wcs: &Wcs) -> Report {
         let req = &b.request;
-        let mut json = match verify_wcs(req, &self.catalog, wcs) {
+        let mut json = match verify_wcs(req, &*self.catalog, wcs) {
             Ok(v) => json!({
                 "accepted": v.accepted,
                 "log_odds": v.log_odds,
@@ -462,7 +498,7 @@ impl Solver {
                 .unwrap_or(defaults.search_radius_arcsec),
             max_stars: at.max_stars.unwrap_or(defaults.max_stars),
         };
-        let results = match stars_at(&self.catalog, wcs, positions, &opt) {
+        let results = match stars_at(&*self.catalog, wcs, positions, &opt) {
             Ok(r) => r,
             Err(e) => return self.at_failed(&e.to_string()),
         };
@@ -1077,6 +1113,59 @@ mod tests {
             height: Some(1024),
             ..RequestOptions::default()
         }
+    }
+
+    #[test]
+    fn an_index_must_come_from_the_catalogue_given() {
+        use fayde_catalog::{CatalogId, Star};
+        let dir = std::env::temp_dir().join(format!("fayde-index-match-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let table = dir.join("stars.csv");
+        let mut csv = String::from("id,ra,dec,mag\n");
+        let stars: Vec<Star> = (0..64u64)
+            .map(|i| {
+                let (ra, dec) = (44.6 + (i % 8) as f64 * 0.1, -0.35 + (i / 8) as f64 * 0.1);
+                csv += &format!("{i},{ra},{dec},{}\n", i % 7);
+                Star {
+                    id: i,
+                    pos: SkyPos::from_degrees(ra, dec).unwrap(),
+                    mag: Some((i % 7) as f32),
+                    pos_err_mas: [10.0; 2],
+                    pm_mas_yr: [None; 2],
+                }
+            })
+            .collect();
+        std::fs::write(&table, csv).unwrap();
+        let params = fayde_index::BuildParams {
+            field_oversampling: 0.05,
+            region: Some([45.0, 0.0, 1.0]),
+            ..fayde_index::BuildParams::default()
+        };
+        let write = |name: &str, release: &str| {
+            let id = CatalogId {
+                name: name.into(),
+                release: release.into(),
+                location: String::new(),
+            };
+            let path = dir.join(format!("{name}.fidx"));
+            fayde_index::build(&stars, id, &params)
+                .unwrap()
+                .write(&path)
+                .unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let other = write("UCAC4", "2012");
+        let same = write("stars", "table");
+        let e = Solver::open(table.to_str().unwrap(), &[other])
+            .err()
+            .unwrap();
+        assert!(
+            e.contains("built from the UCAC4 (2012) catalogue") && e.contains("fayde index build"),
+            "{e}"
+        );
+        let solver = Solver::open(table.to_str().unwrap(), &[same]).unwrap();
+        assert_eq!(solver.catalog().id().name, "stars");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

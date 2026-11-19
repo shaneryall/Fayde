@@ -13,7 +13,7 @@
 
 </div>
 
-Give Fayde a star-field image. It finds the stars, matches them against the UCAC4 catalog, and
+Give Fayde a star-field image. It finds the stars, matches them against a star catalog, and
 returns a world coordinate system (WCS) solution with its measured accuracy.
 
 <!-- scripts/make_readme_figures.py makes both animations; its docstring gives the commands. -->
@@ -58,11 +58,14 @@ Fayde has the following limits:
   It doesn't fit other distortion models, such as TPV or lookup tables.
 - A pattern index serves fields near the width it's built for, so blind solving needs indexes
   that cover the range of field widths that you solve.
+- Fields narrower than about 0.2° need a star table deeper than UCAC4, such as a Gaia download.
 
 ## Quick start
 
 > [!IMPORTANT]
-> Fayde needs a local copy of the UCAC4 star catalog, about 9 GB of disk space.
+> Fayde needs a star catalog on your disk: Tycho-2 (528 MB) for wide fields, UCAC4 (9 GB) for
+> narrow ones, or a Gaia download for your region. See
+> [Choose and connect a star catalog](docs/catalog.md).
 
 For more information about virtual environment setup, prebuilt binaries without Python,
 or installation with Cargo, see [Install Fayde](docs/install.md).
@@ -78,37 +81,41 @@ To install Fayde and solve a frame, follow these steps:
 
    This installs both the `fayde` command and the Python module.
 
-2. <a id="get-the-ucac4-catalog"></a>Download the UCAC4 catalog as described in
-   [Get the UCAC4 catalog](docs/catalog.md).
+2. <a id="get-the-ucac4-catalog"></a>Download a catalog as described in
+   [Choose and connect a star catalog](docs/catalog.md), and check it:
+
+   ```bash
+   fayde catalog check CATALOG
+   ```
 
 3. Solve a frame:
 
    ```bash
-   fayde solve --image frame.fits --ucac4 UCAC4 -o frame.wcs
+   fayde solve --image frame.fits --catalog CATALOG -o frame.wcs
    ```
 
-   Replace `frame.fits` with your image, `UCAC4` with your catalog directory, and `frame.wcs`
+   Replace `frame.fits` with your image, `CATALOG` with your catalog directory or file, and `frame.wcs`
    with the file to write. Fayde prints a JSON report. When its `solved` field is `true`,
    `frame.wcs` holds the solution as FITS WCS header cards.
 
    <!-- scripts/make_readme_example.py makes the frame, solves it and prints these fields. -->
 
-   For a synthetic frame 0.7° wide, drawn from UCAC4 stars, the report includes the following
+   For a synthetic frame 2° wide, drawn from Tycho-2 stars, the report includes the following
    fields:
 
    ```json
    {
      "crval_deg": [
-       149.9999971516236,
-       19.99999978402278
+       150.00000372664115,
+       20.000005819204553
      ],
-     "log_odds": 2521.65448665474,
-     "matches": 239,
-     "pixel_scale_arcsec": 2.46094126975958,
-     "rms_px": 0.10597098640061972,
-     "roll_deg": 11.999766562157799,
+     "log_odds": 1403.5860371296367,
+     "matches": 119,
+     "pixel_scale_arcsec": 7.031247415896758,
+     "rms_px": 0.0879558500758101,
+     "roll_deg": 12.000294130402699,
      "solved": true,
-     "worst_sigma_arcsec": 0.04628264135700312
+     "worst_sigma_arcsec": 0.14466623560115577
    }
    ```
 
@@ -130,7 +137,7 @@ and flags for each candidate. For more information, see
 ```python
 import fayde
 
-solver = fayde.Solver("/path/to/UCAC4")
+solver = fayde.Solver("/path/to/catalog")
 report = solver.solve_image("frame.fits")
 if report["solved"]:
     cards = report["wcs_cards"]
@@ -144,7 +151,7 @@ if report["solved"]:
 | Page | What it covers |
 |---|---|
 | [Install Fayde](docs/install.md) | Prerequisites, binaries, checksums, Cargo, and the Python package |
-| [Get the UCAC4 catalog](docs/catalog.md) | Downloading and laying out the catalog |
+| [Choose and connect a star catalog](docs/catalog.md) | Supported catalogs (UCAC4, Tycho-2, Gaia and other tables), downloading, checking, and importing |
 | [Use the command line](docs/usage.md) | Solving, detection, source lists, instrument profiles and their calibration, search limits, the report's fields, and checking a WCS |
 | [Use Fayde from Python](docs/python.md) | The `Solver` class, `detect`, and how options map from the command line |
 | [Build pattern indexes](docs/index-set.md) | Indexes for blind solving |

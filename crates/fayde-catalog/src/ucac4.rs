@@ -197,6 +197,7 @@ impl Ucac4Record {
             Band::TwoMassJ => m(self.jhk[0]).filter(|v| *v > 0.0),
             Band::TwoMassH => m(self.jhk[1]).filter(|v| *v > 0.0),
             Band::TwoMassK => m(self.jhk[2]).filter(|v| *v > 0.0),
+            _ => None,
         }
     }
 
@@ -838,8 +839,8 @@ fn read_range(
 impl Catalog for Ucac4Catalog {
     fn id(&self) -> CatalogId {
         CatalogId {
-            name: "UCAC4",
-            release: "2012",
+            name: "UCAC4".into(),
+            release: "2012".into(),
             location: self.zone_dir.display().to_string(),
         }
     }

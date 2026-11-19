@@ -2,7 +2,11 @@
 
 A pattern index lets Fayde solve a frame when the pointing or pixel scale is uncertain or
 unknown. If you know the pointing and have a precise pixel scale from a frame header or
-instrument profile, you need only the UCAC4 catalog.
+instrument profile, you need only the catalog.
+
+An index works only with the catalog that it was built from. Build it with the same `--catalog`
+that you solve with. If you switch catalogs, for example from UCAC4 to Tycho-2, build new
+indexes.
 
 An index covers fields near its target field of view. Fayde chooses among the indexes you
 provide. To cover a wider range of scales, follow these steps:
@@ -15,19 +19,19 @@ provide. To cover a wider range of scales, follow these steps:
 The two recommended indexes cover the whole sky at epoch 2025.0, for fields of about 1° and somewhat
 wider. You need the full UCAC4 catalog, with all 900 zone files, and at least 32 GB of free memory.
 
-Replace `UCAC4_DIR` with the path to the directory that contains `u4b`. To cover both field
+Replace `UCAC4_DIR` with the path to the UCAC4 directory, which contains `u4b`. To cover both field
 sizes, build both indexes:
 
 1. Build the index for fields of about 1°:
 
    ```bash
-   fayde index build --ucac4 UCAC4_DIR --fov 1.0 --stars-per-fov 23.7 --pattern-stars-per-fov 23.7 --mag-limit 15.5 --min-edge 0.04 --epoch 2025 -o allsky-1.0.fidx
+   fayde index build --catalog UCAC4_DIR --fov 1.0 --stars-per-fov 23.7 --pattern-stars-per-fov 23.7 --mag-limit 15.5 --min-edge 0.04 --epoch 2025 -o allsky-1.0.fidx
    ```
 
 2. Build the index for fields somewhat wider than 1°:
 
    ```bash
-   fayde index build --ucac4 UCAC4_DIR --fov 1.3 --stars-per-fov 40 --pattern-stars-per-fov 20 --stars-per-field 12 --mag-limit 15.5 --min-edge 0.05 --epoch 2025 -o allsky-1.3.fidx
+   fayde index build --catalog UCAC4_DIR --fov 1.3 --stars-per-fov 40 --pattern-stars-per-fov 20 --stars-per-field 12 --mag-limit 15.5 --min-edge 0.05 --epoch 2025 -o allsky-1.3.fidx
    ```
 
 The builds used the version 0.1.0 binary on a 32-core x86_64 Linux computer. The table lists

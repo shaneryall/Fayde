@@ -1,18 +1,24 @@
 #![forbid(unsafe_code)]
 
+pub mod dense;
 mod error;
+pub mod fcat;
 pub mod memory;
+pub mod open;
 pub mod propagate;
+pub mod table;
+pub mod tycho2;
 pub mod ucac4;
 
 use fayde_core::{Epoch, SkyPos};
 
 pub use error::CatalogError;
+pub use open::{open, Format};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogId {
-    pub name: &'static str,
-    pub release: &'static str,
+    pub name: String,
+    pub release: String,
     pub location: String,
 }
 
@@ -30,6 +36,13 @@ pub enum Band {
     TwoMassJ,
     TwoMassH,
     TwoMassK,
+    TychoBT,
+    TychoVT,
+    GaiaG,
+    GaiaBP,
+    GaiaRP,
+    /// The single magnitude column of an imported table, whatever its band.
+    Table,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -84,6 +97,35 @@ pub trait Catalog {
     }
 
     fn scan(&self, query: &StarQuery, visit: &mut dyn FnMut(Star)) -> Result<(), CatalogError>;
+}
+
+impl<C: Catalog + ?Sized> Catalog for Box<C> {
+    fn id(&self) -> CatalogId {
+        (**self).id()
+    }
+
+    fn cone(
+        &self,
+        centre: SkyPos,
+        radius: f64,
+        query: &StarQuery,
+    ) -> Result<Vec<Star>, CatalogError> {
+        (**self).cone(centre, radius, query)
+    }
+
+    fn cone_brightest(
+        &self,
+        centre: SkyPos,
+        radius: f64,
+        query: &StarQuery,
+        n: usize,
+    ) -> Result<Vec<Star>, CatalogError> {
+        (**self).cone_brightest(centre, radius, query, n)
+    }
+
+    fn scan(&self, query: &StarQuery, visit: &mut dyn FnMut(Star)) -> Result<(), CatalogError> {
+        (**self).scan(query, visit)
+    }
 }
 
 pub fn brightest_first(stars: Vec<Star>, n: usize) -> Vec<Star> {

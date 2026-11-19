@@ -82,13 +82,14 @@ these steps:
 2. In a terminal, solve the source list with `--sources`:
 
    ```bash
-   fayde solve --sources frame.sources.fits --header FRAME --ucac4 UCAC4_DIR -o OUTPUT
+   fayde solve --sources frame.sources.fits --header FRAME --catalog CATALOG -o OUTPUT
    ```
 
    Replace the following:
 
    - `FRAME`: The path to the FITS image
-   - `UCAC4_DIR`: The path to the directory that contains `u4b`
+   - `CATALOG`: The path to the star catalog. For more information, see
+     [Choose and connect a star catalog](catalog.md).
    - `OUTPUT`: The path to the WCS file to write
 
    For more information about solving a frame, see [Solve a frame](usage.md#solve-a-frame).
