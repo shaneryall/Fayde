@@ -1100,6 +1100,23 @@ fn violated_priors(priors: &Priors, wcs: &TanWcs) -> Vec<&'static str> {
 
 const RELAXED_SCALE_SIGMA: f64 = 0.01;
 
+/// Work allowed to the relaxed-prior retry, counted as hypotheses × sources, since checking a
+/// hypothesis costs about one source comparison per source. On an archive of real frames every
+/// rescue by the retry needed under 3 × 10⁷, while failed retries used a median of 3.5 × 10⁸ and
+/// ran for minutes on cluttered frames. Fayde choice, see references.md.
+const RELAXED_SOURCE_CHECKS: u64 = 30_000_000;
+
+/// Ceiling on the relaxed-prior retry's hypotheses, for frames with few sources, where each
+/// hypothesis costs more than its source count suggests. The largest rescue on the same archive
+/// tested about 1.6 × 10⁵. Fayde choice, see references.md.
+const RELAXED_MAX_HYPOTHESES: u64 = 200_000;
+
+/// Hypotheses the relaxed-prior retry may test for a request with `n_sources` sources. A count of
+/// hypotheses, not a time, so the retry stops at the same point on every computer.
+fn relaxed_budget(n_sources: usize) -> u64 {
+    (RELAXED_SOURCE_CHECKS / n_sources.max(1) as u64).min(RELAXED_MAX_HYPOTHESES)
+}
+
 fn relaxed_request(req: &SolveRequest) -> Option<SolveRequest> {
     let mut r = req.clone();
     r.previous = None;
@@ -1160,6 +1177,11 @@ pub fn solve_auto_after(
     if *tested0 >= req.policy.max_hypotheses {
         return Ok(first);
     }
+    let budget = relaxed_budget(req.sources.len());
+    let budget_binds = tested0.saturating_add(budget) < req.policy.max_hypotheses;
+    if budget_binds {
+        relaxed.policy.max_hypotheses = tested0 + budget;
+    }
     let second = solve_auto_once(&relaxed, catalog, indexes, *tested0)?;
     let tag = |t: Vec<StageTrace>| {
         t.into_iter().map(|mut s| {
@@ -1178,11 +1200,21 @@ pub fn solve_auto_after(
             Outcome::Solved(s)
         }
         Outcome::Abstained {
-            reason,
+            mut reason,
             best_log_odds,
             hypotheses_tested,
-            search: s2,
+            search: mut s2,
         } => {
+            if let Some(last) = s2
+                .last_mut()
+                .filter(|s| budget_binds && s.outcome == "hypothesis limit")
+            {
+                last.outcome = "retry budget";
+                reason = format!(
+                    "retry budget of {budget} hypotheses reached during {}",
+                    last.stage
+                );
+            }
             search.extend(tag(s2));
             Outcome::Abstained {
                 reason: format!("{reason0}; relaxed priors: {reason}"),

@@ -185,7 +185,7 @@ Scale, roll, parity
   --roll-sigma, --roll-max <deg>  override either source's 1-sigma and hard limit
   --parity negative|positive                       default: profile
   --no-priors              drop every prior
-  --relax-priors-on-failure  retry once with wider hard limits
+  --relax-priors-on-failure  retry once with wider hard limits, within a budget of hypotheses
 Frame
   --trail-length <px> --trail-angle <deg>   trail of every source (truncated sources)
   --epoch <year>           Julian year, 1800-2200  default: header (mid-exposure), else 2000

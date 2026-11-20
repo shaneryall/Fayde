@@ -322,6 +322,50 @@ fn a_wrong_hard_limit_costs_a_retry_not_the_solution() {
 }
 
 #[test]
+fn the_relaxed_retry_stops_at_its_budget_on_a_field_with_no_stars() {
+    let (cat, mut f) = field((150.0, 2.0), 37.0, Parity::Negative, 36);
+    let n = 2_500;
+    let mut rng = Rng(7);
+    f.request.sources = (0..n)
+        .map(|k| fayde_solve::Source {
+            x: rng.uniform() * 1023.0,
+            y: rng.uniform() * 1023.0,
+            flux: Some(1e6 / (1.0 + k as f64)),
+            sigma_px: Some(0.3),
+            p_star: None,
+            truncated: false,
+        })
+        .collect();
+    f.request.priors.parity = Some(Parity::Negative);
+    f.request.policy.relax_priors_on_failure = true;
+    let out = solve_auto(&f.request, &cat, &[]).unwrap();
+    let Outcome::Abstained {
+        reason,
+        hypotheses_tested,
+        search,
+        ..
+    } = &out
+    else {
+        panic!("random sources solved: {out:?}");
+    };
+    let first: u64 = search
+        .iter()
+        .filter(|s| !s.stage.starts_with("relaxed priors: "))
+        .map(|s| s.hypotheses)
+        .sum();
+    let retry = hypotheses_tested - first;
+    let last = search.last().unwrap();
+    eprintln!("first pass {first} hypotheses, retry {retry}; {reason}");
+    assert!(last.stage.starts_with("relaxed priors: "), "{last:?}");
+    assert_eq!(last.outcome, "retry budget", "{search:?}");
+    assert_eq!(retry, 30_000_000 / n as u64);
+    assert!(
+        reason.contains("retry budget of 12000 hypotheses"),
+        "{reason}"
+    );
+}
+
+#[test]
 fn instrument_priors_hold_sparse_fits_near_the_instrument() {
     let (mut loose_err, mut tight_err, mut loose_ds, mut tight_ds) =
         (vec![], vec![], vec![], vec![]);

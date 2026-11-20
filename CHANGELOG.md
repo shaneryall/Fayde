@@ -46,6 +46,12 @@ because the index files and their hashes date from 0.1.0.
   Jupyter. It downloads Gaia DR3 stars, makes a test image with cosmic-ray hits, hot pixels and
   a satellite streak, finds the stars, solves the image with and without the header's pointing,
   and compares each solution with the true WCS.
+- The retry that `--relax-priors-on-failure` allows has a budget: at most 200,000 hypotheses,
+  and 30,000,000 divided by the number of sources on frames with more than 150. Without one, a
+  frame that couldn't be solved could search for minutes. A retry that reaches its budget ends
+  with the new stage outcome `retry budget`. On an archive of real frames, every frame the retry
+  solved before still solves with the same solution, and the time spent in failing retries fell
+  by 74%.
 
 ## 0.6.0 (2026-12-01)
 

@@ -74,6 +74,9 @@ The reason names the limit and the stage where Fayde stops:
 - If the reason starts with `deadline reached during`, increase `--deadline` (in seconds) or omit
   it to remove the time limit. This applies to both `fayde solve` and `fayde refit`.
 - If the reason starts with `hypothesis limit`, increase `--max-hypotheses` for `fayde solve`.
+- If the reason contains `relaxed priors: retry budget of`, the retry that
+  `--relax-priors-on-failure` allows used up its own budget. The budget is fixed, so check the
+  priors as described in [Hard prior limits](#hard-prior-limits) instead.
 
 If you know the pointing or scale more precisely, give its uncertainty with `--pointing-sigma`
 (in degrees) or `--scale-sigma` (as a fraction of the scale). For more ways to narrow the search,

@@ -503,8 +503,16 @@ options:
   initial source detection. A retry with point detections shares the remaining time and
   hypothesis budget. Fayde checks the deadline again after measuring the points.
 
-Each `search` stage in the report ends with an `outcome`: `solved`, `exhausted`, `deadline`, or
-`hypothesis limit`. When Fayde finds no solution, the report names the stage that a limit stopped.
+Each `search` stage in the report ends with an `outcome`: `solved`, `exhausted`, `deadline`,
+`hypothesis limit`, or `retry budget`. When Fayde finds no solution, the report names the stage
+that a limit stopped.
+
+The retry that `--relax-priors-on-failure` allows has its own budget, so most frames that Fayde
+can't solve fail in seconds instead of minutes. The retry tests at most 200,000 hypotheses, and
+fewer on frames with more than 150 sources: 30,000,000 divided by the number of sources. A retry
+that reaches its budget ends with the outcome `retry budget`. In a very dense star field each
+hypothesis takes longer to check, so a failing retry can still run for minutes. To bound the
+time, also use `--deadline`.
 
 ## Read the report
 

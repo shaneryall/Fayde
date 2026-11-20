@@ -225,3 +225,11 @@ fn pair_table_can_expire_after_setup_starts() {
     });
     assert!(table.is_none());
 }
+
+#[test]
+fn the_relaxed_budget_shrinks_with_the_source_count_up_to_a_ceiling() {
+    assert_eq!(relaxed_budget(0), 200_000);
+    assert_eq!(relaxed_budget(150), 200_000);
+    assert_eq!(relaxed_budget(151), 198_675);
+    assert_eq!(relaxed_budget(2_000), 15_000);
+}
