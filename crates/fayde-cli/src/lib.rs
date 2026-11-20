@@ -7,6 +7,7 @@ mod calibrate_cmd;
 mod catalog_cmd;
 mod compare;
 mod detect_cmd;
+mod download;
 mod solve_cmd;
 
 pub fn run(args: &[String]) -> u8 {
@@ -130,10 +131,12 @@ const USAGE: &str = "usage:
                 [--instrument <profile.json>] [--no-header-wcs] [--hinted-only] [--deadline <s>]
   fayde bench --catalog <path> --index <file> [--frames <n>] [--seed <n>] [--size <px>] [--scale <arcsec/px>]
               [--image-mag <m>] [--deadline <s>] [--pattern-sources <n>]
+  fayde catalog download (tycho2 | ucac4) <directory> [--mirror <url>]
   fayde catalog check <path>
-  fayde catalog import <table.csv> -o <stars.fcat> [--ra <col>] [--dec <col>] [--mag <col>] [--epoch <year>]
+  fayde catalog import (<table.csv> | <Tycho-2 directory>) -o <stars.fcat> [--ra <col>] [--dec <col>] [--mag <col>] [--epoch <year>]
   --catalog <path> is a UCAC4 or Tycho-2 directory, an .fcat file, or a CSV star table (see
-  docs/catalog.md); `fayde catalog check <path>` says whether it is ready. It may be left out
+  docs/catalog.md); `fayde catalog download tycho2 Tycho2` gets one, and
+  `fayde catalog check <path>` says whether a catalogue is ready. It may be left out
   when the environment variable FAYDE_CATALOG names it. --ucac4 and FAYDE_UCAC4 are older names.
   Each command lists its options and defaults with --help.";
 

@@ -14,7 +14,7 @@ To install Fayde, use a computer that runs one of these systems:
 
 You also need the following:
 
-- Free disk space for a star catalog: 170 MB for Tycho-2, or 9 GB for UCAC4
+- Free disk space for a star catalog: 528 MB for Tycho-2, or 8.9 GB for UCAC4
 - For the Python package, CPython 3.10 or later
 
 For more information about catalogs, see [Choose and connect a star catalog](catalog.md).

@@ -195,7 +195,9 @@ fn read_lines(
     Ok(())
 }
 
-pub fn open(path: impl AsRef<Path>) -> Result<DenseCatalog, CatalogError> {
+/// Every Tycho-2 record in the directory at `path` (main catalogue, then supplement 1), with the
+/// files they came from. Refuses compressed files and missing pieces.
+pub fn read_rows(path: impl AsRef<Path>) -> Result<(Files, Vec<Row>), CatalogError> {
     let files = Files::find(path.as_ref());
     if !files.compressed.is_empty() {
         return Err(CatalogError::NotFound(format!(
@@ -235,6 +237,11 @@ pub fn open(path: impl AsRef<Path>) -> Result<DenseCatalog, CatalogError> {
     if let Some(p) = &files.suppl_1 {
         read_lines(p, parse_suppl, &mut rows)?;
     }
+    Ok((files, rows))
+}
+
+pub fn open(path: impl AsRef<Path>) -> Result<DenseCatalog, CatalogError> {
+    let (files, rows) = read_rows(path)?;
     Ok(DenseCatalog::new(
         CatalogId {
             name: "Tycho-2".into(),

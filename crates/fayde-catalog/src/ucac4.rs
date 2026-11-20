@@ -252,6 +252,18 @@ pub fn decode_sigma_pm(raw: i8) -> Option<f64> {
     }
 }
 
+/// Stars in each zone file, `z001` first, from `u4index.unf`: a complete zone file holds
+/// `count × RECORD_BYTES` bytes.
+pub fn zone_counts(index_path: &Path) -> Result<Vec<u64>, CatalogError> {
+    let index = ZoneIndex::load(index_path)?;
+    Ok((1..=N_ZONES)
+        .map(|z| {
+            let (start, end) = index.range(z, 0, N_RA_BINS - 1);
+            end - start
+        })
+        .collect())
+}
+
 pub fn zone_number(dec_deg: f64) -> u16 {
     let z = ((dec_deg + 90.0) / ZONE_HEIGHT_DEG).floor() as i64 + 1;
     z.clamp(1, i64::from(N_ZONES)) as u16

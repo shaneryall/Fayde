@@ -2,12 +2,14 @@
 
 The `fayde-cli` crate provides the `fayde` command for the
 [Fayde](https://github.com/shaneryall/Fayde) astrometric plate solver. You provide a FITS image of
-a star field. The command finds the stars, matches them against the UCAC4 star catalog, and
-returns a verified world coordinate system (WCS) solution with its measured accuracy.
+a star field. The command finds the stars, matches them against a star catalog, and returns a
+verified world coordinate system (WCS) solution with its measured accuracy.
 
-Fayde reads the UCAC4 star catalog from a local copy. The catalog isn't included with this
-crate. To download it, see
-[Get the UCAC4 catalog](https://github.com/shaneryall/Fayde/blob/main/docs/catalog.md).
+You need a local copy of a star catalog, which isn't included with this crate. For fields wider
+than about 1.5°, download Tycho-2 with `fayde catalog download tycho2 Tycho2`. For fields about
+0.2° to 1.5° wide, download UCAC4 with `fayde catalog download ucac4 UCAC4`. For other catalogs,
+see
+[Choose and connect a star catalog](https://github.com/shaneryall/Fayde/blob/main/docs/catalog.md).
 
 ## Install the command
 
@@ -25,13 +27,13 @@ To install a prebuilt binary for Linux, macOS, or Windows without Rust, see
 To solve a frame, pass the FITS image and the catalog to `fayde solve`:
 
 ```bash
-fayde solve --image FRAME --ucac4 UCAC4_DIR -o OUTPUT
+fayde solve --image FRAME --catalog CATALOG -o OUTPUT
 ```
 
 Replace the following:
 
 - `FRAME`: The path to the FITS image, for example `frame.fits`
-- `UCAC4_DIR`: The path to the directory that contains `u4b`
+- `CATALOG`: The path to the catalog directory or file, for example `Tycho2`
 - `OUTPUT`: The path to the WCS file to write, for example `frame.wcs`
 
 The command prints a JSON report to standard output.
@@ -46,7 +48,7 @@ For more information, see the following pages:
 - Source lists:
   [Source list format](https://github.com/shaneryall/Fayde/blob/main/docs/source-list.md)
 - Pattern indexes:
-  [Pattern indexes for sub-degree fields](https://github.com/shaneryall/Fayde/blob/main/docs/index-set.md)
+  [Build pattern indexes](https://github.com/shaneryall/Fayde/blob/main/docs/index-set.md)
 - Versioning:
   [Versioning](https://github.com/shaneryall/Fayde/blob/main/docs/versioning.md)
 

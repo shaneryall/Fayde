@@ -151,7 +151,7 @@ For more information, see the following pages:
 - Priors and the report:
   [Use the command line](https://github.com/shaneryall/Fayde/blob/main/docs/usage.md)
 - Pattern indexes:
-  [Pattern indexes for sub-degree fields](https://github.com/shaneryall/Fayde/blob/main/docs/index-set.md)
+  [Build pattern indexes](https://github.com/shaneryall/Fayde/blob/main/docs/index-set.md)
 - Versioning:
   [Versioning](https://github.com/shaneryall/Fayde/blob/main/docs/versioning.md)
 - Changes in each version: [Changelog](https://github.com/shaneryall/Fayde/blob/main/CHANGELOG.md)

@@ -1,4 +1,4 @@
-# Pattern indexes for sub-degree fields
+# Build pattern indexes
 
 A pattern index lets Fayde solve a frame when the pointing or pixel scale is uncertain or
 unknown. If you know the pointing and have a precise pixel scale from a frame header or
@@ -14,7 +14,26 @@ provide. To cover a wider range of scales, follow these steps:
 1. Build an index for each field of view.
 2. Pass each index to `fayde solve` with a separate `--index` option.
 
-## Build the recommended indexes
+## Build an index for wide fields
+
+Tycho-2 suits images wider than about 1.5°, such as those from a camera lens. To build an index
+for 12° fields from the `Tycho2` directory with the default pattern settings, run:
+
+```bash
+fayde index build --catalog Tycho2 --fov 12 -o tycho2-12.fidx
+```
+
+For other images, set `--fov` to their width in degrees. `--catalog` also takes an imported
+Tycho-2 `.fcat` file. To download or import Tycho-2, see
+[Choose and connect a star catalog](catalog.md#tycho-2).
+
+On an Apple M4 Max computer, this build takes 2.7 s and 0.5 GB of memory, and writes a 101 MB
+file with 6,144 stars and 1.5 million patterns. With it, Fayde solved a simulated 12.8° × 8.5°
+frame at 30 arcseconds per pixel on the first hypothesis, with no pointing, pixel scale, or WCS
+from the header.
+
+<a id="build-the-recommended-indexes-for-fields-of-about-1"></a>
+## Build the recommended all-sky indexes
 
 The two recommended indexes cover the whole sky at epoch 2025.0, for fields of about 1° and somewhat
 wider. You need the full UCAC4 catalog, with all 900 zone files, and at least 32 GB of free memory.

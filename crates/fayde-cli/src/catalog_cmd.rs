@@ -2,21 +2,30 @@ use std::path::Path;
 
 use fayde_catalog::{
     fcat::{self, Record, WriteMeta},
-    open::{inspect, min_field_deg, Inspection},
+    open::{detect, inspect, min_field_deg, Inspection},
     table::{self, Columns},
+    tycho2, Band, Format,
 };
 
 use crate::{num, options, out};
 
-pub(crate) const HELP: &str = "fayde catalog check <path>
-fayde catalog import <table.csv> -o <stars.fcat> [options]
+pub(crate) const HELP: &str = "fayde catalog download (tycho2 | ucac4) <directory> [--mirror <url>]
+fayde catalog check <path>
+fayde catalog import (<table.csv> | <Tycho-2 directory>) -o <stars.fcat> [options]
 
-check   Says what catalogue is at <path>, whether it is complete, what field sizes it suits,
-        and the commands that fix anything missing. Exit status 1 when it is not ready.
+download  Downloads Tycho-2 (170 MB; 528 MB on disk) or UCAC4 (8.9 GB) into <directory> with
+          curl, checks every file, and reports as check does. Run it again to resume an
+          interrupted download: files already whole are kept.
+  --mirror <url>         a server laid out like VizieR's FTP area, holding I/259/ and I/322A/
+                         default: https://vizier.cfa.harvard.edu/ftp/cats
 
-import  Turns a star table (CSV, TSV, or semicolon- or bar-separated text, as the Gaia
-        archive, VizieR, Astropy or TOPCAT write it) into one .fcat file that opens fast.
-        Columns are found by their usual names; name them when they are not found:
+check     Says what catalogue is at <path>, whether it is complete, what field sizes it suits,
+          and the commands that fix anything missing. Exit status 1 when it is not ready.
+
+import    Turns a star table (CSV, TSV, or semicolon- or bar-separated text, as the Gaia
+          archive, VizieR, Astropy or TOPCAT write it), or a Tycho-2 directory, into one .fcat
+          file that opens fast. Table columns are found by their usual names; name them when
+          they are not found:
 
   --ra <column>          right ascension (degrees, or sexagesimal hours)
   --dec <column>         declination (degrees, or sexagesimal)
@@ -28,6 +37,7 @@ import  Turns a star table (CSV, TSV, or semicolon- or bar-separated text, as th
                                                        2016.0 for a Gaia table, else 2000.0
   --mag-limit <m>        leave out stars fainter than this
   --name <text>          catalogue name                default: the table's file name
+                                                       (Tycho-2 for a Tycho-2 directory)
 
 Supported catalogues and how to get them: docs/catalog.md.";
 
@@ -63,11 +73,12 @@ fn print(path: &str, i: &Inspection) -> Result<(), String> {
         lines.extend(i.notes.iter().map(|n| format!("  {n}")));
     }
     if i.ready {
-        let at = i
+        let given = i
             .facts
             .iter()
             .find(|(k, _)| k == "path")
             .map_or(path, |(_, v)| v.as_str());
+        let at = absolute(given);
         lines.push(String::new());
         lines.push("Use it:".into());
         lines.push(format!(
@@ -79,12 +90,49 @@ fn print(path: &str, i: &Inspection) -> Result<(), String> {
     out(&lines.join("\n"))
 }
 
+/// `path` made absolute, so a printed `--catalog` or `FAYDE_CATALOG` line works from any
+/// directory; `path` as given when it cannot be resolved.
+fn absolute(path: &str) -> String {
+    std::fs::canonicalize(path).map_or(path.to_string(), |p| {
+        let s = p.display().to_string();
+        // Windows: drop the verbatim prefix canonicalize adds.
+        s.strip_prefix(r"\\?\").map_or(s.clone(), str::to_string)
+    })
+}
+
+/// A field width to print: tenths below 1°, half degrees above, rounded up.
 fn round_width(w: f64) -> String {
     if w < 1.0 {
         format!("{:.1}", (w * 10.0).ceil() / 10.0)
     } else {
-        format!("{:.0}", w.ceil())
+        let h = (w * 2.0).ceil() / 2.0;
+        if h.fract() == 0.0 {
+            format!("{h:.0}")
+        } else {
+            format!("{h:.1}")
+        }
     }
+}
+
+/// The report after `fayde catalog download`, with the import tip for Tycho-2.
+pub(crate) fn check_after_download(dir: &Path, which: &str) -> Result<(), String> {
+    let path = dir.display().to_string();
+    let i = inspect(dir);
+    print(&path, &i)?;
+    if !i.ready {
+        return Err(
+            "the download is not complete (see above); run the same command again to resume".into(),
+        );
+    }
+    if which == "tycho2" {
+        let at = absolute(&path);
+        out(&format!(
+            "\nTycho-2 is read in full at every run (about 1.5 s). For faster command-line runs, \
+             import it once:\n    fayde catalog import \"{at}\" -o \"{at}.fcat\"\nand give \
+             --catalog \"{at}.fcat\"."
+        ))?;
+    }
+    Ok(())
 }
 
 fn check(path: &str) -> Result<(), String> {
@@ -144,6 +192,33 @@ fn import(args: &[&str]) -> Result<(), String> {
     }
     let mag_limit: Option<f32> = num(&o, "mag-limit")?;
     let path = Path::new(input);
+    match detect(path) {
+        Ok((Format::Tycho2, at)) => {
+            if let Some(k) = ["ra", "dec", "mag", "pmra", "pmdec", "id", "epoch"]
+                .iter()
+                .find(|k| o.contains_key(**k))
+            {
+                return Err(format!(
+                    "--{k} is for star tables; a Tycho-2 directory has its own columns"
+                ));
+            }
+            return import_tycho2(&at, output, &o, mag_limit);
+        }
+        Ok((Format::Ucac4, _)) => {
+            return Err(format!(
+                "{input} is UCAC4, which opens fast as it is (Fayde reads only the zones a field \
+                 needs): give it to --catalog"
+            ))
+        }
+        Ok((Format::Fcat, _)) => {
+            return Err(format!(
+                "{input} is already an .fcat file: give it to --catalog"
+            ))
+        }
+        Ok((Format::Table, _)) => {}
+        Err(e) if path.is_dir() => return Err(e.to_string()),
+        Err(_) => {}
+    }
     let mut records = Vec::new();
     let mut epoch = None;
     let mut fainter = 0u64;
@@ -239,16 +314,96 @@ fn import(args: &[&str]) -> Result<(), String> {
         ));
     }
     lines.push(format!(
-        "Use it: fayde solve --image frame.fits --catalog \"{output}\" -o frame.wcs"
+        "Use it: fayde solve --image frame.fits --catalog \"{}\" -o frame.wcs",
+        absolute(output)
+    ));
+    out(&lines.join("\n"))
+}
+
+fn import_tycho2(
+    dir: &Path,
+    output: &str,
+    o: &std::collections::HashMap<String, String>,
+    mag_limit: Option<f32>,
+) -> Result<(), String> {
+    let t0 = std::time::Instant::now();
+    eprintln!("[{:>7.1}s] reading Tycho-2", t0.elapsed().as_secs_f64());
+    let (files, rows) = tycho2::read_rows(dir).map_err(|e| e.to_string())?;
+    let total = rows.len();
+    let records: Vec<Record> = rows
+        .iter()
+        .filter(|r| mag_limit.is_none_or(|m| r.mags[0] <= m))
+        .map(|r| Record::from_row(r, 2000.0))
+        .collect();
+    if records.is_empty() {
+        return Err(format!("{}: no stars to import", dir.display()));
+    }
+    let fainter = total - records.len();
+    let source = std::fs::canonicalize(&files.dir)
+        .map_or(files.dir.display().to_string(), |p| p.display().to_string());
+    let meta = WriteMeta {
+        name: o.get("name").cloned().unwrap_or_else(|| "Tycho-2".into()),
+        source,
+        columns: format!(
+            "Tycho-2 (VizieR I/259): {} main-catalogue file(s){}",
+            files.main.len(),
+            if files.suppl_1.is_some() {
+                " and supplement 1"
+            } else {
+                ""
+            }
+        ),
+        band: Band::TychoVT,
+        epoch: 2000.0,
+        created_by: format!("fayde {}", env!("CARGO_PKG_VERSION")),
+    };
+    eprintln!("[{:>7.1}s] writing {output}", t0.elapsed().as_secs_f64());
+    let m = fcat::write(output, records, &meta).map_err(|e| e.to_string())?;
+    let mut lines = vec![
+        format!("Imported {} Tycho-2 stars into {output}", m.stars),
+        format!("  from          {}", meta.columns),
+        format!(
+            "  magnitude     {}{}",
+            fcat::band_name(m.band),
+            m.mag_range
+                .map_or(String::new(), |[a, b]| format!(", {a:.1} to {b:.1}"))
+        ),
+        "  epoch         2000 (positions and proper motions as Tycho-2 gives them)".into(),
+        format!("  left out      {fainter} fainter than the limit"),
+    ];
+    if let Some(w) = min_field_deg(m.stars as f64, m.sky_fraction.max(1e-6)) {
+        lines.push(format!(
+            "Suits images wider than about {}°.",
+            round_width(w)
+        ));
+    }
+    lines.push(format!(
+        "Use it: fayde solve --image frame.fits --catalog \"{}\" -o frame.wcs",
+        absolute(output)
     ));
     out(&lines.join("\n"))
 }
 
 pub(crate) fn run(args: &[&str]) -> Result<(), String> {
     match args {
+        ["download", rest @ ..] => crate::download::run(rest),
         ["check", path] => check(path),
         ["check", ..] => Err("usage: fayde catalog check <path>".into()),
         ["import", rest @ ..] => import(rest),
         _ => Err(HELP.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::round_width;
+
+    #[test]
+    fn widths_round_up_to_tenths_then_half_degrees() {
+        assert_eq!(round_width(0.17), "0.2");
+        assert_eq!(round_width(1.27), "1.5");
+        assert_eq!(round_width(1.5), "1.5");
+        assert_eq!(round_width(1.6), "2");
+        assert_eq!(round_width(3.2), "3.5");
     }
 }

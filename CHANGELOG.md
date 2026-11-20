@@ -23,6 +23,22 @@ because the index files and their hashes date from 0.1.0.
   from another catalog than the one given.
 - `docs/catalog.md` is now "Choose and connect a star catalog": which catalog suits which
   image width, how to download each, and troubleshooting.
+- `fayde catalog download tycho2 DIR` and `fayde catalog download ucac4 DIR` download Tycho-2
+  (170 MB; 528 MB once decompressed) or UCAC4 (8.9 GB) from VizieR with `curl`, decompress
+  Tycho-2, check every file and print the `--catalog` path to use. Running it again resumes an
+  interrupted download and keeps the files that are complete; `--mirror URL` names another
+  server with VizieR's layout.
+- `fayde catalog import` takes a Tycho-2 directory. The `.fcat` file opens in about 0.1 s, where
+  Tycho-2's text files take about 1.5 s at every run.
+- `fayde catalog check`: a directory that holds several catalogs is refused with their names,
+  instead of one of them being used; the `--catalog` and `FAYDE_CATALOG` lines it prints give
+  absolute paths; its fixes for missing files name `fayde catalog download`; the commands for
+  missing UCAC4 index files create their directory. Widths are rounded up to half degrees above
+  1°, so Tycho-2 suits images wider than about 1.5°, as `docs/catalog.md` says. Sizes are in
+  decimal units (UCAC4: 8.9 GB, not 8.3 GB in binary units labeled GB).
+- A command run without a catalog says so first, not after warnings about the frame.
+- `docs/index-set.md` is now "Build pattern indexes", with a recipe for wide fields from
+  Tycho-2.
 
 ## 0.6.0 (2026-12-01)
 

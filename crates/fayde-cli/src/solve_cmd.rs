@@ -143,6 +143,7 @@ fn solve_once(
     mode: Mode,
     out_path: Option<&str>,
 ) -> Result<(), String> {
+    let catalog = crate::catalog_path(o)?;
     let previous = match mode {
         Mode::Solve => previous_frame(o)?,
         Mode::Verify | Mode::Refit => None,
@@ -157,7 +158,7 @@ fn solve_once(
             Mode::Solve => index_paths(o),
             Mode::Verify | Mode::Refit => Vec::new(),
         };
-        let solver = Solver::open(&crate::catalog_path(o)?, &indexes)?;
+        let solver = Solver::open(&catalog, &indexes)?;
         let operation = match mode {
             Mode::Solve => Operation::Solve,
             Mode::Verify | Mode::Refit => {

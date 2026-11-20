@@ -6,8 +6,17 @@ include a catalog, so you download one and tell Fayde where it is with `--catalo
 To connect a catalog, follow these steps:
 
 1. [Pick a catalog](#pick-a-catalog) that suits your images.
-2. Download it as described in that catalog's section.
-3. Check the download:
+2. Download the catalog that you chose. For Tycho-2, run:
+
+   ```bash
+   fayde catalog download tycho2 Tycho2
+   ```
+
+   For UCAC4, run `fayde catalog download ucac4 UCAC4`. Each command downloads the catalog and
+   checks it. For Gaia DR3 or another star table, see
+   [Gaia DR3 or another star table](#gaia-dr3-or-another-star-table).
+
+3. If you downloaded the catalog another way, check it:
 
    ```bash
    fayde catalog check PATH
@@ -24,6 +33,12 @@ To connect a catalog, follow these steps:
 
 To leave out `--catalog`, set the `FAYDE_CATALOG` environment variable to the path. For more
 information, see [Set the catalog once](usage.md#set-the-catalog-once).
+
+`fayde catalog download` runs `curl`, which macOS, Windows 10 and later, and most Linux systems
+include. It downloads from the VizieR mirror at `https://vizier.cfa.harvard.edu/ftp/cats`. To use
+another server with the same layout, add `--mirror MIRROR_URL`, and replace `MIRROR_URL` with the
+URL that holds the `I/259/` and `I/322A/` directories. If a download stops, run the same command
+again: Fayde keeps the files that are complete and resumes the rest.
 
 ## Pick a catalog
 
@@ -56,10 +71,21 @@ prints the narrowest image width that a catalog suits.
 UCAC4 (Zacharias et al. 2013) covers the whole sky to magnitude 16. The Strasbourg astronomical
 Data Center (CDS) publishes it as [catalog I/322A](https://vizier.cfa.harvard.edu/ftp/cats/I/322A/).
 
+To download UCAC4 into a directory named `UCAC4`, run:
+
+```bash
+fayde catalog download ucac4 UCAC4
+```
+
+Fayde downloads the two index files and the 900 zone files, 8.9 GB in all. It checks the size of
+each zone file against the index, then checks the catalog and prints the `--catalog` path to use.
+
+### Download UCAC4 by hand
+
 Use a terminal on Linux or macOS, or PowerShell on Windows. On Windows, use `curl.exe` in place
 of `curl` in the download commands.
 
-To download UCAC4, follow these steps:
+To download UCAC4 without `fayde catalog download`, follow these steps:
 
 1. On Linux or macOS, create the catalog directories:
 
@@ -131,10 +157,32 @@ Give `--catalog` the `UCAC4` directory, which is the directory that contains `u4
 ## Tycho-2
 
 Tycho-2 (Høg et al. 2000) covers the whole sky to about magnitude 11.5. CDS publishes it as
-[catalog I/259](https://vizier.cfa.harvard.edu/ftp/cats/I/259/). Fayde reads the whole catalog
-into memory, about 200 MB, each time it starts.
+[catalog I/259](https://vizier.cfa.harvard.edu/ftp/cats/I/259/).
 
-To download Tycho-2, follow these steps in a terminal on Linux or macOS:
+To download Tycho-2 into a directory named `Tycho2`, run:
+
+```bash
+fayde catalog download tycho2 Tycho2
+```
+
+Fayde downloads the 21 compressed files, 170 MB, and decompresses them, which needs 528 MB of
+disk space. It checks each file, then checks the catalog and prints the `--catalog` path to use.
+
+Fayde reads the whole Tycho-2 catalog into memory, about 200 MB, each time that it starts, which
+takes about 1.5 seconds. To solve many frames with the `fayde` command, import the catalog once
+into an `.fcat` file, which opens in about 0.1 seconds:
+
+```bash
+fayde catalog import Tycho2 -o tycho2.fcat
+```
+
+Then give `--catalog tycho2.fcat`. In Python, one `fayde.Solver` reads the catalog once for all
+the frames that it solves.
+
+### Download Tycho-2 by hand
+
+To download Tycho-2 without `fayde catalog download`, follow these steps in a terminal on Linux or
+macOS:
 
 1. Create the catalog directory and go to it:
 
@@ -262,7 +310,9 @@ most common problems:
 | Message | Fix |
 |---|---|
 | `no star catalogue given` | Add `--catalog PATH`, or set `FAYDE_CATALOG`. |
-| `zone files are missing` | Run the `curl` commands that `fayde catalog check` prints. |
+| `zone files are missing` | Run the `fayde catalog download ucac4` command that `fayde catalog check` prints. It downloads the missing zone files and replaces any of the wrong size. |
+| `curl, which was not found` | Install `curl`, or download the catalog by hand as described in its section. |
+| `holds several catalogues` | Choose one catalog from the list in the message, and give the path to that directory or file. |
 | `still compressed` | Decompress the files with `gunzip`. |
 | `cannot tell which column is ...` | Name the column with `--ra`, `--dec`, or `--mag`, and import the table. |
 | `was built from the ... catalogue` | Use the catalog that the index was built from, or build a new index. |

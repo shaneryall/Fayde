@@ -25,6 +25,7 @@ fayde-cli = { path = "crates/fayde-cli", version = "=0.6.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 libm = { version = "0.2", default-features = false }
+flate2 = "1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

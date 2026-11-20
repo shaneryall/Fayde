@@ -64,8 +64,8 @@ Fayde has the following limits:
 
 > [!IMPORTANT]
 > Fayde needs a star catalog on your disk: Tycho-2 (528 MB) for wide fields, UCAC4 (9 GB) for
-> narrow ones, or a Gaia download for your region. See
-> [Choose and connect a star catalog](docs/catalog.md).
+> narrow ones, or a Gaia download for your region. `fayde catalog download` fetches Tycho-2 or
+> UCAC4 for you. For more information, see [Choose and connect a star catalog](docs/catalog.md).
 
 For more information about virtual environment setup, prebuilt binaries without Python,
 or installation with Cargo, see [Install Fayde](docs/install.md).
@@ -81,22 +81,25 @@ To install Fayde and solve a frame, follow these steps:
 
    This installs both the `fayde` command and the Python module.
 
-2. <a id="get-the-ucac4-catalog"></a>Download a catalog as described in
-   [Choose and connect a star catalog](docs/catalog.md), and check it:
+2. <a id="get-the-ucac4-catalog"></a>For images wider than about 1.5°, download Tycho-2:
 
    ```bash
-   fayde catalog check CATALOG
+   fayde catalog download tycho2 Tycho2
    ```
+
+   For images about 0.2° to 1.5° wide, use `fayde catalog download ucac4 UCAC4` instead. When
+   the catalog is ready, Fayde prints a solve command with the catalog path. For Gaia DR3 or
+   another star table, see [Choose and connect a star catalog](docs/catalog.md).
 
 3. Solve a frame:
 
    ```bash
-   fayde solve --image frame.fits --catalog CATALOG -o frame.wcs
+   fayde solve --image frame.fits --catalog Tycho2 -o frame.wcs
    ```
 
-   Replace `frame.fits` with your image, `CATALOG` with your catalog directory or file, and `frame.wcs`
-   with the file to write. Fayde prints a JSON report. When its `solved` field is `true`,
-   `frame.wcs` holds the solution as FITS WCS header cards.
+   Replace `frame.fits` with your image, `Tycho2` with your catalog directory or file, and
+   `frame.wcs` with the file to write. Fayde prints a JSON report. When its `solved` field is
+   `true`, `frame.wcs` holds the solution as FITS WCS header cards.
 
    <!-- scripts/make_readme_example.py makes the frame, solves it and prints these fields. -->
 

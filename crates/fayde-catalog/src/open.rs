@@ -77,14 +77,37 @@ fn is_ucac4(path: &Path) -> bool {
         || (1..=ucac4::N_ZONES).any(|z| path.join(format!("z{z:03}")).is_file())
 }
 
-fn single_fcat(dir: &Path) -> Option<PathBuf> {
-    let mut found = std::fs::read_dir(dir)
-        .ok()?
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| extension(p) == "fcat" && p.is_file());
-    let first = found.next()?;
-    found.next().is_none().then_some(first)
+/// Catalogues directly inside `dir`: subdirectories that are UCAC4 or Tycho-2, `.fcat` files and
+/// star tables, sorted by name.
+fn catalogues_in(dir: &Path) -> Vec<(PathBuf, Format)> {
+    let mut found: Vec<(PathBuf, Format)> = std::fs::read_dir(dir)
+        .map(|d| {
+            d.filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter_map(|p| {
+                    if p.is_dir() {
+                        if is_ucac4(&p) {
+                            Some((p, Format::Ucac4))
+                        } else if tycho2::Files::find(&p).found() {
+                            Some((p, Format::Tycho2))
+                        } else {
+                            None
+                        }
+                    } else if extension(&p) == "fcat" {
+                        Some((p, Format::Fcat))
+                    } else if TABLE_EXTENSIONS.contains(&extension(&p).as_str())
+                        && extension(&p) != "txt"
+                    {
+                        Some((p, Format::Table))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found
 }
 
 fn listing(dir: &Path) -> String {
@@ -118,8 +141,37 @@ pub fn detect(path: &Path) -> Result<(Format, PathBuf), CatalogError> {
         if tycho2::Files::find(path).found() {
             return Ok((Format::Tycho2, path.into()));
         }
-        if let Some(f) = single_fcat(path) {
-            return Ok((Format::Fcat, f));
+        let inside = catalogues_in(path);
+        if let [(f, Format::Fcat)] = inside.as_slice() {
+            return Ok((Format::Fcat, f.clone()));
+        }
+        if !inside.is_empty() {
+            let names: Vec<String> = inside
+                .iter()
+                .map(|(p, f)| {
+                    let name = p
+                        .file_name()
+                        .map_or(String::new(), |n| n.to_string_lossy().into());
+                    let slash = if p.is_dir() { "/" } else { "" };
+                    let what = if *f == Format::Fcat {
+                        ".fcat file"
+                    } else {
+                        f.name()
+                    };
+                    format!("{name}{slash} ({what})")
+                })
+                .collect();
+            return not_found(format!(
+                "{} holds {}: {}. Give the catalogue itself, for example {}",
+                path.display(),
+                if inside.len() == 1 {
+                    "a catalogue"
+                } else {
+                    "several catalogues"
+                },
+                names.join(", "),
+                inside[0].0.display()
+            ));
         }
         return not_found(format!(
             "{} is not a catalogue Fayde knows: {}. Fayde reads a UCAC4 directory (holding \
@@ -202,9 +254,9 @@ pub fn min_field_deg(stars: f64, sky_fraction: f64) -> Option<f64> {
 
 fn size_text(bytes: u64) -> String {
     match bytes {
-        b if b >= 1 << 30 => format!("{:.1} GB", b as f64 / f64::from(1u32 << 30)),
-        b if b >= 1 << 20 => format!("{:.0} MB", b as f64 / f64::from(1u32 << 20)),
-        b => format!("{} KB", b.div_ceil(1024)),
+        b if b >= 1_000_000_000 => format!("{:.1} GB", b as f64 / 1e9),
+        b if b >= 1_000_000 => format!("{:.0} MB", b as f64 / 1e6),
+        b => format!("{} KB", b.div_ceil(1000)),
     }
 }
 
@@ -220,6 +272,15 @@ fn ranges(missing: &[u16]) -> Vec<(u16, u16)> {
 }
 
 const UCAC4_URL: &str = "https://vizier.cfa.harvard.edu/ftp/cats/I/322A/UCAC4";
+
+/// The directory to give `fayde catalog download ucac4`: the one holding `u4b/`.
+fn ucac4_root(dir: &Path) -> PathBuf {
+    if dir.join("u4b").is_dir() {
+        dir.to_path_buf()
+    } else {
+        dir.parent().unwrap_or(dir).to_path_buf()
+    }
+}
 
 fn inspect_ucac4(dir: &Path, i: &mut Inspection) {
     let (zones, aux) = if dir.join("u4b").is_dir() {
@@ -257,6 +318,12 @@ fn inspect_ucac4(dir: &Path, i: &mut Inspection) {
             missing.len(),
             text.join(", ")
         ));
+        i.fixes.push(format!(
+            "fayde catalog download ucac4 \"{}\"",
+            ucac4_root(dir).display()
+        ));
+        i.fixes
+            .push("or download the missing zone files by hand:".into());
         i.fixes.push(format!("cd \"{}\"", zones.display()));
         for (a, b) in r {
             i.fixes.push(if a == b {
@@ -281,11 +348,14 @@ fn inspect_ucac4(dir: &Path, i: &mut Inspection) {
         } else {
             i.fact(file, "missing");
             i.notes.push(format!(
-                "{file} is missing, so {without}. Download it into {}:",
+                "{file} is missing, so {without}. Download it (fayde catalog download ucac4 \"{}\" \
+                 fetches it too):",
+                ucac4_root(dir).display()
+            ));
+            i.notes.push(format!(
+                "    mkdir -p \"{0}\" && cd \"{0}\" && curl -fO \"{UCAC4_URL}/u4i/{file}\"",
                 aux.display()
             ));
-            i.notes
-                .push(format!("    curl -fO \"{UCAC4_URL}/u4i/{file}\""));
         }
     }
     if present > 0 {
@@ -343,6 +413,11 @@ fn inspect_tycho2(dir: &Path, i: &mut Inspection) {
             .collect();
         i.problems
             .push(format!("missing pieces: {}", names.join(", ")));
+        i.fixes.push(format!(
+            "fayde catalog download tycho2 \"{}\"",
+            f.dir.display()
+        ));
+        i.fixes.push("or download them by hand:".into());
         i.fixes.push(format!("cd \"{}\"", f.dir.display()));
         for n in names {
             i.fixes.push(format!(
@@ -581,6 +656,23 @@ mod tests {
             e.contains("notes.md") && e.contains("docs/catalog.md"),
             "{e}"
         );
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_folder_of_catalogues_names_them_instead_of_picking_one() {
+        let d = temp("several");
+        std::fs::create_dir_all(d.join("Tycho2")).unwrap();
+        std::fs::write(d.join("Tycho2/tyc2.dat"), "x\n").unwrap();
+        std::fs::write(d.join("gaia.csv"), "ra,dec,mag\n1,2,3\n").unwrap();
+        std::fs::write(d.join("notes.txt"), "not a table\n").unwrap();
+        let e = detect(&d).unwrap_err().to_string();
+        assert!(e.contains("several catalogues"), "{e}");
+        assert!(
+            e.contains("Tycho2/ (Tycho-2)") && e.contains("gaia.csv (star table)"),
+            "{e}"
+        );
+        assert!(!e.contains("notes.txt"), "{e}");
         std::fs::remove_dir_all(&d).unwrap();
     }
 
