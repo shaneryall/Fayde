@@ -32,6 +32,10 @@ pub const CELLS: usize = ZONES * RA_BINS;
 const ZONE_DEG: f64 = 0.2;
 const BIN_DEG: f64 = 1.0;
 pub const RECORD_BYTES: usize = 48;
+/// Largest manifest a reader accepts, in bytes. A manifest holds about a dozen short lines, so
+/// this is far above any real one; it bounds the memory a damaged or hostile header can claim.
+/// Fayde choice.
+const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Record {
@@ -400,7 +404,15 @@ impl FcatCatalog {
                 ),
             ));
         }
-        let len = u32::from_le_bytes(head[12..16].try_into().expect("4 bytes")) as usize;
+        let file_len = f.get_ref().metadata().map_err(io)?.len();
+        let damaged = || malformed(path, "file is truncated or damaged; import the table again");
+        let len = u64::from(u32::from_le_bytes(
+            head[12..16].try_into().expect("4 bytes"),
+        ));
+        if len > MAX_MANIFEST_BYTES || 16 + len > file_len {
+            return Err(damaged());
+        }
+        let len = len as usize;
         let mut text = vec![0u8; len];
         f.read_exact(&mut text).map_err(io)?;
         let manifest = std::str::from_utf8(&text)
@@ -416,16 +428,15 @@ impl FcatCatalog {
             .map(|c| u64::from_le_bytes(c.try_into().expect("8 bytes")))
             .collect();
         let data_start = table_start + raw.len() as u64;
-        let file_len = f.get_ref().metadata().map_err(io)?.len();
         let stars = offsets[CELLS];
+        let expected_len = stars
+            .checked_mul(RECORD_BYTES as u64)
+            .and_then(|n| n.checked_add(data_start));
         if stars != manifest.stars
             || offsets.windows(2).any(|w| w[0] > w[1])
-            || file_len != data_start + stars * RECORD_BYTES as u64
+            || expected_len != Some(file_len)
         {
-            return Err(malformed(
-                path,
-                "file is truncated or damaged; import the table again",
-            ));
+            return Err(damaged());
         }
         Ok(Self {
             path: path.into(),
@@ -662,6 +673,50 @@ mod tests {
         let e = FcatCatalog::open(&path).err().unwrap().to_string();
         assert!(e.contains("made by a newer Fayde"), "{e}");
         assert!(e.contains("fayde catalog import"), "{e}");
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_header_claiming_a_huge_manifest_is_refused_before_reading_it() {
+        let path =
+            std::env::temp_dir().join(format!("fayde-fcat-huge-{}.fcat", std::process::id()));
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend_from_slice(&VERSION.to_le_bytes());
+        bytes.extend_from_slice(&0xff00_0000u32.to_le_bytes());
+        bytes.extend_from_slice(&[0xff; 16]);
+        std::fs::write(&path, bytes).unwrap();
+        let e = FcatCatalog::open(&path).err().unwrap().to_string();
+        assert!(e.contains("truncated or damaged"), "{e}");
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_star_count_whose_size_wraps_around_is_refused() {
+        let path =
+            std::env::temp_dir().join(format!("fayde-fcat-wrap-{}.fcat", std::process::id()));
+        write(&path, vec![rec(1, 10.0, 10.0)], &meta()).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let len = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+        let table_start = (16 + len).next_multiple_of(8);
+        let table_end = table_start + (CELLS + 1) * 8;
+        // huge × 48 wraps to 48 in 64 bits, so a wrapping size check would match the file.
+        let huge: u64 = 1 + (1 << 60);
+        let text = std::str::from_utf8(&bytes[16..16 + len])
+            .unwrap()
+            .replace("stars = 1\n", &format!("stars = {huge}\n"));
+        let mut out = MAGIC.to_vec();
+        out.extend_from_slice(&VERSION.to_le_bytes());
+        out.extend_from_slice(&(text.len() as u32).to_le_bytes());
+        out.extend_from_slice(text.as_bytes());
+        out.resize((16 + text.len()).next_multiple_of(8), 0);
+        for c in bytes[table_start..table_end].chunks_exact(8) {
+            let o = u64::from_le_bytes(c.try_into().unwrap());
+            out.extend_from_slice(&if o == 1 { huge } else { o }.to_le_bytes());
+        }
+        out.extend_from_slice(&bytes[table_end..]);
+        std::fs::write(&path, out).unwrap();
+        let e = FcatCatalog::open(&path).err().unwrap().to_string();
+        assert!(e.contains("truncated or damaged"), "{e}");
         std::fs::remove_file(&path).unwrap();
     }
 
