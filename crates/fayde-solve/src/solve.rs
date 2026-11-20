@@ -1,3 +1,15 @@
+//! The plate-solving search: stages planned from the request, hypotheses, and the final fit.
+//!
+//! Pair seeds match two sources to catalog pairs by separation (k-vector idea: Mortari 1997, *J.
+//! Astronaut. Sci.* 45(2)), pattern seeds look up 4-source patterns in an index (Brown & Stubis
+//! 2017, *AIAA/USU Conference on Small Satellites*), both from the best-ranked sources first (Chum
+//! & Matas 2005, CVPR); a previous frame's WCS is the last stage of a plan (Samaan et al. 2005,
+//! *IEEE Trans. Aerosp. Electron. Syst.* 41(4)). A seed is refitted before it is scored (Chum et
+//! al. 2003, DAGM, LNCS 2781) and passes when its log-odds less ln(hypotheses tested) reaches the
+//! threshold (Moisan & Stival 2004, *IJCV* 57(3)); its final fit, IRLS weighted by inlier
+//! probability, must pass the threshold and the hard priors again (Hogg et al. 2010,
+//! arXiv:1008.4686). Full list of sources: docs/references.md.
+
 use fayde_core::Portable;
 use std::{f64::consts::PI, time::Instant};
 

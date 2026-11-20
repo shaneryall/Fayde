@@ -1,12 +1,24 @@
+//! Epochs as Julian years, with J2000.0 at 2000.0, and their conversion from Julian and modified
+//! Julian dates.
+//!
+//! The year is 2000 + (MJD − 51 544.5) / 365.25, where MJD = JD − 2 400 000.5. A date is taken
+//! in the time scale it is given in; none is converted. The plausible range,
+//! [`Epoch::PLAUSIBLE_YEARS`] (Julian years 1800 to 2200), is Fayde's own choice; see
+//! docs/references.md.
+
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Epoch(f64);
 
+// J2000.0 is JD 2 451 545.0, which is MJD 51 544.5.
 const MJD_J2000: f64 = 51_544.5;
+// The Julian year is exactly 365.25 days.
 const DAYS_PER_JULIAN_YEAR: f64 = 365.25;
 
 impl Epoch {
+    // The Julian epoch J2000.0 (JD 2 451 545.0).
     pub const J2000: Epoch = Epoch(2000.0);
 
+    // Fayde choice; see docs/references.md.
     pub const PLAUSIBLE_YEARS: std::ops::RangeInclusive<f64> = 1800.0..=2200.0;
 
     pub fn is_plausible(self) -> bool {
@@ -22,6 +34,7 @@ impl Epoch {
     }
 
     pub fn from_jd(jd: f64) -> Option<Self> {
+        // MJD = JD − 2 400 000.5, the definition of the modified Julian date.
         Self::from_mjd(jd - 2_400_000.5)
     }
 

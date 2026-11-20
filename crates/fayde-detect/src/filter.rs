@@ -1,3 +1,12 @@
+//! Gaussian smoothing and block binning: the point detector's matched filter.
+//!
+//! Smoothing with the PSF gives the highest signal-to-noise ratio for a point source in white
+//! noise, so for Gaussian stars the filter is a Gaussian of their width (Zackay & Ofek 2017, *ApJ*
+//! 836, 187 (arXiv:1512.06872), eqs. 21–22, 31; Stetson 1987, *PASP* 99, 191, DAOFIND). The kernel
+//! is separable, cut at ⌈3σ⌉ px (at least 1 px) and normalized to unit sum; at the edges the image
+//! is reflected about its first and last pixels. `Kernel::noise_gain` is the factor on the σ of
+//! white noise. Binning averages b × b blocks and drops the rows and columns left over.
+
 use fayde_core::Portable;
 
 #[derive(Debug, Clone)]

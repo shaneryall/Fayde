@@ -1,3 +1,13 @@
+//! The catalog stars of a cone, read at once or as hypotheses need them, each star with one index
+//! for the whole search.
+//!
+//! On demand, if no cone already read covers a request, a cone of 1.25 × its radius (plus 10⁻⁶ rad)
+//! centered on it is read when that is under half the whole cone's radius, for at most 6 such
+//! reads; otherwise the whole cone is read, once. A star read twice keeps its first index. Stars
+//! without a finite magnitude are left out, and a search visits the others brightest first, so a
+//! hypothesis sees the stars it would see, in the same order, with the whole cone in memory
+//! (Fayde's own choice; see docs/references.md). Radii are in radians.
+
 use std::cell::RefCell;
 
 use fayde_catalog::{Catalog, Star, StarQuery};

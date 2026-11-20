@@ -1,3 +1,10 @@
+//! HEALPix NESTED pixel numbers of unit vectors, and pixel centers (Górski et al. 2005, *ApJ*
+//! 622, 759).
+//!
+//! `nside` is a power of two up to 2²⁰. A pixel number is the base face (0 to 11) times nside²
+//! plus the bit-interleaved position within the face, so dropping its last two bits gives the
+//! pixel at nside / 2. [`Healpix::pixel_side`] is the square root of the pixel area, in radians.
+
 use fayde_core::Portable;
 use std::f64::consts::{FRAC_PI_2, TAU};
 

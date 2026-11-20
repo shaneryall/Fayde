@@ -1,3 +1,12 @@
+//! Saturated regions around bright peaks: their extent, center and shape.
+//!
+//! A region is the 8-connected pixels at or above the saturation level, flooded from a saturated
+//! pixel within 2 px of a peak, and marked truncated once it reaches about `MAX_AREA` pixels. Its
+//! center is the mean of its core, the pixels in long row and column runs, so a bleed trail, short
+//! across, does not move it. A region more than three times as long as wide (second
+//! moments) and over 60% core is linear: a saturated streak, not a star. Fayde's own choice; see
+//! docs/references.md. Positions are zero-based pixel centers.
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Plateau {
     pub x: f64,

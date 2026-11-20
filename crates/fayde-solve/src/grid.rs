@@ -1,3 +1,11 @@
+//! Fixed-radius search among image points on a uniform grid of cells (the cell method; Bentley &
+//! Friedman 1979, *ACM Comput. Surv.* 11(4), 397).
+//!
+//! The grid is rebuilt in linear time, since the points change with every refit, with cells sized
+//! for about two points each and at most 1024 along an axis. `Grid::within` returns the indices of
+//! the points within the radius in ascending order, as the k-d tree of `fayde-index` does; a point
+//! with a NaN coordinate is never returned. Units are the points' own (pixels in the solver).
+
 const PER_CELL: f64 = 2.0;
 const MAX_CELLS: usize = 1024;
 

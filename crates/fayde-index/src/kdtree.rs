@@ -1,3 +1,10 @@
+//! A static k-d tree for radius searches; Fayde uses it over star unit vectors.
+//!
+//! The tree is a permutation of the points, split at the median along each axis in turn
+//! (Bentley 1975, *Commun. ACM* 18(9), 509). Searches use Euclidean distance and return indices
+//! into the points; [`chord`] turns an angle in radians into the distance between two unit
+//! vectors that far apart, so a cone search is a radius search of `chord(angle)`.
+
 use fayde_core::Portable;
 #[derive(Debug, Clone)]
 pub struct KdTree<const D: usize> {

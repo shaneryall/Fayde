@@ -1,3 +1,16 @@
+//! Bayesian verification of a hypothesis (Lang et al. 2010, *AJ* 139, 1782, §2.4).
+//!
+//! Sources, in rank order, each claim the unclaimed reference star with the smallest offset in
+//! units of the combined errors, within a 5σ gate, and
+//! add ln((1 − d)·(A/N)·g + d), with d the source's distractor probability, A the frame area, N
+//! the number of reference stars and g the Gaussian density of the offset; a source with no match
+//! adds ln d. The score is the largest sum over prefixes of the list, and the seed sources are
+//! matched but not scored (astrometry.net `solver/verify.c`). The prefix maximum is the quantity
+//! that Ville's maximal inequality bounds for a non-negative supermartingale (Ville 1939, *Étude
+//! critique de la notion de collectif*). Offsets are in pixels, with the
+//! catalog error added in quadrature and, for a truncated source, the gate widened along the frame
+//! trail (Fayde's own choice; see docs/references.md).
+
 use fayde_core::Portable;
 
 use crate::grid::Grid;

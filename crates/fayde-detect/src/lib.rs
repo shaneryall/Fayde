@@ -1,4 +1,25 @@
 //! Star and streak detection in astronomical images. [`detect`] accepts a row-major pixel array.
+//!
+//! [`detect`] measures the background and the noise, and the stars' width unless
+//! [`DetectOptions`] gives it, smooths the frame with a Gaussian matched to that width (binning
+//! wide stars), and fits each peak in closed form where its samples allow.
+//! The [`Detection`] holds the sources ([`Detected`]: position, 1σ error, flux, shape, [`Class`]
+//! and `p_star`), the traced streaks ([`Streak`]) and the [`FrameStats`]. When the stars are
+//! trails of one length and direction, the [`Census`] says so and [`FrameTrail`] gives the trail;
+//! [`FrameKernel`] describes the empirical template for stars on a shared curved path.
+//! [`DetectOptions`] holds the settings. Positions are zero-based pixel centers, angles radians
+//! from +x toward +y. [`pattern`] removes periodic background patterns, and [`synth`] renders
+//! test frames. `fayde-api` calls [`detect`] for `fayde detect`, the Python package and image
+//! solving.
+//!
+//! Matched filter and its loss for a kernel of the wrong width: Zackay & Ofek 2017, *ApJ* 836,
+//! 187 (arXiv:1512.06872), eqs. 21–22, 31. Position error checked against the Cramér–Rao bound:
+//! King 1983, *PASP* 95, 163; Mendez et al. 2013, *PASP* 125, 580; Mortensen et al. 2010,
+//! *Nature Methods* 7, 377, eq. 6. `p_star` from the local false discovery rate: Efron 2008,
+//! *Stat. Sci.* 23(1), 1; false discovery rates in astronomy: Miller et al. 2001, *AJ* 122, 3492.
+//! Sharpness of hot pixels: Stetson
+//! 1987, *PASP* 99, 191 (DAOFIND). The star-width mode, the classes, saturated centers and the
+//! trail rules are Fayde's own choice; see docs/references.md.
 
 #![forbid(unsafe_code)]
 
@@ -970,6 +991,7 @@ const UNDERSAMPLED_VAR: f64 = 1.0 / (FWHM_PER_SIGMA * FWHM_PER_SIGMA);
 const SATURATED_AREA: usize = 6;
 const SATURATED_SIGMA: (f64, f64) = (0.1, 0.03);
 
+// 2√(2 ln 2): a Gaussian's FWHM over its σ.
 pub(crate) const FWHM_PER_SIGMA: f64 = 2.354_820_045_030_949;
 
 fn stand_out(pass: &mut Pass, psf_var: f64, saturation: Option<f32>) {

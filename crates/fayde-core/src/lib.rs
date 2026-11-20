@@ -1,3 +1,14 @@
+//! Core types for the Fayde astrometric plate solver: sky positions, unit vectors, pixel
+//! conventions, epochs, and elementary functions that return the same bits on every supported
+//! platform (macOS, Linux and Windows).
+//!
+//! [`SkyPos`] holds right ascension and declination in radians, and [`UnitVector`] the same
+//! direction as a Cartesian unit vector. [`PixelPos`] is 0-based, with the first pixel centered
+//! at (0, 0); [`PixelConvention`] converts to and from FITS 1-based positions. [`Epoch`] is a
+//! Julian year. [`Portable`] gives sine, arctangent, logarithm and the other elementary
+//! functions through the `libm` crate, so index files and hashes match across machines. [`deg`]
+//! and [`arcsec`] convert to radians. Every other Fayde crate depends on this one.
+
 #![forbid(unsafe_code)]
 
 pub mod epoch;

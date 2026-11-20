@@ -1,3 +1,13 @@
+//! Priors read from a frame's FITS header: pixel scale, pointing, epoch and image size.
+//!
+//! The scale, in arcseconds per pixel, comes from `XPIXSZ`/`FOCALLEN`, then a unit-checked linear
+//! WCS, then `PIXSCALE`/`SECPIX`; the pointing from the WCS at the image center or `CRVAL`, then
+//! `RA`/`DEC`, then `OBJCTRA`/`OBJCTDEC` (a sexagesimal right ascension in hours); the epoch from
+//! `JD-OBS`, `MJD-OBS`, then `DATE-OBS` (+ `TIME-OBS`), each plus half the exposure. The order and
+//! the checks on frame, scale and epoch are Fayde's own choice; see docs/references.md. Values that
+//! fail those checks go to [`HeaderPriors::warnings`]. Dates become day numbers by Hinnant 2013,
+//! "chrono-compatible low-level date algorithms" (howardhinnant.github.io/date_algorithms.html).
+
 use fayde_core::Portable;
 use fayde_core::{Epoch, SkyPos};
 use fayde_wcs::{Header, Value};
@@ -96,6 +106,7 @@ pub fn mjd_from_iso(s: &str) -> Option<f64> {
     let mp = (m + 9) % 12;
     let doy = (153 * mp + 2) / 5 + day - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    // Hinnant 2013: 146 097 days per 400-year era; 719 468 days from 0000-03-01 to 1970-01-01.
     let days = era * 146_097 + doe - 719_468;
     let mut frac = 0.0;
     if let Some(t) = time {
@@ -119,6 +130,7 @@ pub fn mjd_from_iso(s: &str) -> Option<f64> {
         }
         frac = (hh + mm / 60.0 + ss / 3600.0) / 24.0;
     }
+    // 1970-01-01, day 0 of the count above, is MJD 40 587.
     Some(days as f64 + 40_587.0 + frac)
 }
 
@@ -175,6 +187,7 @@ pub fn header_priors_for_size(h: &Header, size: (Option<u32>, Option<u32>)) -> H
             .push("CUNIT is not deg: linear WCS ignored for the scale".into());
     }
     let from_optics = match (num(h, "XPIXSZ"), num(h, "FOCALLEN")) {
+        // 206 264.806″ per radian (180 × 3600 / π), times 10⁻³ for micrometers over millimeters.
         (Some(px_um), Some(f_mm)) if px_um > 0.0 && f_mm > 0.0 => Some(206.264_806 * px_um / f_mm),
         _ => None,
     };

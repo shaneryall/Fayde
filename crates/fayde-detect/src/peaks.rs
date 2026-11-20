@@ -1,3 +1,15 @@
+//! Candidate peaks of the filtered image and one closed-form fit per peak.
+//!
+//! A peak is a 3 × 3 local maximum k·σ above the mesh background (Stetson 1987, *PASP* 99, 191).
+//! `measure` fits a least-squares quadratic to the logarithm of the 3 × 3 samples (Haralick 1984,
+//! *IEEE TPAMI* 6(1), 58) when every sample is above 2% of the peak height, and otherwise keeps the
+//! integer peak, unfitted. The fit is exact for an elliptical Gaussian, with no pixel-phase bias
+//! (Caruana et al. 1986, *Anal. Chem.* 58, 1162; Naidu & Fisher 1991, *BMVC*, doi:10.5244/C.5.28;
+//! Anthony & Granick 2009, *Langmuir* 25, 8152). Its Hessian gives the axis variances (px², kernel
+//! included), the axis ratio, and the major axis along the weaker curvature, in radians from +x
+//! toward +y (Steger 1998, *IEEE TPAMI* 20(2), 113; Lowe 2004, *IJCV* 60(2), 91, §4.1). Positions
+//! are zero-based. `ring_median` is Fayde's own choice; see docs/references.md.
+
 use fayde_core::Portable;
 
 use crate::mesh::Mesh;
@@ -101,6 +113,7 @@ pub(crate) fn find(
 }
 
 pub(crate) fn ring_median(s: &[f32], w: usize, h: usize, x: f64, y: f64, rho: f64) -> Option<f64> {
+    // cos and sin of 22.5° + k·45°, k = 0 … 7.
     const DIRS: [(f64, f64); 8] = [
         (0.923_879_532_511_286_7, 0.382_683_432_365_089_8),
         (0.382_683_432_365_089_8, 0.923_879_532_511_286_7),

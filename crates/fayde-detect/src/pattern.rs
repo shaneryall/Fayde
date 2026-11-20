@@ -1,3 +1,14 @@
+//! Periodic background patterns, such as readout stripes: finding them and removing them.
+//!
+//! [`Finder`] averages the normalized power spectra of frames' backgrounds (pixels beyond 3 robust
+//! σ of the median set to zero) on a centered power-of-two square at most 512 pixels on a side, by
+//! a radix-2 fast Fourier transform (Cooley & Tukey 1965, *Math. Comp.* 19, 297), and keeps up to
+//! four peaks. [`remove`] fits an offset and a cosine and a sine term per frequency by least
+//! squares in 32 × 32 pixel tiles, away from sources (Lomb 1976, *Ap&SS* 39, 447; Scargle 1982,
+//! *ApJ* 263, 835), and subtracts the waves, their terms interpolated bilinearly between tile
+//! centers. The tiles and the peak thresholds are Fayde's own choice; see docs/references.md.
+//! Frequencies are `[fx, fy]` in cycles per pixel.
+
 use fayde_core::Portable;
 
 pub const PATTERN_TILE: usize = 32;
@@ -26,6 +37,7 @@ fn median_sigma(v: &mut [f32]) -> Option<(f32, f32)> {
         *x = (*x - med).abs();
     }
     let mad = *v.select_nth_unstable_by(mid, f32::total_cmp).1;
+    // 1.4826 ≈ 1/Φ⁻¹(3/4): MAD to σ for a normal distribution.
     Some((med, 1.4826 * mad))
 }
 

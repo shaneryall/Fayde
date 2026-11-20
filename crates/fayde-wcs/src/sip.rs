@@ -1,3 +1,14 @@
+//! SIP distortion (Shupe et al. 2005, *ASP Conf. Ser.* 347, 491) on top of [`TanWcs`]: forward
+//! polynomials `A`, `B` and inverse `AP`, `BP` in 0-based pixel offsets from `CRPIX`, read from
+//! and written to FITS cards.
+//!
+//! [`Wcs::sky_to_pixel`] inverts `A`/`B` by damped Newton steps from the `AP`/`BP` estimate and
+//! returns `None` unless the residual falls to 1e-8 px. [`Wcs::fit_inverse`] fits `AP`/`BP` by
+//! least squares on a 25 × 25 grid over the frame, in offsets divided by half the longer side
+//! (Press et al. 2007, §15.4); the grid and the solver's order (forward + 2) are Fayde's own
+//! choice; see docs/references.md. [`DenseFactor`], an LU factorization with partial pivoting,
+//! also serves the solver's fits.
+
 use fayde_core::Portable;
 use fayde_core::{PixelPos, SkyPos, UnitVector};
 

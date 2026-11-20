@@ -243,6 +243,7 @@ impl Inspection {
     }
 }
 
+// The whole sky in square degrees: 4π sr × (180/π)² = 129 600/π.
 const SKY_SQ_DEG: f64 = 41_252.96;
 
 /// Field width at which a catalogue with this many stars per square degree gives about 100

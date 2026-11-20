@@ -1,3 +1,16 @@
+//! Catalog stars at pixel or sky positions under a WCS: for each star, how consistent its offset is
+//! with the position, and the probability of a star that close by chance.
+//!
+//! The consistency is exp(−d²/2σ²), the probability of an offset at least as large as d if the star
+//! is the one at that position (the Rayleigh tail of a 2-D isotropic Gaussian), where σ per axis
+//! adds the position, catalog and WCS errors in quadrature; a chance star falls within d with
+//! probability 1 − exp(−ρπd²) for the star density ρ of the cone searched (Chandrasekhar 1943,
+//! *Rev. Mod. Phys.* 15, 1, §III.7). A position is consistent when its nearest star reaches
+//! `CONSISTENT_P` = 0.0027, 3σ two-sided in one dimension (a convention: Fayde's own choice; see
+//! docs/references.md). Pixel positions are zero-based and a pixel position's error is in pixels;
+//! reported separations and errors are in arcseconds, and the WCS error is radial (√2 × its
+//! per-axis σ).
+
 use fayde_catalog::{Catalog, Star, StarQuery};
 use fayde_core::{to_arcsec, Epoch, PixelPos, Portable, SkyPos, UnitVector};
 use fayde_wcs::Wcs;

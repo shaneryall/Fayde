@@ -1,3 +1,12 @@
+//! The index file: writing, reading and checking it.
+//!
+//! The file holds the magic `FAYDEIDX`, the format version, the metadata as JSON, the star table,
+//! the pattern-table slots and, last, the 64-bit FNV-1a hash of Fowler, Noll and Vo (Noll et al.
+//! 2026, RFC 9923) over everything before it. Binary numbers are little-endian. A file is written
+//! to a temporary file beside the target and renamed into place. Reading checks the hash before
+//! parsing and accepts format versions 1 and 2; version 1 has no pattern flag, so every star is
+//! read as a pattern star.
+
 use std::{
     fmt,
     io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write},
@@ -42,11 +51,13 @@ struct Fnv(u64);
 
 impl Fnv {
     fn new() -> Self {
+        // FNV-1a 64-bit offset basis (Noll et al. 2026, RFC 9923).
         Self(0xcbf2_9ce4_8422_2325)
     }
     fn update(&mut self, bytes: &[u8]) {
         for &b in bytes {
             self.0 ^= u64::from(b);
+            // FNV 64-bit prime, 2⁴⁰ + 2⁸ + 0xb3 (Noll et al. 2026, RFC 9923).
             self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
         }
     }

@@ -1,3 +1,15 @@
+//! UCAC4 (Zacharias et al. 2013, *AJ* 145, 44) read in place from its zone files.
+//!
+//! Records are decoded as `readme_u4.txt` (USNO, 2012) describes their format, encodings and
+//! central epochs (notes 6, 8 and 9). A cone search reads, in each 0.2° Dec zone it crosses, the
+//! records of the 0.25° RA bins listed in `u4i/u4index.unf`, or finds them by binary search of the
+//! zone file by RA when `u4index.unf` is missing. J2000 positions move to the query epoch by their
+//! proper motions, read from `u4i/u4hpm.dat` for high-proper-motion stars; a missing proper-motion
+//! error counts as 50 mas/yr, and a flagged high-proper-motion star missing from `u4hpm.dat` gets
+//! 3276.7 mas/yr, the largest value a record can encode. Cones of up to 1 rad compute the exact
+//! separation only within 1e-9 rad of the edge. The search without the index, the 50 mas/yr and the
+//! edge test are Fayde's own choices; see docs/references.md.
+
 use fayde_core::Portable;
 use std::{
     collections::HashMap,
@@ -21,9 +33,12 @@ const RA_BIN_DEG: f64 = 0.25;
 const RA_BIN_MAS: u64 = 900_000;
 const MISSING_MAG: i16 = 20_000;
 const HPM_SENTINEL: i16 = 32_767;
+// 32766 × 0.1 mas/yr: the largest record value below HPM_SENTINEL.
 const MAX_INLINE_PM_MAS_YR: f64 = 3_276.6;
+// Fayde choice; see docs/references.md (UCAC4's own "no data" value, readme note 9).
 pub const DEFAULT_SIGMA_PM_MAS_YR: f64 = 50.0;
 
+// 32767 × 0.1 mas/yr: HPM_SENTINEL read in the record's proper-motion units.
 pub const HPM_MISSING_SIGMA_PM_MAS_YR: f64 = 3276.7;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,6 +166,7 @@ impl Ucac4Record {
     }
 
     pub fn central_epochs(&self) -> [Epoch; 2] {
+        // Stored as year − 1900 in units of 0.01 yr (UCAC4 format; see docs/references.md).
         let e = |v: u16| Epoch::julian_year(1900.0 + 0.01 * f64::from(v)).expect("finite");
         [e(self.cepra), e(self.cepdc)]
     }
@@ -242,6 +258,8 @@ impl Ucac4Record {
 }
 
 pub fn decode_sigma_pm(raw: i8) -> Option<f64> {
+    // Codes after the +128 offset: 0 to 250 in 0.1 mas/yr, 251 to 254 for larger errors, 255 for
+    // no proper motion (UCAC4 format; see docs/references.md).
     match i16::from(raw) + 128 {
         v @ 0..=250 => Some(0.1 * f64::from(v)),
         251 => Some(27.5),
@@ -630,6 +648,8 @@ struct ConeTest<'a> {
     sure: Option<(f64, f64)>,
 }
 
+// Edge band and largest radius of the chord test, in radians: Fayde choices; see
+// docs/references.md.
 const EDGE_BAND: f64 = 1e-9;
 const CHORD_TEST_MAX_RADIUS: f64 = 1.0;
 

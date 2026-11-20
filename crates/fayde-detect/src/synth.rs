@@ -1,3 +1,14 @@
+//! Synthetic frames for tests and benchmarks: stars, trails, streaks, hot pixels, cosmic-ray
+//! tracks and stray light on a sloped sky, with Gaussian photon and read noise.
+//!
+//! Stars are Gaussians integrated over each pixel, or Moffat profiles (Moffat 1969, *A&A* 3, 455)
+//! averaged on a 5 × 5 grid in each pixel. Streaks and star trails are a line segment convolved
+//! with a Gaussian of variance [`Scene::psf_sigma`]² + 1/12 px² (Vereš et al. 2012, *PASP* 124,
+//! 1197 (arXiv:1209.6106)). [`Rng`] is a seeded 64-bit linear congruential generator of uniform
+//! and normal deviates, so a seed renders the same frame. Positions are zero-based pixel centers
+//! and angles radians from +x toward +y; pixel values are in ADU, [`Scene::gain`] in electrons per
+//! ADU and [`Scene::read_noise`] in ADU.
+
 use fayde_core::Portable;
 
 #[derive(Debug, Clone)]
@@ -108,6 +119,7 @@ impl Scene {
     pub fn psf_sigma(&self) -> f64 {
         match self.psf {
             Psf::Gaussian(s) => s,
+            // 2√(2 ln 2): a Gaussian's FWHM over its σ.
             Psf::Moffat { fwhm, .. } => fwhm / 2.354_820_045,
         }
     }

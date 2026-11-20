@@ -1,3 +1,14 @@
+//! Four-star pattern shapes, their hash keys and the pattern table.
+//!
+//! A shape is the five smaller edges over the largest, sorted, with the stars ordered by distance
+//! from their centroid, nearest first (Brown & Stubis 2017, "TETRA: Star identification with hash
+//! tables", AIAA/USU Conference on Small Satellites; ESA tetra3). Each ratio falls in one of
+//! `bins` equal bins, and the five bins are the digits of a base-`bins` key. The table has a prime
+//! number of slots, starts a key at slot key × 2654435761 mod size and probes linearly (Knuth
+//! 1998, *The Art of Computer Programming* vol. 3, 2nd ed., §6.4); each slot keeps a 16-bit key
+//! check (cedar-solve). Sky edges are angles in radians from [`angle`] (Vincenty 1975, *Survey
+//! Review* 23(176), 88); image edges are pixel distances from [`planar`].
+
 use fayde_core::Portable;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Shape {
@@ -62,6 +73,7 @@ pub fn planar(a: &[f64; 2], b: &[f64; 2]) -> f64 {
     (a[0] - b[0]).phypot(a[1] - b[1])
 }
 
+// Largest b with b⁵ ≤ 2⁶⁴: the five base-b digits of a key fit in a u64.
 pub const MAX_BINS: u32 = 7131;
 
 pub fn bins_for(max_error: f64) -> u32 {
@@ -154,6 +166,8 @@ pub fn keys_within(ratios: &[f64; 5], tol: f64, bins: u32) -> Vec<u64> {
     ranked.into_iter().map(|(_, key)| key).collect()
 }
 
+// 2654435761, the prime nearest 2³²/φ (Knuth 1998, *The Art of Computer Programming*
+// vol. 3, 2nd ed., §6.4).
 const MAGIC_MULT: u128 = 2_654_435_761;
 
 fn home(key: u64, size: usize) -> usize {
@@ -161,6 +175,7 @@ fn home(key: u64, size: usize) -> usize {
 }
 
 pub fn key_check(key: u64) -> u16 {
+    // ⌊2⁶⁴/φ⌋, the 64-bit counterpart of MAGIC_MULT; the product's top 16 bits are the check.
     (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 48) as u16
 }
 

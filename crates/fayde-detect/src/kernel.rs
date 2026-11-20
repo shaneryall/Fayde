@@ -1,3 +1,15 @@
+//! Detection with an empirical template, for star paths curved alike or turned by field rotation.
+//!
+//! A shared path's template is a clipped mean of isolated stars registered by cubic interpolation
+//! (Stetson 1987, *PASP* 99, 191; Bertin 2011, *ASP Conf. Ser.* 442, 435; Catmull & Rom 1974,
+//! *Computer Aided Geometric Design*, 317). Peaks of the correlation above a threshold set, by
+//! default, from the noise-peak density (Adler & Taylor 2007, *Random Fields and Geometry*) are
+//! fitted, errors from the Fisher information, and subtracted before a second pass (Zackay & Ofek
+//! 2017, *ApJ* 836, 187; Bouquillon et al. 2017, *A&A* 606, A27; Högbom 1974, *A&AS* 15, 417).
+//! `p_star` is one minus the local false discovery rate (Efron 2008, *Stat. Sci.* 23(1), 1),
+//! clamped to [0, 1]. The clipped mean, the cutoff on bend and the rotation model are Fayde's own
+//! choice; see docs/references.md.
+
 mod rotation;
 
 use fayde_core::Portable;

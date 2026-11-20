@@ -1,3 +1,15 @@
+//! Instrument profiles and charge-transfer terms from solved frames (`fayde calibrate`).
+//!
+//! [`calibrate_profile`] takes the median scale per binned pixel, the parity when every solution
+//! agrees, a roll rule `offset + sign × keyword` when a roll keyword is given, and, from at least
+//! five frames with a header pointing, a pointing σ from the median offset to the solved center,
+//! with spreads from the median absolute deviation (Hampel 1974, *JASA* 69, 383); its factors and
+//! floors are Fayde's own choice; see docs/references.md. [`calibrate_charge_transfer`] projects
+//! each frame's offset and linear terms out of the residuals (Frisch & Waugh 1933, *Econometrica*
+//! 1(4), 387; Lovell 1963, *JASA* 58, 993), fits the shift for each of the four readout geometries
+//! with 5σ clipping (and its rate per year when at least five dated frames span a year or more),
+//! and keeps a shift that is positive and at least 5σ.
+
 use fayde_core::{math::round_decimal, to_arcsec, PixelPos, Portable};
 use fayde_fits::header_priors_for_size;
 use fayde_wcs::{header::Value as Card, Header, Parity, Wcs};
@@ -11,6 +23,7 @@ const ROLL_SIGMA_FLOOR_DEG: f64 = 0.05;
 const ROLL_LIMIT_FACTOR: f64 = 10.0;
 const ROLL_LIMIT_FLOOR_DEG: f64 = 1.0;
 const ROLL_MAX_SPREAD_DEG: f64 = 2.0;
+// √(2 ln 2): the median of a Rayleigh distribution in units of its σ; see docs/references.md.
 const RAYLEIGH_MEDIAN: f64 = 1.177_410_022_515_474_7;
 
 #[derive(Debug, Clone)]
@@ -38,6 +51,7 @@ fn median(v: &[f64]) -> f64 {
 fn robust(v: &[f64]) -> (f64, f64) {
     let m = median(v);
     let dev: Vec<f64> = v.iter().map(|x| (x - m).abs()).collect();
+    // 1.4826 ≈ 1/Φ⁻¹(3/4): MAD to σ for a normal distribution (Hampel 1974, JASA 69, 383).
     (m, 1.4826 * median(&dev))
 }
 

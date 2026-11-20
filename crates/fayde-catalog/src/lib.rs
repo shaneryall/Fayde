@@ -1,3 +1,14 @@
+//! Star catalogs for Fayde: the [`Catalog`] trait, readers for UCAC4, Tycho-2, star tables and
+//! `.fcat` files, and proper-motion propagation.
+//!
+//! [`open()`] opens the catalog at a path in any supported [`Format`]. A [`Catalog`] answers cone
+//! searches ([`Catalog::cone`], [`Catalog::cone_brightest`]) and scans ([`Catalog::scan`]) for a
+//! [`StarQuery`]; the file-backed catalogs move [`Star`]s to the query's epoch, J2000 when it gives
+//! none ([`propagate`]), while [`memory::MemoryCatalog`] returns them as stored. Radii are in
+//! radians, position errors in mas, proper motions in mas/yr. A query is strict by default: a UCAC4
+//! zone file that a cone needs and that is missing is an error, so an empty cone is never mistaken
+//! for empty sky (Fayde's own choice; see docs/references.md). `fayde-index`, `fayde-solve`,
+//! `fayde-api` and `fayde-cli` use it.
 #![forbid(unsafe_code)]
 
 pub mod dense;

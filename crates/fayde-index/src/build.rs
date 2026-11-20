@@ -1,3 +1,14 @@
+//! Index construction: star selection, the pattern-star tier and the pattern table.
+//!
+//! [`Selector`] keeps up to `per_cell` of the brightest stars in each HEALPix cell, more than
+//! `min_sep_arcsec` apart (Lang et al. 2010, *AJ* 139, 1782 (arXiv:0910.2233), astrometry.net
+//! `uniformize-catalog`); its streaming replacement, 10″ default and proper-motion cut are
+//! Fayde's own choices (see docs/references.md). Pattern stars are taken from these brightest
+//! first, more than 0.6 × fov / √`pattern_stars_per_fov` apart (ESA tetra3 `generate_database`).
+//! Field centers form a Fibonacci lattice (González 2010, *Math. Geosci.* 42, 49); the
+//! `stars_per_field` brightest pattern stars within fov / 2 of a center give up to
+//! `patterns_per_field` patterns, combined breadth first (cedar-solve).
+
 use fayde_core::Portable;
 use std::collections::{HashMap, HashSet};
 
@@ -93,6 +104,7 @@ impl BuildParams {
         if !(self.min_edge_deg >= 0.0 && self.min_edge_deg < self.fov_deg) {
             return bad("min_edge_deg must be in [0, fov_deg)");
         }
+        // 648000″ = 180°.
         if !(self.min_sep_arcsec.is_finite() && (0.0..=648_000.0).contains(&self.min_sep_arcsec)) {
             return bad("min_sep_arcsec must be finite and in [0, 648000]");
         }
@@ -180,6 +192,7 @@ impl Selector {
             hp: Healpix::for_pixel_side(fov / cells_per_fov.sqrt()),
             per_cell: p.per_cell,
             mag_limit: p.mag_limit,
+            // Proper-motion cut, Fayde's own choice (docs/references.md); 3.6e6 mas per degree.
             max_motion_mas: p.max_motion_frac * p.pattern_max_error * (p.fov_deg / 2.0) * 3.6e6,
             motion_years: p.motion_years,
             cells: HashMap::new(),

@@ -1,3 +1,13 @@
+//! The gnomonic (TAN) projection and the linear TAN WCS: pixel ↔ tangent plane ↔ sky.
+//!
+//! As in Greisen & Calabretta 2002, *A&A* 395, 1061 (Paper I) and Calabretta & Greisen 2002,
+//! *A&A* 395, 1077 (Paper II), with `LONPOLE = 180°`: ξ increases east and η north at the
+//! reference point, both in radians, and a direction 90° or more away has no projection. The CD
+//! matrix is in degrees per pixel, `CRPIX` is 0-based, and [`Parity`] is the sign of the CD
+//! determinant. The inverse keeps only the direction of an offset past 1e150 rad (the limit, 90°
+//! from the reference point) and maps a NaN offset to the reference point: Fayde's own choice;
+//! see docs/references.md.
+
 use fayde_core::Portable;
 use fayde_core::{PixelPos, SkyPos, UnitVector};
 

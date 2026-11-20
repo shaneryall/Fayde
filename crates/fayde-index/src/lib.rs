@@ -1,3 +1,12 @@
+//! The pattern index of the Fayde plate solver: selected catalog stars, their four-star patterns
+//! hashed by shape, and the index file that stores both.
+//!
+//! [`build_from_catalog`] (or [`build()`] for a list of stars) selects the stars and makes the
+//! patterns with [`BuildParams`]; [`Index::write`] and [`Index::read`] store and load the file.
+//! [`Index::lookup`] returns the index patterns whose edge ratios are all within a tolerance of
+//! an [`image_shape`], best first. Star positions are unit vectors and pattern edges are angles
+//! in radians. `fayde-solve` takes pattern hypotheses from an index and uses its k-d tree and
+//! HEALPix grid; `fayde-cli` builds and loads indexes, and `fayde-api` loads them.
 #![forbid(unsafe_code)]
 
 pub mod build;

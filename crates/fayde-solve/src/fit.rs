@@ -1,3 +1,14 @@
+//! Weighted least-squares WCS fits: a full polynomial from pixels to the tangent plane, split into
+//! CD and SIP (Lang et al. 2010, *AJ* 139, 1782, astrometry.net `tweak`), its order and covariance.
+//!
+//! Offsets from CRPIX are divided by the largest absolute offset (at least 1 px); tangent-plane
+//! offsets are in radians, and the tangent point moves to the fitted CRVAL until it stops (at most
+//! 5 passes). Scale and roll priors are extra weighted observations (Gelman et al. 2013, *Bayesian
+//! Data Analysis* 3rd ed., ch. 14). The order is chosen by BIC, n·ln(χ²/n) + k·ln n (Schwarz 1978,
+//! *Ann. Stat.* 6(2), 461), and tested on held-out cells of the frame (Roberts et al. 2017,
+//! *Ecography* 40, 913). The covariance is (AᵀWA)⁻¹ times the squared error scale that the solver
+//! passes in (Press et al. 2007, *Numerical Recipes* 3rd ed., §15.4).
+
 use fayde_core::Portable;
 use fayde_core::{PixelPos, SkyPos, UnitVector};
 use fayde_wcs::{

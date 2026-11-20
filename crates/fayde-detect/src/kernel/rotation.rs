@@ -1,3 +1,12 @@
+//! Field rotation: star paths as arcs about one center, with a template for each region.
+//!
+//! [`Rotation::learn`] fits the center where the lines across the stars' trails meet, takes the
+//! angular span (radians) as the median of trail length over distance from the center, and keeps
+//! the median transverse profile of isolated stars. [`Rotation::template`] multiplies that profile
+//! by a Gaussian-smoothed segment along the local tangent (Vereš et al. 2012, *PASP* 124, 1197),
+//! bent into a quadratic arc. The center, the span and the arc are Fayde's own choice; see
+//! docs/references.md.
+
 use fayde_core::Portable;
 
 use super::{

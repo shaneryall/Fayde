@@ -1,3 +1,14 @@
+//! The Rust side of the `fayde` Python package: the `fayde._native` extension module, built with
+//! PyO3.
+//!
+//! It holds the `Solver` class (solve, verify or refit a source list or an image, and find
+//! catalog stars at given positions), the `detect` function, and `cli_main`, which runs the
+//! `fayde` command; all of them call `fayde-api` or `fayde-cli`. Options arrive as JSON text;
+//! `Solver` methods return the JSON report and whether it is an error, and `detect` returns JSON
+//! text.
+//! The Python code in `python/fayde` wraps them. The Python API is
+//! documented in docs/python.md.
+
 use std::time::Duration;
 
 use fayde_api::{

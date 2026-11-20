@@ -1,3 +1,15 @@
+//! Normal-distribution functions, the density of noise peaks, detection thresholds and the local
+//! false discovery rate.
+//!
+//! At high thresholds, maxima of Gaussian white noise smoothed by a Gaussian of σk px lie above a
+//! height `u` (in σ) at a density of about `u·φ(u)/(4π σk²)` per pixel (Bond & Efstathiou 1987,
+//! *MNRAS* 226, 655, eq. A1.12; Cheng & Schwartzman 2017, *Ann. Stat.* 45(2), 529). Below u = 1 the
+//! pixel tail `Q(u)` is used, and above it caps the approximation: Fayde's own choice; see
+//! docs/references.md. `threshold_for` solves for a number of noise peaks per frame. The local
+//! false discovery rate is the expected number of noise peaks in a window of ±0.25σ around a height
+//! (its lower edge no more than 1σ below the threshold) over the number observed (Efron 2008,
+//! *Stat. Sci.* 23(1), 1).
+
 use fayde_core::Portable;
 
 pub(crate) fn normal_tail(z: f64) -> f64 {

@@ -1,3 +1,14 @@
+//! Instrument profiles: JSON descriptions of a camera, read into priors for each frame.
+//!
+//! A profile holds the pixel scale (times √(x binning × y binning) from header keywords, 1σ 0.5%
+//! of the scale unless given), the parity, a roll rule `offset_deg + sign × keyword` in degrees,
+//! the pointing σ and radius, a periodic background pattern and a charge-transfer smear. The
+//! profile and its roll rule are Fayde's own choice; see docs/references.md. The smear moves a
+//! source away from the readout by s(t) · (transfers / 1000) · max(0, ln(flux_ref / F)) px, t in
+//! Julian years, a model of Fayde's own; the physics is in Janesick 2001, *Scientific
+//! Charge-Coupled Devices*, SPIE Press, and the astrometric effect in Anderson & Bedin 2010,
+//! *PASP* 122, 1035 and Massey et al. 2010, *MNRAS* 401, 371.
+
 use std::path::Path;
 
 use fayde_core::Portable;
@@ -94,6 +105,7 @@ impl ChargeTransfer {
             ReadoutEdge::High => (size as f64 - 1.0 - pos, -1.0),
         };
         let faint = (self.flux_ref / flux).pln().max(0.0);
+        // Shift per 1000 transfers: Fayde choice; see docs/references.md (charge-transfer smear).
         away * shift * (transfers.max(0.0) / 1000.0) * faint
     }
 }

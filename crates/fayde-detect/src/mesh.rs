@@ -1,3 +1,15 @@
+//! Background and noise maps from a mesh of tiles, at zero-based pixel positions.
+//!
+//! A tile's background is a clipped median and its noise 1.4826 × MAD / √2 of differences of pixel
+//! pairs beyond the kernel's reach (1.4872 once the differences are clipped at 3σ), bilinear
+//! between tile centers (Bertin & Arnouts 1996, *A&AS* 117, 393, §3; Lang et al. 2010, *AJ* 139,
+//! 1782; Hampel 1974, *JASA* 69, 383; Rousseeuw & Croux 1993, *JASA* 88, 1273). On a frame clipped
+//! at a floor, a tile's sky is a singly left-censored normal fit (Nelson 1982, *Applied Life Data
+//! Analysis*, §3, doi:10.1002/0471725234.ch3) whose clipped moments give background and noise, the
+//! noise for the upper tail skew-corrected at 5σ (Cornish & Fisher 1938, *Rev. Inst. Int. Stat.*
+//! 5(4), 307, doi:10.2307/1400905). Replacing bright tiles and extrapolating the background past
+//! the outer centers are Fayde's own choice; see docs/references.md.
+
 use std::ops::Range;
 
 use crate::stats::{normal_density, normal_quantile_upper, normal_tail};
@@ -195,6 +207,7 @@ fn clipped_median(buf: &mut [f32]) -> Option<f32> {
     let cmp = |a: &f32, b: &f32| a.total_cmp(b);
     let m = n / 2;
     let med = *buf.select_nth_unstable_by(m, cmp).1;
+    // 0.1587 ≈ Φ(−1): for a normal, the median less this quantile is σ.
     let q = *buf[..m]
         .select_nth_unstable_by(((0.1587 * n as f64) as usize).min(m - 1), cmp)
         .1;
@@ -219,6 +232,7 @@ fn pair_noise(dif: &mut [f32]) -> Option<f32> {
     }
     let mut top = n / 2;
     let mut mad = *dif.select_nth_unstable_by(top, cmp).1;
+    // 1.4826 ≈ 1/Φ⁻¹(3/4): MAD to σ for a normal (Hampel 1974; Rousseeuw & Croux 1993).
     let mut factor = 1.4826f32;
     for _ in 0..3 {
         let hi = 3.0 * factor * mad;
@@ -229,6 +243,7 @@ fn pair_noise(dif: &mut [f32]) -> Option<f32> {
         }
         mad = *dif[..top].select_nth_unstable_by(m, cmp).1;
         top = m;
+        // 1/Φ⁻¹(1/2 + P(|z| ≤ 3)/4) = 1.48728…: MAD to σ for a normal cut at ±3σ (truncated here).
         factor = 1.4872;
     }
     Some(factor * mad / std::f32::consts::SQRT_2)

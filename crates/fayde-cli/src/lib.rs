@@ -1,3 +1,11 @@
+//! The `fayde` command line. The `fayde` binary is the entry point: it passes its arguments to
+//! [`run`], which returns the exit status, 0 on success and 1 on an error printed to stderr.
+//!
+//! [`run`] prints help for `--help` and the version for `--version`, and dispatches `solve`,
+//! `verify`, `refit`, `detect`, `calibrate`, `catalog`, `index build`, `index info`, `bench` and
+//! `compare` to `fayde-api` and the other Fayde crates. The `fayde` command installed with the
+//! Python package calls the same [`run`].
+
 use std::{collections::HashMap, time::Instant};
 
 use fayde_index::{build_from_catalog_with_progress, BuildParams, Index};

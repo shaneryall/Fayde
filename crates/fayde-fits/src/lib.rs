@@ -1,3 +1,13 @@
+//! FITS input and output for the Fayde astrometric plate solver: images, source lists, header
+//! priors, instrument profiles, and header-only `.wcs` files.
+//!
+//! [`FitsFile`] splits a file into header and data units of 2880-byte blocks, as in Pence et
+//! al. 2010, *A&A* 524, A42 (FITS 3.0) and IAU FITS Working Group 2016, FITS Standard 4.0.
+//! [`read_image`] decodes the first 2-D image, [`read_sources`] and [`write_sources`] handle
+//! source lists, [`header_priors`] reads the scale, pointing and epoch from a header,
+//! [`InstrumentProfile`] loads an instrument profile, and [`write_wcs_file`] writes a WCS file.
+//! `fayde-api`, `fayde-cli` and `fayde-py` depend on this crate.
+
 #![forbid(unsafe_code)]
 
 mod image;
@@ -25,6 +35,7 @@ fn pixel_dimension(value: f64) -> Option<u32> {
     (value.fract() == 0.0 && (1.0..=f64::from(u32::MAX)).contains(&value)).then_some(value as u32)
 }
 
+// A FITS logical record: 36 cards of 80 bytes (Pence et al. 2010, FITS 3.0).
 const BLOCK: usize = 2880;
 const CARD: usize = 80;
 

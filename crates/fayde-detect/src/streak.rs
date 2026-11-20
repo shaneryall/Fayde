@@ -1,3 +1,14 @@
+//! Streak tracing: straight segments of light followed from ridge-like peaks.
+//!
+//! Seeds are peaks whose elongation, from the ratio of principal curvatures, is at least twice the
+//! stars' own (Lowe 2004, *IJCV* 60(2), 91, §4.1), followed along their weaker curvature (Steger
+//! 1998, *IEEE TPAMI* 20(2), 113) by a walk that keeps to a running least-squares line. A
+//! total-least-squares line through the walk, with ends where the ridge falls to half its level, or
+//! at the frame edge or the traced end when it does not (Vereš et al. 2012, *PASP* 124, 1197
+//! (arXiv:1209.6106)), gives the streak. The walk and the acceptance tests are Fayde's own choice;
+//! see docs/references.md. Endpoints are zero-based pixels; angles are radians from +x toward +y,
+//! modulo π.
+
 use fayde_core::Portable;
 
 use crate::mesh::Mesh;

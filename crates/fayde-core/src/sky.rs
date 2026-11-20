@@ -1,3 +1,10 @@
+//! Sky positions as right ascension and declination in radians, and as Cartesian unit vectors.
+//!
+//! [`SkyPos::new`] wraps right ascension into [0, 2π) and refuses a declination beyond ±π/2. The
+//! unit vector has x toward (0, 0), y toward (π/2, 0) and z toward the north pole. Angular
+//! separation is `atan2(|a × b|, a · b)`, well conditioned at all separations (Vincenty 1975,
+//! *Survey Review* 23(176), 88).
+
 use crate::Portable;
 use std::f64::consts::{PI, TAU};
 

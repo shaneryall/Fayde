@@ -1,3 +1,15 @@
+//! FITS header cards: parsing, lookup, and reading and writing the linear TAN WCS.
+//!
+//! Cards follow Pence et al. 2010, *A&A* 524, A42 (FITS Standard 3.0): 80 characters, `= ` in
+//! columns 9–10, `D` exponents read as `E`. WCS keywords follow Greisen & Calabretta 2002, *A&A*
+//! 395, 1061 and Calabretta & Greisen 2002, *A&A* 395, 1077; without a CD or PC matrix, `CDELT` and
+//! `CROTA2` give the CD matrix by Paper II §6.1 (AIPS convention), a PC matrix takes precedence
+//! over `CROTA2`, as in wcslib, and CD and PC together are an error. Frames are ICRS or FK5 J2000,
+//! `LONPOLE` 180° (or 0° at a pole), and `CRPIX` 1-based in the cards, 0-based in [`TanWcs`].
+//! Fayde's own choices (docs/references.md): the first card of a repeated keyword is read
+//! ([`Header::get`] skips cards that do not parse), and a non-finite number is kept as text, so
+//! reading it as a number is an error.
+
 use fayde_core::{PixelPos, Portable, SkyPos};
 
 use crate::{TanWcs, WcsError};

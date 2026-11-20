@@ -1,3 +1,11 @@
+//! Reading the first 2-D image of a FITS file as `f32` pixels.
+//!
+//! A pixel is `BZERO + BSCALE × stored value`, and an integer pixel equal to `BLANK` is NaN, as
+//! in Pence et al. 2010, *A&A* 524, A42 (FITS Standard 3.0), §5.2 and §4.4.2.5. The image is the
+//! primary array or the first `IMAGE` extension with two axes (any further axes of length 1).
+//! Its header is the extension's cards followed by the primary header's. Tile-compressed images
+//! are refused. [`Image::get`] takes a 0-based x along `NAXIS1` and y along `NAXIS2`.
+
 use std::path::Path;
 
 use fayde_wcs::Header;

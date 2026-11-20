@@ -1,3 +1,12 @@
+//! Carrying a solved WCS to another frame: the reference point turned by the change in pointing,
+//! the CD matrix by the change in roll.
+//!
+//! [`rotation_between`] is the rotation taking direction `a` to `b` about `a × b`, `d·I + [c]ₓ + c
+//! cᵀ / (1 + d)` with `c = a × b`, `d = a · b` (Rodrigues 1840, *J. Math. Pures Appl.* 5, 380),
+//! exact near the poles; nearly opposite directions get a half turn. [`carry_wcs`] keeps `CRPIX`,
+//! the SIP terms and, without a roll change, the CD matrix: Fayde's own choice; see
+//! docs/references.md. A roll change is in radians and turns the axes from north through east.
+
 use fayde_core::Portable;
 use fayde_core::{SkyPos, UnitVector};
 

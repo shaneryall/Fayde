@@ -1,3 +1,11 @@
+//! The solver's inputs and outputs: the request (frame, source list, priors, policy and a previous
+//! frame's WCS), the outcome (a solution, or the reason for abstaining) and errors.
+//!
+//! Pixel positions are zero-based: pixel centers fall on integers and the frame spans −0.5 to width
+//! − 0.5. Pointing and roll priors and trail angles are in radians, the scale prior is in
+//! arcseconds per pixel, and input errors are 1σ. The default policy seeds the pattern search from
+//! the 16 best-ranked sources, breadth-first (Fayde's own choice; see docs/references.md).
+
 use fayde_core::Portable;
 use std::time::Duration;
 

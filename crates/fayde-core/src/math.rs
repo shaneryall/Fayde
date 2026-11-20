@@ -1,3 +1,11 @@
+//! Elementary functions that return the same bits on macOS, Linux and Windows, through the
+//! [`Portable`] trait on `f64` and `f32`.
+//!
+//! Each function except `ppowi` calls the `libm` crate: Sun Microsystems fdlibm (1993), via FreeBSD
+//! msun and musl libm, ported to Rust and built without its `arch` feature. `ppowi` is binary
+//! exponentiation in a fixed order. `clippy.toml` bans the std methods, and 32-bit x86 without SSE2
+//! does not compile, because x87 arithmetic is not reproducible across machines.
+
 #[cfg(all(target_arch = "x86", not(target_feature = "sse2")))]
 compile_error!(
     "Fayde needs SSE2 on 32-bit x86: x87 arithmetic is not reproducible across machines"

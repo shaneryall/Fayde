@@ -1,3 +1,16 @@
+//! Trailed frames: whether the stars share one straight trail, and each trail's position.
+//!
+//! The census combines elongated bright components into one trail (Danescu & Turcu 2026, *Sensors*
+//! 26(5), 1628), each measured by its second moments, and checks it by autocovariance; the moment
+//! estimator and the check are Fayde's own choice (see docs/references.md). A filter aimed along
+//! it, running sums on sheared rows (the scan of Soille, Breen & Jones 1996, *IEEE TPAMI* 18(5),
+//! 562, used for sums; the matched filter of Nir, Zackay & Ofek 2018, *AJ* 156, 229), finds trails
+//! above a threshold set, by default, from its noise-peak density (Adler & Taylor 2007, *Random
+//! Fields and Geometry*). Each is fitted with the erf model, neighbors subtracted, 1σ errors along
+//! and across from the Fisher matrix (Vereš et al. 2012, *PASP* 124, 1197; Bouquillon et al. 2017,
+//! *A&A* 606, A27; Stetson 1987, *PASP* 99, 191). Pixels are zero-based; angles are radians from +x
+//! toward +y.
+
 use fayde_core::Portable;
 
 use crate::filter::{self, Kernel};
@@ -1327,6 +1340,7 @@ fn refine(comps: &[Component], px: &Pixels, start: (f64, f64, f64)) -> Option<Fr
             return floor;
         }
         let mut d: Vec<f64> = v.iter().map(|x| (x - m).abs()).collect();
+        // Normal: 1.4826 ≈ 1/Φ⁻¹(3/4), MAD to σ; 1.2533 ≈ √(π/2), asymptotic median error in σ/√n.
         1.4826 * stats::median(&mut d).unwrap_or(0.0) * 1.2533 / (n as f64).sqrt()
     };
     let lm = stats::median(&mut ls.clone()).unwrap_or(l1);
@@ -1866,6 +1880,7 @@ fn unevenness(inp: &Input, e: [f64; 4], length: f64, t: &FrameTrail) -> Option<f
     for l in &mut light {
         *l = (*l - median).abs();
     }
+    // 1.4826 ≈ 1/Φ⁻¹(3/4): MAD to σ for a normal distribution.
     Some(1.4826 * stats::median(&mut light)? / median)
 }
 
@@ -1890,6 +1905,7 @@ fn measure_with(
                 "too few trails to check that they are straight",
             );
         } else {
+            // 1.2533 ≈ √(π/2): sigma_angle × √n / √(π/2) is the angles' robust σ (see refine).
             let spread = trail.sigma_angle * (trail.fitted as f64).sqrt() / 1.2533;
             let tol = (ANGLE_AGREEMENT * width / len).max(ANGLE_FLOOR);
             if spread > tol {

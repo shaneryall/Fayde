@@ -1,3 +1,15 @@
+//! The operations behind the `fayde` command (`fayde-cli`) and the Python package (`fayde-py`).
+//!
+//! [`build_request`] turns sources and [`RequestOptions`], FITS header included, into a solve
+//! request and its priors. [`Solver`] opens a catalog and pattern indexes and runs an [`Operation`]
+//! (solve, verify or refit a WCS) or finds catalog stars at given positions ([`Solver::check_at`]),
+//! returning a [`Report`] that holds the JSON report, with 1-based pixel positions, the solution
+//! if there is one, and whether the report is an error. [`detect_sources`] finds the
+//! sources in an image, removing a periodic background pattern before detection and correcting the
+//! positions for charge-transfer smear when [`DetectOptions`] specifies a periodic pattern or a
+//! charge-transfer model (see docs/references.md);
+//! [`PreparedImage`] detects one image's sources and runs an operation on them.
+//! [`calibrate_profile`] and [`calibrate_charge_transfer`] work from solved frames.
 #![forbid(unsafe_code)]
 
 use std::{f64::consts::PI, time::Duration};
@@ -697,6 +709,7 @@ pub struct DetectOptions {
 
 pub const DEFAULT_MAX_SOURCES: usize = 2000;
 
+// 2√(2 ln 2): the full width at half maximum of a Gaussian in units of its σ.
 pub const FWHM_PER_SIGMA: f64 = 2.354_820_045_030_949;
 
 /// Return zero-based solver sources and a detection report with one-based FITS positions.

@@ -1,4 +1,14 @@
-//! Plate solving from image centroids and a star catalogue. Start with [`solve_auto`].
+//! Plate solving from image centroids and a star catalog. Start with [`solve_auto`].
+//!
+//! A [`SolveRequest`] holds the frame size, the source list in zero-based pixels, the [`Priors`]
+//! on pointing, scale, roll and parity, the [`Policy`] and, optionally, a previous frame's WCS.
+//! [`solve_auto`] reads stars through a [`fayde_catalog::Catalog`] and patterns from pattern
+//! indexes ([`fayde_index::Index`]), and returns an [`Outcome`]: a [`Solution`] with its WCS,
+//! matches and [`WcsCovariance`], or the reason it abstained; a malformed request or a catalog
+//! failure is a [`SolveError`]. [`solve()`] needs no index, but a
+//! pointing and a tight scale prior. [`verify_wcs`] scores a given WCS, [`refine_wcs`] refits one,
+//! and [`stars_at`] finds the catalog stars at given positions. The `fayde-api`, `fayde-cli`,
+//! `fayde-fits` and `fayde-py` crates use this crate.
 
 #![forbid(unsafe_code)]
 

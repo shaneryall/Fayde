@@ -1,6 +1,15 @@
+//! Proper-motion propagation of catalog positions between epochs, and the growth of their errors.
+//!
+//! A star moves in a straight line at constant velocity, with parallax and radial velocity taken as
+//! zero (Butkevich & Lindegren 2014, *A&A* 570, A62): its direction at epoch t is u₀ + (t − t₀)μ
+//! normalized, with u₀ the catalog direction at epoch t₀ and μ the proper-motion vector in the
+//! tangent plane at u₀. Proper motions are in mas/yr, east (μα* = μα cos δ) then north; epochs are
+//! Julian years. A position error σ₀ at the central epoch t_c grows as √(σ₀² + (t − t_c)² σμ²).
+
 use fayde_core::Portable;
 use fayde_core::{Epoch, SkyPos, UnitVector};
 
+/// One milliarcsecond in radians.
 pub const MAS: f64 = std::f64::consts::PI / (180.0 * 3600.0 * 1000.0);
 
 #[derive(Debug, Clone, Copy)]

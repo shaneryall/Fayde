@@ -1,3 +1,13 @@
+//! Source lists: reading and writing the FITS binary table of source positions.
+//!
+//! The table holds `X` and `Y` in FITS pixels (first pixel centered at 1, 1), optional `FLUX`,
+//! `SIGMA` or `SIGMA_PX` (1σ, pixels), `P_STAR` and `TRUNCATED`, and the image size in `IMAGEW`
+//! and `IMAGEH`; a trailed frame adds `TRAILLEN` (pixels) and `TRAILANG` (degrees from +x toward
+//! +y). The format is Fayde's own (`docs/source-list.md`); its `X`/`Y` columns and
+//! `IMAGEW`/`IMAGEH` match the tables astrometry.net reads and writes (Lang et al. 2010, *AJ*
+//! 139, 1782). Binary tables follow Pence et al. 2010, *A&A* 524, A42 (FITS 3.0).
+//! [`read_sources`] returns 0-based positions.
+
 use std::path::Path;
 
 use fayde_core::PixelConvention;
