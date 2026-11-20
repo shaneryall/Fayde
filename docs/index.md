@@ -12,6 +12,13 @@ To solve your first image, follow these pages in order:
 2. [Choose and connect a star catalog](catalog.md).
 3. [Solve a frame](usage.md#solve-a-frame).
 
+## Tutorials
+
+Learn Fayde by working through a complete solve:
+
+- [Solve a star field with Fayde](tutorials/solve-a-star-field.ipynb): a notebook for Google
+  Colab or Jupyter that makes a test image, finds its stars, and solves it
+
 ## How-to guides
 
 Follow the steps for a task:

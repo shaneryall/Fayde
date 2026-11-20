@@ -148,6 +148,8 @@ The package includes type information: the `py.typed` marker and the `fayde.Repo
 
 For more information, see the following pages:
 
+- A complete example to run in Google Colab or Jupyter:
+  [Solve a star field with Fayde](https://github.com/shaneryall/Fayde/blob/main/docs/tutorials/solve-a-star-field.ipynb)
 - Priors and the report:
   [Use the command line](https://github.com/shaneryall/Fayde/blob/main/docs/usage.md)
 - Pattern indexes:

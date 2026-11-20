@@ -36,6 +36,9 @@ hooks:
 
 plugins:
   - search
+  - mkdocs-jupyter:
+      execute: false
+      include_source: true
   - mkdocstrings:
       handlers:
         python:
@@ -58,6 +61,8 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Tutorials:
+      - Solve a star field with Fayde: tutorials/solve-a-star-field.ipynb
   - How-to guides:
       - Install Fayde: install.md
       - Choose and connect a star catalog: catalog.md

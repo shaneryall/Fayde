@@ -42,6 +42,10 @@ because the index files and their hashes date from 0.1.0.
 - `docs/fcat.md` describes the `.fcat` catalog file, and the versioning rules now count a
   change to its format as breaking. An `.fcat` file of another format version is refused with
   what to do: import the catalog again, or use the Fayde that made the file.
+- A tutorial notebook, `docs/tutorials/solve-a-star-field.ipynb`, runs in Google Colab or
+  Jupyter. It downloads Gaia DR3 stars, makes a test image with cosmic-ray hits, hot pixels and
+  a satellite streak, finds the stars, solves the image with and without the header's pointing,
+  and compares each solution with the true WCS.
 
 ## 0.6.0 (2026-12-01)
 

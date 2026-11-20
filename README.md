@@ -9,7 +9,8 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24379728.svg)](https://doi.org/10.5281/zenodo.24379728)
 
 [Install](docs/install.md) · [Catalog](docs/catalog.md) · [Command line](docs/usage.md) ·
-[Python](docs/python.md) · [Changelog](CHANGELOG.md)
+[Python](docs/python.md) · [Tutorial](docs/tutorials/solve-a-star-field.ipynb) ·
+[Changelog](CHANGELOG.md)
 
 </div>
 
@@ -149,6 +150,10 @@ if report["solved"]:
 `solve_image` accepts a file path, a NumPy array, or an Astropy HDU. For more information, see
 [Use Fayde from Python](docs/python.md).
 
+To see each step of a solve and its output, run the tutorial
+[Solve a star field with Fayde](docs/tutorials/solve-a-star-field.ipynb) in Google Colab or
+Jupyter.
+
 ## Documentation
 
 | Page | What it covers |
@@ -157,6 +162,7 @@ if report["solved"]:
 | [Choose and connect a star catalog](docs/catalog.md) | Supported catalogs (UCAC4, Tycho-2, Gaia and other tables), downloading, checking, and importing |
 | [Use the command line](docs/usage.md) | Solving, detection, source lists, instrument profiles and their calibration, search limits, the report's fields, and checking a WCS |
 | [Use Fayde from Python](docs/python.md) | The `Solver` class, `detect`, and how options map from the command line |
+| [Solve a star field with Fayde](docs/tutorials/solve-a-star-field.ipynb) | A notebook for Google Colab or Jupyter: download Gaia stars, make a test image, find its stars, and solve it with and without a pointing |
 | [Build pattern indexes](docs/index-set.md) | Indexes for blind solving |
 | [Source list format](docs/source-list.md) | The FITS table that `--sources` reads |
 | [Catalog file format](docs/fcat.md) | The `.fcat` file that `fayde catalog import` writes |
