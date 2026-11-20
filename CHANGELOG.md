@@ -39,6 +39,9 @@ because the index files and their hashes date from 0.1.0.
 - A command run without a catalog says so first, not after warnings about the frame.
 - `docs/index-set.md` is now "Build pattern indexes", with a recipe for wide fields from
   Tycho-2.
+- `docs/fcat.md` describes the `.fcat` catalog file, and the versioning rules now count a
+  change to its format as breaking. An `.fcat` file of another format version is refused with
+  what to do: import the catalog again, or use the Fayde that made the file.
 
 ## 0.6.0 (2026-12-01)
 

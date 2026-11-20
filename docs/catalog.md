@@ -285,7 +285,8 @@ which it reads only the part of the sky that it needs:
 fayde catalog import gaia.csv -o gaia.fcat
 ```
 
-Then give `--catalog gaia.fcat`. Importing needs about 50 bytes of memory per star.
+Then give `--catalog gaia.fcat`. Importing needs about 50 bytes of memory per star. For a
+description of the file, see [Catalog file format](fcat.md).
 
 `fayde catalog import` takes these options:
 

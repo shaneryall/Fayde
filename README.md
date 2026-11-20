@@ -159,6 +159,7 @@ if report["solved"]:
 | [Use Fayde from Python](docs/python.md) | The `Solver` class, `detect`, and how options map from the command line |
 | [Build pattern indexes](docs/index-set.md) | Indexes for blind solving |
 | [Source list format](docs/source-list.md) | The FITS table that `--sources` reads |
+| [Catalog file format](docs/fcat.md) | The `.fcat` file that `fayde catalog import` writes |
 | [Versioning](docs/versioning.md) | What counts as a breaking change, and how options are deprecated |
 | [Contribute to Fayde](CONTRIBUTING.md) | Reporting bugs, building from source, tests, and the rules for changes |
 

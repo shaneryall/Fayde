@@ -68,6 +68,7 @@ nav:
       - Command-line reference: reference/cli.md
       - Python API: reference/python-api.md
       - Source list format: source-list.md
+      - Catalog file format: fcat.md
       - Versioning: versioning.md
       - Algorithm sources: references.md
       - Changelog: reference/changelog.md

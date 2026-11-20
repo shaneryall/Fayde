@@ -386,9 +386,18 @@ impl FcatCatalog {
         }
         let version = u32::from_le_bytes(head[8..12].try_into().expect("4 bytes"));
         if version != VERSION {
+            let made_by = if version > VERSION {
+                "a newer Fayde"
+            } else {
+                "an older Fayde"
+            };
             return Err(malformed(
                 path,
-                format!("catalogue file version {version}; this Fayde reads version {VERSION}"),
+                format!(
+                    "this .fcat file is format version {version}, made by {made_by}; this Fayde \
+                     reads version {VERSION}. Import the catalogue again with this Fayde \
+                     (fayde catalog import), or use the Fayde that made the file"
+                ),
             ));
         }
         let len = u32::from_le_bytes(head[12..16].try_into().expect("4 bytes")) as usize;
@@ -640,6 +649,19 @@ mod tests {
                 .collect();
             assert_eq!(got, want, "cone at {ra},{dec}");
         }
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn refuses_another_format_version_and_says_what_to_do() {
+        let path = std::env::temp_dir().join(format!("fayde-fcat-v2-{}.fcat", std::process::id()));
+        write(&path, vec![rec(1, 10.0, 10.0)], &meta()).unwrap();
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes[8..12].copy_from_slice(&(VERSION + 1).to_le_bytes());
+        std::fs::write(&path, bytes).unwrap();
+        let e = FcatCatalog::open(&path).err().unwrap().to_string();
+        assert!(e.contains("made by a newer Fayde"), "{e}");
+        assert!(e.contains("fayde catalog import"), "{e}");
         std::fs::remove_file(&path).unwrap();
     }
 

@@ -29,6 +29,7 @@ Look up fields, formats, and rules. For the options of each command, run the com
 
 - [Python API](reference/python-api.md)
 - [Source list format](source-list.md)
+- [Catalog file format](fcat.md)
 - [Versioning](versioning.md)
 - [Algorithm sources](references.md)
 
