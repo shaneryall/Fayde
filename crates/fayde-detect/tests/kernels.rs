@@ -146,3 +146,58 @@ fn rotation_changes_the_template_across_the_field() {
     assert!(k.regions > 1 && k.stacked >= 5, "{k:?}");
     check(&detection, &truth);
 }
+
+/// Stars along a shallow arc, with hot pixels that mask most of the stamps the kernel learns
+/// from. Measured as straight segments, each position would sit off the centre of light.
+fn arc_with_hot_pixels(n_hot: usize) -> (Vec<f32>, Vec<Star>) {
+    let (mut scene, truth) = scene(|_, _, t| {
+        let (u, v) = (36.0 * (t - 0.5), 24.0 * t * (1.0 - t));
+        let (sin, cos) = 0.48_f64.psin_cos();
+        (cos * u - sin * v, sin * u + cos * v)
+    });
+    let mut rng = Rng(159);
+    for _ in 0..n_hot {
+        scene.hot.push((
+            (SIDE as f64 * rng.uniform()) as usize,
+            (SIDE as f64 * rng.uniform()) as usize,
+            800.0,
+        ));
+    }
+    (scene.render(99), truth)
+}
+
+#[test]
+fn curved_trails_among_hot_pixels_are_not_measured_as_straight() {
+    let options = DetectOptions {
+        gain: Some(2.0),
+        ..DetectOptions::default()
+    };
+    // Enough stars stack for a kernel, though fewer than a straight-trail census needs to give
+    // way to one.
+    let (image, truth) = arc_with_hot_pixels(500);
+    let detection = detect(&image, SIDE, SIDE, &options).unwrap();
+    assert_eq!(
+        detection.census.mode,
+        FrameMode::Kernel,
+        "{:?}",
+        detection.census
+    );
+    assert!(detection.trail.is_none());
+    check(&detection, &truth);
+
+    // Too few stars stack to measure the curve; the frame is refused, not measured as straight.
+    let (image, _) = arc_with_hot_pixels(1500);
+    let detection = detect(&image, SIDE, SIDE, &options).unwrap();
+    assert_eq!(
+        detection.census.mode,
+        FrameMode::Refused,
+        "{:?}",
+        detection.census
+    );
+    assert!(
+        detection.census.reason.contains("curve"),
+        "{:?}",
+        detection.census
+    );
+    assert!(detection.trail.is_none() && detection.kernel.is_none());
+}

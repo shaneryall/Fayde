@@ -430,6 +430,17 @@ stars and positions displaced from their exposure-averaged coordinates.
    simulated frame put the solution 2.6 px off). The sum of distances between slices estimates the
    path length. Evidence of field rotation can also select `kernel` mode when the census finds no
    common direction.
+
+   Hot pixels and radiation hits can mask so many cutouts that no template of 15 stars forms, and
+   curved trails then pass as straight. Fayde then learns a template with the masked pixels left
+   out, only to measure the bend. If it stacks at least 15 stars, at least twice as many as the
+   clean template, and bends by at least 1 px, the census refuses the straight trail, and a template
+   of at least 10 clean stars can still measure the frame. Without the factor of two, the check
+   refused 12 of 46,215 real frames tracking satellites whose clean templates had 13 or 14 stars;
+   measured with those small templates instead of straight trails, 11 of the 12 solutions had lower
+   log-odds and 8 had larger residuals. On a simulated frame with curved trails and 500 hot pixels,
+   the straight-trail measurement found 50 of 81 stars with a median error of 2.1 px; a template of
+   10 stars found all 81 with a median error of 0.1 px.
 3. The background-subtracted full-resolution image is correlated with the taps that hold 99% of the
    template's light. Undefined pixels, hot pixels, and cosmic-ray hits are masked with the trail
    pass's mask. Peaks are found with the mesh and the point pass's peak finder, using an equivalent

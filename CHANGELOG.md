@@ -52,6 +52,8 @@ because the index files and their hashes date from 0.1.0.
   with the new stage outcome `retry budget`. On an archive of real frames, every frame the retry
   solved before still solves with the same solution, and the time spent in failing retries fell
   by 74%.
+- When hot pixels or radiation hits hide too many stars to learn a curved path, a frame whose
+  stars visibly curve is refused rather than measured as straight trails.
 
 ## 0.6.0 (2026-12-01)
 

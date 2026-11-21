@@ -89,6 +89,7 @@ field holds the evidence for the decision. The table explains reasons you can se
 | `the two estimates disagree` | `refused` | Two independent estimates of the trail disagree. |
 | `the trails change across the frame` | `refused` | The trail direction or length differs between regions of the frame. |
 | `too few trails to check that they are straight` | `refused` | Fayde fitted too few trails to check that they're straight. |
+| `the trails curve, and too few stars show the curve clearly` | `refused` | The stars' shared path bends by at least 1 px, but too few stars stack cleanly to measure it with a template. |
 
 The `trail` field is `null` except in `trails` mode, when it contains the following fields:
 

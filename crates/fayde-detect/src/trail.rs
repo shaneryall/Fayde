@@ -1637,11 +1637,10 @@ fn clean_census(
         kernel.radius + 1,
         valid,
     );
-    let streaks = inp
+    let given: Vec<bool> = inp
         .streaks
         .iter()
-        .copied()
-        .filter(|&(e, _, len, hit, _, _)| {
+        .map(|&(e, _, len, hit, _, _)| {
             if !cosmic {
                 return true;
             }
@@ -1665,6 +1664,12 @@ fn clean_census(
             4 * supported >= 3 * (n + 1)
         })
         .collect();
+    let streaks = inp
+        .streaks
+        .iter()
+        .zip(&given)
+        .filter_map(|(s, &g)| g.then_some(*s))
+        .collect();
     let prepared = Input {
         raw: &raw,
         s: &filtered,
@@ -1678,7 +1683,15 @@ fn clean_census(
     };
     let (comps, pixels) = components(&prepared, true);
     let (mut census, start) = census(&prepared, &comps, Some(&pixels), cosmic);
-    if let Some(out) = kernel_output(&prepared, &comps, &mut census) {
+    if let Some(mut out) = kernel_output(&prepared, &comps, &mut census) {
+        // The kernel judged only the streaks it was given; the frame's list keeps the others.
+        if let Some(kernel) = out.kernel.as_mut() {
+            let mut judged = std::mem::take(&mut kernel.keep_streak).into_iter();
+            kernel.keep_streak = given
+                .iter()
+                .map(|&g| !g || judged.next().unwrap_or(true))
+                .collect();
+        }
         return Some(out);
     }
     let start = start?;
@@ -1740,14 +1753,32 @@ pub(crate) fn run(inp: &Input, valid: Option<&[bool]>) -> Output {
 }
 
 fn kernel_output(inp: &Input, comps: &[Component], census: &mut Census) -> Option<Output> {
-    let kernel = crate::kernel::run(inp, comps, census)?;
-    census.mode = FrameMode::Kernel;
-    census.reason = kernel.reason.into();
+    let kernel = match crate::kernel::run(inp, comps, census)? {
+        crate::kernel::Verdict::Measured(kernel) => {
+            census.mode = FrameMode::Kernel;
+            census.reason = kernel.reason.into();
+            Some(kernel)
+        }
+        // Curved trails are not measured as straight segments. As when the census refuses, a
+        // kernel from fewer stars may still measure them.
+        crate::kernel::Verdict::Curved => {
+            census.mode = FrameMode::Refused;
+            census.reason = crate::kernel::CURVED_REASON.into();
+            match crate::kernel::run(inp, comps, census) {
+                Some(crate::kernel::Verdict::Measured(kernel)) => {
+                    census.mode = FrameMode::Kernel;
+                    census.reason = kernel.reason.into();
+                    Some(kernel)
+                }
+                _ => None,
+            }
+        }
+    };
     Some(Output {
         chains: Vec::new(),
         census: census.clone(),
         trail: None,
-        kernel: Some(kernel),
+        kernel,
         sources: Vec::new(),
         threshold: 0.0,
         kernel_sigma: 0.0,

@@ -82,7 +82,7 @@ impl Rotation {
             if radius > MAX_RADIUS || !isolated(c, comps, input) {
                 continue;
             }
-            let Some(stamp) = cutout(image, c, radius) else {
+            let Some(stamp) = cutout(image, c, radius, false) else {
                 continue;
             };
             let mut profile = [0.0; 17];

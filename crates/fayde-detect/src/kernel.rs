@@ -16,6 +16,10 @@ const OVERRIDE_STAMPS: usize = 15;
 const MIN_STACKED: usize = 10;
 const CORE_FRACTION: f32 = 0.02;
 const OVERRIDE_BEND: f64 = 1.0;
+/// A template learned with masked pixels left out decides whether straight trails curve only
+/// when it stacks at least this many times the stars of the clean template: the check is for
+/// frames where hot pixels and hits, not a shortage of stars, keep the clean template small.
+const MASKED_GAIN: usize = 2;
 const MAX_SEEDS: usize = 5000;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -210,7 +214,10 @@ fn sample_value(grid: &[f32], side: usize, x: f64, y: f64) -> f64 {
     cubic_value(values, ty)
 }
 
-fn cutout(image: &Image, c: &Component, radius: usize) -> Option<Stamp> {
+/// Cut a stamp around `c`. A saturated pixel on or next to the star rejects the stamp. So does a
+/// masked pixel, unless `holes` is set: then the masked pixel reads as background and stays out
+/// of the centroid, and the clipped mean of [`stack`] drops it like any other outlier.
+fn cutout(image: &Image, c: &Component, radius: usize, holes: bool) -> Option<Stamp> {
     let (cx, cy) = (c.x.round() as isize, c.y.round() as isize);
     let [x0, y0, x1, y1] = c.bounds;
     let (w, h) = (image.input.w as isize, image.input.h as isize);
@@ -223,16 +230,22 @@ fn cutout(image: &Image, c: &Component, radius: usize) -> Option<Stamp> {
             continue;
         }
         let i = (iy * w + ix) as usize;
-        if ix >= x0 as isize - 1
+        let on_star = ix >= x0 as isize - 1
             && ix <= x1 as isize + 1
             && iy >= y0 as isize - 1
-            && iy <= y1 as isize + 1
-            && (image.input.mask[i]
-                || image
-                    .input
-                    .saturation
-                    .is_some_and(|s| image.input.raw[i] >= s))
+            && iy <= y1 as isize + 1;
+        if on_star
+            && image
+                .input
+                .saturation
+                .is_some_and(|s| image.input.raw[i] >= s)
         {
+            return None;
+        }
+        if on_star && image.input.mask[i] {
+            if holes {
+                continue;
+            }
             return None;
         }
         *out = image.pixels[i];
@@ -310,12 +323,12 @@ fn quadratic(f: impl Fn(isize, isize) -> f64) -> (f64, f64) {
     )
 }
 
-fn train(image: &Image, stars: &[&Component]) -> Option<Template> {
+fn train(image: &Image, stars: &[&Component], holes: bool) -> Option<Template> {
     let radius = stars.iter().map(|&c| stamp_radius(c)).max()?;
     let side = 2 * radius + 1;
     let mut stamps: Vec<_> = stars
         .iter()
-        .filter_map(|c| cutout(image, c, radius))
+        .filter_map(|c| cutout(image, c, radius, holes))
         .collect();
     if stamps.len() < MIN_STAMPS {
         return None;
@@ -860,7 +873,21 @@ fn measure(
     })
 }
 
-pub(crate) fn run(inp: &Input, components: &[Component], census: &Census) -> Option<Output> {
+/// What the kernel pass decides for a frame.
+pub(crate) enum Verdict {
+    /// The stars were measured with a learned kernel.
+    Measured(Output),
+    /// The census found straight trails, but a template of at least [`OVERRIDE_STAMPS`] stars,
+    /// learned with masked pixels left out, bends by at least [`OVERRIDE_BEND`]: too few stars
+    /// stack cleanly to measure the curve, and straight segments would put each position off
+    /// the centre of light.
+    Curved,
+}
+
+/// The census reason for [`Verdict::Curved`].
+pub(crate) const CURVED_REASON: &str = "the trails curve, and too few stars show the curve clearly";
+
+pub(crate) fn run(inp: &Input, components: &[Component], census: &Census) -> Option<Verdict> {
     let mut built = None;
     if census.mode != FrameMode::Trails
         && census.elongated_share >= 0.5
@@ -878,7 +905,7 @@ pub(crate) fn run(inp: &Input, components: &[Component], census: &Census) -> Opt
                     Some(&rotation),
                     "star paths vary with field rotation",
                 ) {
-                    return Some(output);
+                    return Some(Verdict::Measured(output));
                 }
             }
             None => built = Some(image),
@@ -889,24 +916,31 @@ pub(crate) fn run(inp: &Input, components: &[Component], census: &Census) -> Opt
     }
     let (theta, length) = census.shapes?;
     let stars = training_stars(components, theta, length, inp);
-    let needed = if census.mode == FrameMode::Trails {
-        OVERRIDE_STAMPS
-    } else {
-        MIN_STAMPS
-    };
-    if stars.len() < needed.max(MIN_STAMPS) {
+    let trails = census.mode == FrameMode::Trails;
+    let needed = if trails { OVERRIDE_STAMPS } else { MIN_STAMPS };
+    if stars.len() < needed {
         return None;
     }
     let image = built.unwrap_or_else(|| Image::new(inp));
-    let template = train(&image, &stars)?;
-    if template.info.bend < MIN_BEND {
-        return None;
-    }
-    if census.mode == FrameMode::Trails
-        && (template.info.stacked < OVERRIDE_STAMPS || template.info.bend < OVERRIDE_BEND)
-    {
-        return None;
-    }
+    let template = train(&image, &stars, false);
+    let info = template.as_ref().map(|t| t.info);
+    let measurable = info.is_some_and(|i| {
+        i.bend >= MIN_BEND && (!trails || (i.stacked >= OVERRIDE_STAMPS && i.bend >= OVERRIDE_BEND))
+    });
+    let Some(template) = template.filter(|_| measurable) else {
+        // Straight trails need no kernel, but curved ones do. When hot pixels or hits mask most
+        // stamps, so no template of OVERRIDE_STAMPS stars forms, learn one with the masked pixels
+        // left out, only to decide whether the trails curve. It must meet the same standard as
+        // an override: a template of fewer stars can show a bend that is not there.
+        let clean = info.map_or(0, |i| i.stacked);
+        let curved = trails
+            && clean < OVERRIDE_STAMPS
+            && train(&image, &stars, true).is_some_and(|t| {
+                t.info.stacked >= OVERRIDE_STAMPS.max(MASKED_GAIN * clean)
+                    && t.info.bend >= OVERRIDE_BEND
+            });
+        return curved.then_some(Verdict::Curved);
+    };
     let region = Region {
         x0: 0,
         x1: inp.w,
@@ -919,4 +953,5 @@ pub(crate) fn run(inp: &Input, components: &[Component], census: &Census) -> Opt
         None,
         "shared curved star path",
     )
+    .map(Verdict::Measured)
 }
