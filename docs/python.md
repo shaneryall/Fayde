@@ -107,7 +107,7 @@ The Python interface follows the command line:
   information, see [Correct charge-transfer smear](usage.md#correct-charge-transfer-smear) and
   [Remove a periodic background pattern](usage.md#remove-a-periodic-background-pattern).
 - The report is a dictionary with the same fields as the command-line JSON report. For more
-  information about these fields, see [Read the report](usage.md#read-the-report).
+  information about these fields, see [Solve report](report-fields.md#solve-report).
 - An invalid option raises `ValueError`. A solver failure raises `fayde.FaydeError`, which
   stores the report in its `report` attribute.
 - Fayde releases the global interpreter lock (GIL) while it solves, so threads can share one

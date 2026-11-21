@@ -24,6 +24,7 @@ check:linux:
     - python3 scripts/gen_third_party_licenses.py --check
     - cargo clippy --workspace --all-targets -- -D warnings
     - cargo test --workspace --release
+    - cargo build --release -p fayde-cli && python3 scripts/check_doc_commands.py target/release/fayde
     - cargo package --locked -p fayde-core -p fayde-wcs
     - sh scripts/test_packaged_wcs.sh
 

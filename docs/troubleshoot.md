@@ -111,7 +111,7 @@ For more information, see
 If you use `--image` and see star trails in the frame, check `mode` in `detection`. A value of
 `refused` means Fayde sees evidence of trails but measures the sources as points. Read the
 `reason` in `census` to find out why. For the census reasons, see
-[Read the detection report](usage.md#read-the-detection-report).
+[Detection report](report-fields.md#detection-report).
 
 If the image has trails in two directions, use `--trail-angle` with `fayde detect` to specify the
 expected direction in degrees from +x toward +y. With `fayde solve` or `fayde refit`, supply both

@@ -53,6 +53,7 @@ plugins:
           - index-set.md: Build pattern indexes to solve images with unknown pointing
           - troubleshoot.md: Use the reported `reason` to diagnose a failed solve or refit
         Reference:
+          - report-fields.md: Fields of the solve and detection reports and of the instrument profile
           - source-list.md: FITS source list columns and header keywords
           - fcat.md: Catalog layout in `.fcat` files
           - versioning.md: Versioning and deprecation rules
@@ -69,6 +70,7 @@ plugins:
             show_source: false
             show_root_heading: true
             members_order: source
+            merge_init_into_class: true
 
 markdown_extensions:
   - admonition
@@ -93,6 +95,7 @@ nav:
       - Troubleshoot a solve: troubleshoot.md
   - Reference:
       - Command-line reference: reference/cli.md
+      - Report and profile fields: report-fields.md
       - Python API: reference/python-api.md
       - Source list format: source-list.md
       - Catalog file format: fcat.md

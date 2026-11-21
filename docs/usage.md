@@ -39,7 +39,7 @@ To solve an image with the local catalog and check the result, follow these step
    needs is missing, Fayde also prints a JSON report to standard output. That report has
    `error` set to `true` and the error in `reason`.
 
-   For more information about the report fields, see [Read the report](#read-the-report).
+   For more information about the report fields, see [Solve report](report-fields.md#solve-report).
 
 When a run writes no solution, Fayde removes any file that already exists at `OUTPUT`. Fayde
 keeps the file if it rejects the command before the run starts, if its initial check finds
@@ -91,11 +91,11 @@ To find the stars in an image and write them as a source list, use `fayde detect
 fayde detect --image FRAME -o SOURCES
 ```
 
-Fayde prints a JSON report with the background, the noise, the width of the stars, and every source
-that it found. The report also lists the streaks that cross the image, such as satellite streaks,
-and the hot pixels and cosmic-ray hits that Fayde set aside. With `-o`, Fayde also writes the
-sources to `SOURCES`, in the format that `--sources` reads. For more information about the report
-fields, see [Read the detection report](#read-the-detection-report).
+Fayde prints a JSON report with the background, noise, star width, and sources it keeps for
+solving. The report also lists straight streak candidates, such as satellite streaks, and
+rejected detections, such as possible hot pixels or cosmic-ray hits. With `-o`, Fayde also
+writes the sources it keeps to `SOURCES`, in the format that `--sources` reads. For more
+information about the report fields, see [Detection report](report-fields.md#detection-report).
 
 When Fayde measures stars as points and their full width at half maximum (FWHM) is about
 1 pixel or less at full resolution, it keeps sources that are too sharp for the usual shape
@@ -165,16 +165,7 @@ Read the JSON report's `streaks` array for straight streak candidates, longest f
 command works without a star catalog or WCS. The optional `-o` FITS output contains the
 stars used for solving, so read streak measurements from the JSON report.
 
-Each candidate has these fields.
-
-| Fields | Meaning |
-|---|---|
-| `x0`, `y0`, `x1`, `y1` | Estimated visible endpoints in FITS 1-based pixel coordinates |
-| `length_px`, `angle_deg` | Visible length in pixels and line orientation from +x toward +y, modulo 180° |
-| `width_sigma_px`, `flux` | Cross-streak Gaussian width in pixels and integrated signal above the background |
-| `photometry_masked` | A recognized crossing star was masked. Flux estimates the missing samples at the median ridge height. SNR uses the unmasked samples only. |
-| `snr`, `coverage` | Integrated signal-to-noise ratio of the unmasked ridge and fraction of the visible length above the tracing threshold |
-| `touches_edge`, `cosmic_ray` | An endpoint reaches the image edge, or the candidate is narrow enough to be flagged as a possible detector track, respectively |
+For the fields of each candidate, see [Streak candidates](report-fields.md#streak-candidates).
 
 The tracer starts from a detectable elongated peak, so it can miss a faint streak that becomes
 visible only when integrated along its length. In trailed-star frames, Fayde
@@ -239,25 +230,8 @@ fayde solve --image FRAME --instrument PROFILE --catalog CATALOG -o OUTPUT
 
 Replace `PROFILE` with the path to the profile file.
 
-All of the following profile fields are optional:
-
-| Field | Meaning |
-|---|---|
-| `name` | A name for the profile. The report shows it in `priors.instrument`. |
-| `scale_arcsec` | The pixel scale of an unbinned frame, in arcseconds per pixel |
-| `scale_sigma_arcsec` | The 1σ uncertainty of `scale_arcsec`, in arcseconds per pixel. The default is 0.5% of `scale_arcsec`. |
-| `parity` | `negative` for an image that shows the sky as seen, with east to the left when north is up, or `positive` for a mirrored image |
-| `roll` | The rule that gives the roll from a header keyword, with these fields: `keyword`, the header keyword that holds the instrument's roll in degrees; `offset_deg` and `sign`, which give the roll as `offset_deg` + `sign` × the keyword's value; `sigma_deg`, the 1σ error of that roll; and `max_dev_deg`, the hard limit on its deviation. `sign` is 1 or -1, and the angles are in degrees. |
-| `binning` | The header keywords that hold the binning factors, with these fields: `x_keyword` along x and `y_keyword` along y. Fayde multiplies the scale and its uncertainty by the square root of the product of the two factors. Without `y_keyword`, Fayde uses the x factor for both axes. |
-| `pointing_sigma_deg` | The 1σ error of the pointing in the frame headers, for each axis, in degrees |
-| `pointing_radius_deg` | The search limit around the pointing, in degrees, in place of the default of 2° |
-| `header_wcs` | When `false`, has the same effect as `--no-header-wcs` on every frame |
-| `charge_transfer` | The CCD's charge-transfer smear, which Fayde removes from the positions it detects. For more information, see [Correct charge-transfer smear](#correct-charge-transfer-smear). |
-| `periodic_pattern` | Stripes from electronic pickup during readout, which Fayde subtracts before it detects stars. For more information, see [Remove a periodic background pattern](#remove-a-periodic-background-pattern). |
-| `source` | A description of where the values come from. Fayde doesn't read this field. |
-
-The roll is the position angle of the image +y axis, measured east of north:
-`atan2(CD1_2, CD2_2)`. The report's `roll_deg` field uses the same convention.
+You can omit any top-level profile field. For the fields each rule takes, see
+[Instrument profile](report-fields.md#instrument-profile).
 
 The repository contains an example profile, `profiles/example.json`. A release archive has the
 same file in the extracted archive's `profiles` directory. The example's values are
@@ -516,128 +490,27 @@ time, also use `--deadline`.
 
 ## Read the report
 
-The `fayde solve` and `fayde refit` commands use the same report fields. The fields present
-depend on the outcome:
+When you run `fayde solve` or `fayde refit`, check the `solved` field in the JSON report
+on standard output:
 
-- With a solution, the report has `solved` set to `true` and the fields in the following table,
-  except `reason`, `error`, `best_log_odds`, `warnings`, and `detection`.
-- When a search finishes without a solution, the report has `solved` set to `false`, `reason`,
-  `best_log_odds`, `hypotheses_tested`, `search`, `priors`, and `identity`.
-- After a solver error, the report has `solved` set to `false`, `error` set to `true`, `reason`,
-  `priors`, and `identity`.
+- When `solved` is `true`, the report gives the solution and how Fayde found it. To state its
+  uncertainty, quote `worst_sigma_arcsec`, the largest predicted radial 1σ position error
+  on a 5 × 5 grid across the frame.
+- When `solved` is `false`, the `reason` field says why. To act on it, see
+  [Troubleshoot a solve](troubleshoot.md).
 
-Each report also has `warnings` when there are warnings, and `detection` when you give an image
-with `--image`. Pixel positions in the report are 1-based, as in FITS.
-
-To state the uncertainty of a solution, quote `worst_sigma_arcsec`. It's the largest predicted
-position error at the sampled positions across the frame.
-
-| Field | Meaning |
-|---|---|
-| `solved` | `true` when Fayde found a solution that passed verification |
-| `reason` | Why Fayde found no solution, or the error |
-| `error` | `true` when the solver failed |
-| `crval_deg` | The right ascension and declination of the image center, in degrees. The WCS has its reference pixel at the image center. |
-| `pixel_scale_arcsec` | The pixel scale at the image center, in arcseconds per pixel |
-| `roll_deg` | The position angle of the image +y axis, measured east of north, in degrees from −180° to 180°: `atan2(CD1_2, CD2_2)` |
-| `parity` | `Negative` for an image that shows the sky as seen, with east to the left when north is up, or `Positive` for a mirrored image |
-| `centre_sigma_arcsec` | The predicted radial 1σ position error at the image center, in arcseconds |
-| `worst_sigma_arcsec` | The largest predicted radial 1σ position error on a 5 × 5 grid that covers the frame, corners included, in arcseconds |
-| `rms_px` | The root mean square (RMS) residual of the matched sources, weighted by their inlier probability, in pixels |
-| `loo_rms_px` | The leave-one-out RMS residual of the confident matches, in pixels: each match's residual from a fit without it. The value is `null` when there are too few matches. |
-| `error_scale` | The factor that the fit applies to the source position errors. A value greater than 1 means that the errors were too small. |
-| `matches` | The number of matched sources |
-| `log_odds` | The natural logarithm of the odds of the solution against sources at random positions |
-| `best_log_odds` | Without a solution, the highest `log_odds` that a hypothesis reached, or `null` |
-| `nfa` | Model-based false-alarm score, `hypotheses_tested × exp(−log_odds)`. Calibration of the adaptive search requires null trials. |
-| `method` | How Fayde found the solution: `PairSeeds` from star pairs around the pointing, `PatternHash` from a pattern index, `Refit` from the WCS that you gave, or `Sequence` from an earlier frame's WCS. For more information about `Sequence`, see [Solve the next frame of a pass](#solve-the-next-frame-of-a-pass). |
-| `index_hash` | The content hash of the pattern index that found the solution, or `null` |
-| `solved_by_stage` | The name of the search stage that found the solution |
-| `sip_order` | The order of the SIP distortion polynomial, or 1 when the solution has no distortion terms |
-| `priors` | The priors that Fayde used, and in each prior's `origin` field, where the prior came from: the command line, the instrument profile, or a header keyword. It also gives the instrument profile's name, the trail, the number of truncated sources, the default position error, and with `--previous-wcs`, the prediction from the earlier frame (`previous_frame`). |
-| `warnings` | Header values that Fayde didn't use, and options that `--no-priors` or `--no-pointing` dropped. When the header has no observation time and you don't set the epoch, a warning starts with `no observation time`, and Fayde uses the catalog positions at epoch J2000.0. |
-| `prior_violated`, `violated_priors` | Whether the solution breaks a hard limit of the priors, and which: `pointing`, `scale`, `roll`, or `parity`. This can happen only with `--search-outside-pointing` or `--relax-priors-on-failure`. |
-| `relaxed_priors` | `true` when the solution comes from the retry with wider limits that `--relax-priors-on-failure` allows |
-| `hypotheses_tested` | The number of hypotheses tested |
-| `search` | The search stages in order. Each stage has `stage`, `hypotheses`, `seconds`, and `outcome`. |
-| `seconds` | The wall-clock time of the solve, in seconds |
-| `wcs_cards` | The solution as 80-character FITS header cards, including `IMAGEW` and `IMAGEH` |
-| `pairs` | The matched sources. Each pair has the source's index in the source list (`source`) and position (`x`, `y`), the catalog star's identifier (`star_id`: the UCAC4 running number; for Tycho-2, TYC1 × 10⁶ + TYC2 × 10 + TYC3; for a table, its identifier column or line number), position at the solve epoch (`ra_deg`, `dec_deg`), and magnitude (`mag`), the star's predicted position (`predicted_x`, `predicted_y`), the source position minus the predicted position in pixels (`residual_px`), and the probability that the match is real (`inlier_prob`). |
-| `covariance` | The covariance of the fitted coefficients, the same for each tangent-plane axis. `matrix_rad2` is the matrix row by row, in square radians. `terms` gives the powers of the pixel offsets from `crpix_fits`, divided by `norm_px`, that the coefficients multiply. |
-| `detection` | The detection report without its source lists or its separate `identity` field. For more information about its fields, see [Read the detection report](#read-the-detection-report). |
-| `identity` | The Fayde version and commit, the catalog and the solve epoch, and the pattern indexes with their content hashes |
-
-In a `fayde verify` report, `accepted` is `true` when `log_odds` reaches `threshold`. The report
-also has `matches`, `confident_matches`, `rms_px`, `references`,
-`sources`, `pairs`, `priors`, and `identity`.
+Pixel positions in the report are 1-based, as in FITS. For field descriptions, see
+[Solve report](report-fields.md#solve-report).
 
 ### Read the detection report
 
-The `fayde detect` command prints a detection report. The `detection` field in a
-`fayde solve --image` report omits the `sources` and `rejected` lists and the detection
-report's separate `identity` field.
-
-The `mode` field is `points`, `trails`, `kernel`, or `refused`. For more information about these values,
-see [Detect stars without solving](#detect-stars-without-solving). The `census` field holds
-the evidence for the decision. Its `reason` field has one of the following values:
-
-| `reason` | `mode` | Meaning |
-|---|---|---|
-| `no elongated sources` | `points` | No bright source is elongated. |
-| `no common trail direction` | `points` | Too few elongated sources share one direction. |
-| `trails shorter than 7 FWHM` | `points` | The trails are shorter than seven times the stars' full width at half maximum (FWHM) across the trail. |
-| `one straight trail` | `trails` | Every star is a straight trail of one length and direction. |
-| `shared curved star path` | `kernel` | The template learned from the stars has a measurable bend. |
-| `star paths vary with field rotation` | `kernel` | The star trails are tangential to a common center and grow longer with distance from it. |
-| `point stars as well as trails (...)` | `refused` | The image has round stars as well as trails. The reason gives the number of each. |
-| `two trail populations` | `refused` | The trails have two directions. To choose one, use `--trail-angle`. |
-| `trails longer than the frame` | `refused` | Most trails touch the frame edge, so Fayde can't measure their length. |
-| `too little light for the second estimate` | `refused` | The image has too little light for a second, independent estimate of the trail. |
-| `the two estimates disagree` | `refused` | Two independent estimates of the trail disagree. |
-| `the trails change across the frame` | `refused` | The trail direction or length differs between regions of the frame. |
-| `too few trails to check that they are straight` | `refused` | Fayde fitted too few trails to check that they're straight. |
-
-The `trail` field is `null` except in `trails` mode, when it contains the following fields:
-
-| Field | Meaning |
-|---|---|
-| `length_px` | The full length of the trail, in pixels |
-| `angle_deg` | The direction of the trail, in degrees from +x toward +y, from −90° to 90° |
-| `width_sigma_px` | The Gaussian σ of the stars across the trail, in pixels |
-| `sigma_length_px` | The 1σ error of `length_px`, in pixels |
-| `sigma_angle_deg` | The 1σ error of `angle_deg`, in degrees |
-| `fitted` | The number of trails that Fayde fitted to measure the trail. When the value is 0, Fayde uses the census values. |
-
-The `kernel` field contains the following measurements in `kernel` mode. Its value is
-`null` in the other modes.
-
-| Field | Meaning |
-|---|---|
-| `width_px`, `height_px` | Bounding dimensions of the correlation taps. For field rotation, these are the maximum dimensions over the regions. |
-| `stacked` | Number of stars that contributed to the template or common transverse profile. |
-| `path_length_px` | Estimated path length. For field rotation, this is the median over the regions. |
-| `bend_px` | RMS deviation of the path from its best straight line. For field rotation, this is the median over the regions. |
-| `regions` | Number of regions with distinct templates. |
-
-The `sources` field lists the stars that Fayde passes to the solver, and the `rejected` field
-lists the detections that it set aside. Each detection has a 1-based position (`x`, `y`), a
-1σ position error (`sigma_px`), and 1σ errors along the trail (`sigma_along_px`) and across it
-(`sigma_across_px`). In `trails` mode, a star's `sigma_px` is the larger of `sigma_along_px`
-and `sigma_across_px`. In `kernel` mode, the errors are along and across the template's
-major axis, and `sigma_px` is the largest 1σ error over all directions. When the stars are
-points, the three errors are equal. The `class` field describes each detection.
-
-- In `sources`: `star`, `saturated` for a star with saturated pixels, or `extended` for a
-  source that is wider than the stars
-- In `rejected`: `sharp` for a hot pixel or cosmic-ray hit, `streak` for a detection on a traced
-  streak, or `point` for a point-like source in an image whose stars are trails, such as the
-  tracked object
-
-With a profile that has a `charge_transfer` field, the positions in `sources` are corrected.
-Each star's `charge_transfer_px` field holds the shift that Fayde removed, in pixels. The
-report's `charge_transfer` field holds the term that Fayde used, the shift at the frame's
-epoch, the number of stars moved (`moved`), and the largest shift (`max_px`). Without such a
-profile, `charge_transfer` is `null`.
+The `fayde detect` command prints the full detection report. In a `fayde solve --image`
+report, `detection` contains a summary that omits `sources`, `rejected`, and the separate
+detection `identity`. Check `mode` for the detection method. Its values are `points`,
+`trails`, `kernel`, and `refused`. In `refused` mode, Fayde measures the stars as points.
+For more information about these modes, see
+[Detect stars without solving](#detect-stars-without-solving). For field descriptions and
+census reasons, see [Detection report](report-fields.md#detection-report).
 
 ## Check or refit an existing WCS
 

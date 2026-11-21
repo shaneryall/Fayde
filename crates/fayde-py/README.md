@@ -137,7 +137,7 @@ The Python interface follows the `fayde` command line:
 - The `instrument` argument accepts a profile dictionary or the path to a profile file.
 - The report is a dictionary with the same fields as the command-line JSON report. For more
   information about these fields, see
-  [Read the report](https://github.com/shaneryall/Fayde/blob/main/docs/usage.md#read-the-report).
+  [Solve report](https://github.com/shaneryall/Fayde/blob/main/docs/report-fields.md#solve-report).
 - An invalid option raises `ValueError`. A solver failure raises `fayde.FaydeError`, which
   stores the report in its `report` attribute.
 - Fayde releases the global interpreter lock (GIL) while it solves, so threads can share one

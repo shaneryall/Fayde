@@ -35,6 +35,7 @@ Follow the steps for a task:
 Look up fields, formats, and rules. For the options of each command, run the command with
 `--help`.
 
+- [Report and profile fields](report-fields.md)
 - [Python API](reference/python-api.md)
 - [Source list format](source-list.md)
 - [Catalog file format](fcat.md)

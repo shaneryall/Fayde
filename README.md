@@ -126,7 +126,7 @@ To install Fayde and solve a frame, follow these steps:
    `crval_deg` is the right ascension and declination of the image center, `log_odds` the
    natural logarithm of the odds of the match against chance, and `worst_sigma_arcsec` the
    largest predicted 1σ position error on a 5 × 5 grid that covers the frame. For every field,
-   see [Read the report](docs/usage.md#read-the-report).
+   see [Report and profile fields](docs/report-fields.md).
 
 The image needs a header with the pointing and pixel scale. If the header lacks them, [give them
 on the command line](docs/usage.md#specify-the-pointing-and-scale).
@@ -165,6 +165,7 @@ Jupyter.
 | [Solve a star field with Fayde](docs/tutorials/solve-a-star-field.ipynb) | A notebook for Google Colab or Jupyter: download Gaia stars, make a test image, find its stars, and solve it with and without a pointing |
 | [Troubleshoot a solve](docs/troubleshoot.md) | Find the reported `reason` and see what to change for the next attempt |
 | [Build pattern indexes](docs/index-set.md) | Indexes for blind solving |
+| [Report and profile fields](docs/report-fields.md) | The fields of the solve and detection reports, and of the instrument profile |
 | [Source list format](docs/source-list.md) | The FITS table that `--sources` reads |
 | [Catalog file format](docs/fcat.md) | The `.fcat` file that `fayde catalog import` writes |
 | [Versioning](docs/versioning.md) | What counts as a breaking change, and how options are deprecated |

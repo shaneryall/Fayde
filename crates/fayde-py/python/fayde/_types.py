@@ -45,11 +45,19 @@ class Covariance(TypedDict):
 
 
 class FaydeIdentity(TypedDict):
+    """Identifies the Fayde build by version and commit. The commit can be ``"unknown"``."""
+
     version: str
     commit: str
 
 
 class CatalogIdentity(TypedDict):
+    """Identifies the catalog by name, release, location, and reference epoch (J2000.0).
+
+    ``solve_epoch_julian_year`` gives the requested or inferred epoch as a Julian year.
+    It is ``None`` when the report has no solve epoch.
+    """
+
     name: str
     release: str
     location: str
@@ -58,6 +66,12 @@ class CatalogIdentity(TypedDict):
 
 
 class IndexIdentity(TypedDict):
+    """Describes a pattern index loaded for the solve.
+
+    It gives the path, content hash, field of view in degrees, star and pattern counts,
+    and epoch of the indexed star positions.
+    """
+
     path: str
     content_hash: str
     fov_deg: float
@@ -119,6 +133,15 @@ class Report(TypedDict, total=False):
 
 
 class AtStar(TypedDict):
+    """Describes a nearby catalog star at the query epoch (J2000.0 by default).
+
+    ``separation_arcsec`` gives the angular distance from your position. ``sigma_arcsec``
+    gives the combined 1σ position, catalog, and WCS uncertainty per axis in arcseconds.
+    ``p_consistent`` is the probability of an offset at least this large if the star is
+    at your position. ``p_chance`` estimates the probability of finding a star within this
+    distance by chance, given the star density in the search cone.
+    """
+
     star_id: int
     ra_deg: float
     dec_deg: float
@@ -131,6 +154,13 @@ class AtStar(TypedDict):
 
 
 class AtPosition(TypedDict):
+    """Gives your sky position in degrees and its 1-based pixel coordinates when the WCS can map it.
+
+    ``position_sigma_arcsec`` gives the 1σ uncertainty of your input position in arcseconds.
+    The stars are listed nearest first. ``consistent`` is true if the nearest star's
+    ``p_consistent`` is at least 0.0027.
+    """
+
     index: int
     ra_deg: float
     dec_deg: float
@@ -257,6 +287,12 @@ class DetectPattern(TypedDict):
 
 
 class DetectImage(TypedDict):
+    """Gives the image width and height in pixels.
+
+    For a FITS path, ``hdu`` is the zero-based index of the selected header/data unit.
+    For an array or an HDU passed directly, ``hdu`` is 0.
+    """
+
     width: int
     height: int
     hdu: int

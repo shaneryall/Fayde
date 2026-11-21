@@ -71,6 +71,7 @@ cargo test
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 python3 scripts/check_release.py
 python3 scripts/gen_third_party_licenses.py --check
+python3 scripts/check_doc_commands.py target/debug/fayde
 ```
 
 After a change to `Cargo.lock`, run `python3 scripts/gen_third_party_licenses.py` without
