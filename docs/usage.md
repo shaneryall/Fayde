@@ -30,7 +30,8 @@ To solve an image with the local catalog and check the result, follow these step
 
    - When `solved` is `true`, Fayde writes the solution to `OUTPUT` as FITS WCS header cards.
    - When `solved` is `false`, Fayde writes no solution, and the report's `reason` field says
-     why.
+     why. To find out what to change before you try again, see
+     [Troubleshoot a solve](troubleshoot.md).
 
    Fayde returns an exit status of 0 when the run completes, with or without a solution. If the
    run fails, Fayde returns an exit status of 1 and prints the error to standard error. If the

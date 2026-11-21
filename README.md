@@ -163,6 +163,7 @@ Jupyter.
 | [Use the command line](docs/usage.md) | Solving, detection, source lists, instrument profiles and their calibration, search limits, the report's fields, and checking a WCS |
 | [Use Fayde from Python](docs/python.md) | The `Solver` class, `detect`, and how options map from the command line |
 | [Solve a star field with Fayde](docs/tutorials/solve-a-star-field.ipynb) | A notebook for Google Colab or Jupyter: download Gaia stars, make a test image, find its stars, and solve it with and without a pointing |
+| [Troubleshoot a solve](docs/troubleshoot.md) | Find the reported `reason` and see what to change for the next attempt |
 | [Build pattern indexes](docs/index-set.md) | Indexes for blind solving |
 | [Source list format](docs/source-list.md) | The FITS table that `--sources` reads |
 | [Catalog file format](docs/fcat.md) | The `.fcat` file that `fayde catalog import` writes |

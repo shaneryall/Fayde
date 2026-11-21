@@ -31,6 +31,7 @@ dependencies = []
 fayde = "fayde._cli:main"
 
 [project.urls]
+Documentation = "https://shaneryall.github.io/Fayde/"
 Repository = "https://github.com/shaneryall/Fayde"
 "Author website" = "https://shaneryall.com/"
 Changelog = "https://github.com/shaneryall/Fayde/blob/main/CHANGELOG.md"

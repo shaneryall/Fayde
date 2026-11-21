@@ -36,6 +36,27 @@ hooks:
 
 plugins:
   - search
+  # llms.txt at the site root: a Markdown index of the documentation for AI tools (llmstxt.org).
+  - llmstxt:
+      markdown_description: >-
+        Use Fayde to solve FITS images from the command line or Python. It detects stars, including
+        star trails in images taken while tracking a satellite, and matches them against UCAC4,
+        Tycho-2, Gaia, or another star catalog. When Fayde verifies a match, it returns a world
+        coordinate system (WCS) solution and reports the fit residuals in pixels.
+      sections:
+        Get started:
+          - install.md: Install the `fayde` command and the Python package
+          - catalog.md: Choose, download, and connect a star catalog
+        Guides:
+          - usage.md: Detect stars, solve images, read solve reports, and calibrate an instrument
+          - python.md: Detect stars and solve images with the Python API
+          - index-set.md: Build pattern indexes to solve images with unknown pointing
+          - troubleshoot.md: Use the reported `reason` to diagnose a failed solve or refit
+        Reference:
+          - source-list.md: FITS source list columns and header keywords
+          - fcat.md: Catalog layout in `.fcat` files
+          - versioning.md: Versioning and deprecation rules
+          - references.md: Algorithm sources and their locations in the code
   - mkdocs-jupyter:
       execute: false
       include_source: true
@@ -69,6 +90,7 @@ nav:
       - Use the command line: usage.md
       - Use Fayde from Python: python.md
       - Build pattern indexes: index-set.md
+      - Troubleshoot a solve: troubleshoot.md
   - Reference:
       - Command-line reference: reference/cli.md
       - Python API: reference/python-api.md

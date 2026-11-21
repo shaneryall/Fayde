@@ -28,6 +28,7 @@ Follow the steps for a task:
 - [Use the command line](usage.md)
 - [Use Fayde from Python](python.md)
 - [Build pattern indexes](index-set.md)
+- [Troubleshoot a solve](troubleshoot.md)
 
 ## Reference
 
