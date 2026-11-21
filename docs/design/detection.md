@@ -172,11 +172,13 @@ binning never leaves an image under 16 pixels on a side.
 ### 3.7 Streaks
 
 A peak on a streak is a ridge: the fitted surface curves down across the streak and hardly at
-all along it. Each ridge-like peak (axis ratio at least twice the stars') seeds a trace: the ridge is followed one
-pixel at a time in both directions along a straight line refitted by least squares as points are
-added, re-centring on the brightest of five samples across the track, bridging gaps in
-proportion to the length traced. Holding the trace to a line keeps it on course past a bright
-star beside the streak or another streak crossing it. Then:
+all along it. Unabsorbed peaks classed as stars or extended sources can seed a trace if their
+fitted axis ratio is at least twice the stars'. Fayde skips seeds inside an existing trace. It
+follows the ridge one pixel at a time in both directions, refitting a straight line by least
+squares from points marked clean. It centers on the brightest of five samples across the track,
+refining an interior maximum with a parabola. In each direction it allows a gap of 8 steps plus
+one per 10 points traced, up to 30 steps. Holding the trace to a line keeps it on course past a
+bright star beside the streak or another streak crossing it. Then:
 
 - isolated points at the ends, short groups beyond a gap, and a bright star touching an end are
   removed;
@@ -189,9 +191,10 @@ star beside the streak or another streak crossing it. Then:
   of stars is not a streak);
 - a streak narrower than the stars is flagged `cosmic_ray`.
 
-Only streaks bright enough to raise a peak above the detection threshold are found (about 5σ per PSF
-area). Fainter ones do not disturb the star list. Fayde does not search for them: an integration
-along the line (Radon transform; Nir, Zackay & Ofek 2018) costs 10 to 100 times everything here.
+The ridge tracer needs a peak above the detection threshold in the filtered image (typically
+about 5σ). Fayde does not integrate along candidate lines to find fainter streaks. The surveyed
+Radon transforms, the fastest from Nir, Zackay & Ofek 2018, take about 0.9 to 10 s per megapixel
+(literature review §7.4).
 
 ### 3.8 Threshold and probabilities
 
@@ -280,7 +283,8 @@ Two of those frames shaped the method:
   narrowness judged against the stars' mean width, its 36 brightest stars were classed as
   cosmic rays (117 "sharp" sources; 7 once judged against the stars' narrow axis), and with the
   brightest stars missing the solver's search, which starts from them, found nothing although
-417 of the remaining sources matched the catalog. It now solves with 451 matched stars.
+  417 of the remaining sources matched the catalog. With narrowness judged against the narrow
+  axis, it solves with 451 matched stars.
 
 The detector this one replaced (after SExtractor: clipped-mode mesh, pixel cleaning, matched
 filter, connected pixels, windowed centroids) was run on the same 109 frames with the same
@@ -294,8 +298,7 @@ where they differ by 10″, this detector's solution has a residual of 1.5 px an
 2. With stars of FWHM under about 2.5 px, multi-pixel cosmic-ray clumps of signal-to-noise ratio
    under about 30 cannot be told from faint stars by a 3 × 3 shape: in the worst synthetic case
    (3000 hits, 200 stars of FWHM 2.4 px, stray light and streaks together) 8% of the hits pass
-   as faint stars. They are distractors
-   the solver is built for.
+   as faint stars. The solver assigns them a distractor probability like any other source.
 3. The claimed position errors assume a Gaussian core and white noise. On real frames the
    solver's error scale shows them 1.5 times too small; the cause (pixel response, PSF shape,
    pointing jitter) has not been separated.

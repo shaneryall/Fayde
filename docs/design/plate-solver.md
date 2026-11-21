@@ -24,13 +24,13 @@ capabilities that pipelines otherwise build around a solver, generalized for pub
 
 | Concern | Taken from | Reason |
 |---|---|---|
-| Fast hinted match | tetra3 / cedar-solve; Mortari's pair lists | Pair seeds when the scale is tight, otherwise a 4-star edge-ratio pattern hash; millisecond solves |
+| Fast hinted match | tetra3 / cedar-solve; Mortari's pair lists | With a pointing and a tight scale, pair seeds first and a 4-star edge-ratio pattern hash after them when an index is loaded; otherwise the hash alone. Millisecond solves |
 | Blind / wide fallback | astrometry.net, adapted | Its series of indexes for different field widths, searched with Fayde's 5-ratio pattern hash (quad codes considered, not adopted) |
 | Match acceptance | astrometry.net | Bayesian log-odds verification against the catalog |
 | Final fit | astrometry.net, extended | TAN + SIP fit, upgraded to weighted iterative refit with outlier rejection |
 | Source detection | Fayde's own, for point-like and trailed stars; otherwise the user supplies the xylist | One fixed extractor cannot fit every sensor; astrometry.net's built-in `simplexy` solved about 12% of one host pipeline's frames. Fayde defines a rich xylist contract (§6) that any detector can fill, and fills it itself from an image of point-like stars with a detector that measures the star width, noise and position errors instead of asking for them ([`detection.md`](detection.md)). |
 | Catalog | Fayde's own | UCAC4 and Tycho-2 read natively behind a catalog trait |
-| Header priors, neighbor hints | Fayde's own | Scale and pointing resolution and a prediction from a solved neighbor, which a pipeline otherwise builds around the solver |
+| Header priors, neighbor hints | Fayde's own | Fayde resolves scale and pointing from the available hints and predicts a WCS from a solved neighbor, which a pipeline otherwise builds around the solver |
 
 ### Standalone first, host pipelines first-class
 
@@ -41,7 +41,7 @@ astrometry tool.
 Detection of point-like and trailed stars is one of them. A host may still prefer its own
 detector and give the xylist.
 
-**In Fayde** (so that a host pipeline need not build them):
+Fayde provides these capabilities, so that a host pipeline need not build them:
 
 | Capability | Fayde home |
 |---|---|
@@ -94,16 +94,20 @@ General rules:
 ### Must
 
 1. Define an input contract optimized for solution quality (§6). Only the sources and image size
-are required. Every other field (uncertainties, flux, `p_star`, exposure time, priors with σ)
-improves the result when present. Internally, `(x, y)` = (column, row), with the center of the first
-pixel at `(0, 0)` (NumPy/Astropy). Conversions happen only at the edges: +1 for FITS/astrometry.net
-xylists, +0.5 and an `(x, y)`→`(y, x)` swap for tetra3/cedar.
-2. Use priors when present: pointing, roll, scale and parity, each given as a σ plus a hard limit.
-   The limit bounds the search; the σ ranks hypotheses (§6.4).
+   are required. Optional source errors, fluxes and star probabilities inform the solve, the
+   observation time sets the catalog epoch unless an epoch is supplied explicitly, and pointing,
+   scale and roll priors carry their uncertainty. Internally, `(x, y)` = (column, row), with the
+   center of the first pixel at `(0, 0)` (NumPy/Astropy). Conversions happen only at the edges:
+   +1 for FITS/astrometry.net xylists, +0.5 and an `(x, y)`→`(y, x)` swap for tetra3/cedar.
+2. Pointing and roll each carry a σ and a hard limit. The scale limits are 3σ either side of the
+   stated scale, with a lower bound of one tenth of that scale. Parity fixes the handedness. The
+   limits bound the search and the uncertainties contribute to the score (§6.4). An optional
+   all-sky stage drops the pointing limit and its score term.
 3. Solve blind (no position hint) within a bounded time when the hint is missing or wrong.
 4. Build indexes from **UCAC4** zone files (`z001`–`z900`, 78-byte records), with proper motion
-propagated to a chosen epoch and per-cell density limiting. Catalog access goes through a trait so
-Tycho-2, Gaia DR3 and others can be added.
+   propagated to a chosen epoch and per-cell density limiting. Catalog access goes through a
+   trait: Fayde reads UCAC4 and Tycho-2 natively, and Gaia DR3 and other catalogs through a
+   star table.
 5. Output a FITS-compatible TAN or TAN-SIP WCS, plus: matched pairs, per-star residuals, RMS,
    parameter covariance, the log-odds score, index/catalog identity and epoch.
 6. Deterministic: same input, same index → bit-identical output. Required by a host pipeline's
@@ -118,8 +122,9 @@ Tycho-2, Gaia DR3 and others can be added.
 
 ### Should
 
-1. Sequence mode: when the search finds no solution, verify a WCS predicted from a solved frame
-   of the same pass.
+1. Sequence mode: a request may carry one WCS predicted from an earlier solution. If the ordinary
+   search finds no solution, Fayde tries the prediction on the current frame within the remaining
+   budget, with at least four usable sources.
 2. Per-source centroid uncertainty: each source may carry a position error that the verifier
    and fitter use (§6.3). Sources are treated as point centroids; producers with streaked stars
    supply the streak centroid.
@@ -230,7 +235,7 @@ There is no Rust solver. smroid's cedar-detect is a Rust star detector:
 - takes 8-bit images only and returns centroids with the first pixel center at 0.5
   (`src/algorithm.rs:509-528`, `958`).
 
-  It could become the CLI's extractor if it were extended to 16-bit images.
+The CLI uses Fayde's own detector, `fayde-detect`.
 
 ### 3.4 Comparison
 
@@ -315,7 +320,8 @@ sources + hints
 ```
 
 Search stages share the request's deadline and hypothesis limit. The relaxed-prior pass, when
-enabled, uses the remaining budget and continues the hypothesis count.
+enabled, continues the hypothesis count within what is left of both, and tests at most 200,000
+more hypotheses, or 3 × 10⁷ divided by the source count when that is fewer.
 
 ### 5.0 Xylist validation (`fayde-solve`)
 
@@ -391,11 +397,12 @@ Each scale band is built offline from a `Catalog` and stored in one `.fidx` file
   - lookup visits neighboring keys or checks stored patterns directly when there are fewer
     table slots than keys to visit. Candidates are ranked by exact ratio error.
 - Measured on a regional UCAC4 index at 0.4° FOV, 0 of 70 image 4-sets were in the index with 2×
-  lattice oversampling; 30× found 11, 100× (cedar-solve's value) found 35, and the true match always
-  ranked first. Patterns grow roughly linearly with oversampling (431 → 11,645 for the region), so
-  an all-sky index for a sub-degree FOV at 100× is large (rough estimate: tens of millions of
-  patterns, gigabytes). This is a reason hinted solves should start from pair seeds built at solve
-  time (§5.3), with the stored pattern index reserved for loose priors and blind solving.
+  lattice oversampling; 30× found 11, 100× (cedar-solve's value) found 35, and the true match
+  always ranked first. Patterns grow roughly linearly with oversampling (431 → 11,645 for the
+  region), so an all-sky index for a sub-degree FOV at 100× is large (rough estimate: tens of
+  millions of patterns, gigabytes). With a pointing and a tight scale prior, the search
+  therefore starts with pair seeds built at solve time (§5.3), and the stored pattern index
+  serves as a fallback as well as for loose priors and blind solving.
 - The index has two tiers. The first all-sky benchmark solved 89/100 frames blind with no wrong
   solutions, but every failure was a dense field whose true patterns were absent from the table
   (0 of 126–1001 true 4-star sets of the frame's top index stars). There were about 40 index
@@ -532,9 +539,9 @@ brightnesses.
 
 Each solution reports its number of false alarms (NFA), `hypotheses_tested × exp(−log_odds)`.
 Acceptance uses the log-odds minus the natural logarithm of the hypothesis count. The fixed-model
-likelihood argument assumes independent uniform null sources. Refitting on provisional matches uses
-some of the scored sources to select the model. End-to-end false-accept rates therefore need
-empirical calibration for each search regime (§9).
+likelihood argument assumes independent uniform null sources. Refitting on provisional matches
+uses some of the scored sources to select the model, so the NFA is not a calibrated end-to-end
+false-accept rate for any search regime (§9).
 
 ### 5.5 Fit (`fayde-solve`)
 
@@ -553,20 +560,21 @@ empirical calibration for each search regime (§9).
   cells of the frame is within 5% of the best is kept (with matches in fewer than four of the nine
   cells, no distortion; when the order cannot be scored, BIC's choice stands). SIP is also dropped,
   or the hypothesis rejected, when a cell of a 3 × 3 grid with at least 6 sources has confident
-  matches at under a quarter of the frame's rate. When the request has a scale or roll prior, a
-  solution with distortion is converged again as TAN with scale and roll free of the priors: a TAN
-  outside the hint's limits that explains the sources at least as well replaces it and is then
-  refused, and a TAN inside them replaces it only with higher posterior odds. Distortion must not
-  stand in for a scale or roll the hint held back.
+  matches at under a quarter of the frame's rate. With a scale or roll prior, Fayde also
+  converges a TAN model of a solution with distortion, with scale and roll free of the priors. If
+  that TAN lies outside the hard limits and explains the sources at least as well, Fayde rejects
+  the solution. Inside the limits, TAN replaces SIP only if its posterior odds are higher.
+  Distortion must not stand in for a scale or roll the hint held back.
 - The solution carries CRVAL, CRPIX at image center, CD, optional SIP, parameter covariance,
   per-star residuals, weighted RMS, and a leave-one-out RMS when there are enough matches.
 
 ### 5.6 Sequence mode
 
-For frame N, Fayde can predict a WCS from a solved frame of the same pass and verify it when
-the usual search produces no solution. The caller passes the earlier frame's solution with
-each request (`SolveRequest::previous`, CLI `--previous-wcs` and
-`--previous-header`; Python `previous_wcs` and `previous_header`).
+For frame N, a request may carry one WCS predicted from a solved frame of the same pass. If the
+usual search finds no solution, Fayde can refit and verify that prediction on frame N. The solver
+takes the prediction as `SolveRequest::previous`. The CLI (`--previous-wcs`) and Python
+(`previous_wcs`) take the earlier WCS. The optional `--previous-header` or `previous_header`
+lets Fayde use the change between the two frames' headers.
 
 On an archive of real frames tracking satellites, 1,639 of the 3,103 frames without a solution
 had a solved frame of the same pass within 2 minutes. An experiment moved the neighbor's solved
@@ -594,19 +602,21 @@ of 927 such frames solved. Between such neighbors the solved roll changed by 0.0
   (warning). The report's `priors.previous_frame` records the predicted `CRVAL`, the pointing
   shift and its origin, and the roll change.
 
-The prediction is one hypothesis in the shared false-alarm count, tried as the stage `previous
-frame` after the plan of §5.2a finds nothing: re-match with radii 24 → 12 → 6 → 3 px (a refit starts
-at 12) and a linear refit at each, then the final fit of §5.5 with SIP by BIC. The result must clear
-`accept_log_odds` after ln(hypotheses tested), with its prior terms, and lie within the priors' hard
-limits, like any solution, and its fit may need an error-scale factor of at most 3; it is reported
-with method `Sequence`. Frames the plan solves never reach it, so their solutions are the same with
-or without a prediction. The stage also runs when the plan is empty (no pointing and no index), and
-the abstention then says both. It is not repeated in the relaxed pass of `relax_priors_on_failure`,
-and it is not tried with fewer than 4 usable sources. Measured on synthetic 1024 × 1024 frames at
-3″/px with 30% false sources and the axes turned 0.3° (20 frames per offset): a prediction off by up
-to 20 px solved all 20 from the 24 px start; from a refit's 12 px start, 2 of 20 at 15 px and none
-at 20 px. At 25 px, 9 of 20 solved; at 30 px, none. On 20 frames of random sources, a prediction at
-the field gave no solution.
+The prediction is one hypothesis in the shared false-alarm count, tried as the stage
+`previous frame` after the search of §5.2a finds nothing. It re-matches with radii of
+24 → 12 → 6 → 3 px (a refit starts at 12), raised to 3σ for sources whose centroid errors
+require it. A linear refit at each step precedes the final fit of §5.5 with SIP by BIC. The
+result must reach `accept_log_odds` after adding its prior terms and subtracting ln(hypotheses
+tested). It must lie within the priors' hard limits and have an error-scale factor of at most 3.
+Fayde reports it with method `Sequence`. Frames the ordinary search solves never reach this
+stage, so their solutions are the same with or without a prediction. The stage also runs when
+the plan is empty (no pointing and no index), and the abstention then says both. It is not
+repeated in the relaxed pass of `relax_priors_on_failure`, and it is not tried with fewer than 4
+usable sources. Measured on synthetic 1024 × 1024 frames at 3″/px with 30 false sources added
+per 100 real ones and the axes turned 0.3° (20 frames per offset): a prediction off by up to
+20 px solved all 20 from the 24 px start; from a refit's 12 px start, 2 of 20 at 15 px and none
+at 20 px. At 25 px, 9 of 20 solved; at 30 px, none. On 20 frames of random sources, a
+prediction at the field gave no solution.
 
 The stage's place in the search and its error-scale limit come from an archive of 46,215 real
 frames tracking satellites, with each pass solved in time order and the previous solved frame
@@ -662,8 +672,11 @@ and it doesn't compare source brightness with catalog magnitudes.
 
 The detection report contains its mode, background and noise estimates, and per-source
 measurements. In straight-trail mode, the common length and angle accompany the source list.
-For a source measured along and across a trail, the solver receives the larger position error
-as `sigma_px`. See [Read the detection report](../usage.md#read-the-detection-report).
+For a straight trail, the solver receives the larger of the errors along and across the trail as
+`sigma_px`, which can overstate the error across it. For a source measured with an empirical
+kernel, it receives the error along the principal axis of the position covariance with the larger
+variance, which can exceed both reported directional errors.
+See [Read the detection report](../usage.md#read-the-detection-report).
 
 ### 6.4 Priors
 

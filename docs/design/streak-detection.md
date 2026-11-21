@@ -81,7 +81,8 @@ Detail and reading levels in the literature review, §8. The facts this design r
    | Gain, long-trail limit `√(L / 1.505 FWHM)` | 0.15 mag | 0.65 | 1.03 | 1.40 |
    | Gain, from SMTN-003's fits (point `a = 0.420, b = 0.003`; trail `a = 0.761, b = 1.162`) | 0.18 mag | 0.60 | 0.97 | 1.34 |
 
-   Below about 2 FWHM the point filter gives up little; that is where the point pass stays.
+   Below about 2 FWHM the point filter gives up little. The straight-trail census selects points
+   when its estimated common length is under 7 FWHM across the trail (§4.1, §7).
 2. The filter must be aimed. For long trails the matched response falls with an angle error
    `Δθ` as `(√π / 2z)·erf(z)`, `z = L·|Δθ| / 4σ`: 2% lost at `Δθ = σ/L`, 7.7% at `2σ/L`, 25% at
    `4σ/L`. A length off by a factor `k` keeps `1/√k` (a factor of 2 loses 29%, in the long-trail
@@ -95,8 +96,9 @@ Detail and reading levels in the literature review, §8. The facts this design r
 4. An aimed box costs approximately O(1) per pixel. A running sum along translates of one
    digital line (Soille, Breen & Jones 1996) costs two additions per pixel whatever the length.
    It is not translation invariant: the pixels a window covers change with its phase along the
-digital line, so the effective length and centering depend on the angle. The Gaussian applied after
-it hides most of that; how much is left has to be measured against a direct filter.
+   digital line, so the effective length and centering depend on the angle. Fayde's box runs along
+   sheared rows instead, interpolated between rows with weighted ends, so its length is the
+   physical `L` at every angle (§4.2).
 5. The error of a trail is not round. For a Gaussian PSF convolved with a segment (Vereš et al.
    2012; erf model as corrected by Bouquillon et al. 2017), when the background dominates, the
    error along the trail grows as `L` and across it as `√L`; when the star dominates, the error
@@ -115,8 +117,8 @@ it hides most of that; how much is left has to be measured against a direct filt
    alarms, `K · P(noise ≥ observed)` (von Gioi et al. 2010 and the a-contrario school; Grosjean &
    Moisan 2009 for linear filters in Gaussian noise), is a union bound: it needs no independence
    between tests, but it needs valid null probabilities and every search counted. Clipping, masking,
-   fitted-star subtraction, data-chosen geometry and endpoint optimization all change the null, so a
-   whole pipeline has to be calibrated on simulated frames, not only the formula.
+   fitted-star subtraction, data-chosen geometry and endpoint optimization all change the null, so
+   the formula alone does not calibrate a whole pipeline.
 8. Point against segment is not a regular test. Length 0 is on the boundary of the parameter
    space and the angle is undefined under it (Self & Liang 1987; Davies 1987). Wilks's χ² and the
    usual BIC approximation do not apply; penalties calibrated by simulation do.
@@ -129,7 +131,7 @@ it hides most of that; how much is left has to be measured against a direct filt
 
 ```text
 image
-  │ A. point pass (unchanged): filter, mesh, peaks, fits, classes, bright streaks
+  │ A. point pass: filter, mesh, peaks, fits, classes, bright streaks
   │ B. trail census: one straight star trail common to the frame? → points | trails | refused
   │ C. segment pass (trails mode): masks, aimed segment filter, seeds
   │ D. one fit per trail on raw pixels: shared length, angle, width; position, flux, background free
@@ -257,9 +259,11 @@ worst angle and length deviations; `trail` holds the refined geometry with its e
    along and across the trail (`σ_along`, `σ_across`) and floored. An optional test
    (`error_claims_cover_the_truth`) checks them on simulated frames: for matched stars away from
    the edge, 58 to 78% of the residuals within 1σ and at least 86% within 2σ, on each axis.
-5. Fits that converge within 1.5 widths of each other are merged when both fit well (χ²/dof at most
-   2). The others are fitted again with their neighbors' models subtracted where their light
-   reaches the stamp; the first fit stays if the second fails.
+5. When two fits that both fit well (χ²/dof at most 2) converge within 1.5 widths
+   of each other, only the one from the stronger seed is kept. A fit whose fitted neighbors are
+   close enough for their light to reach its stamp is fitted again with their models subtracted.
+   On clipped-sky frames, only converged neighbors with flux above 5σ and combined position error
+   below 2 FWHM are subtracted. The first fit stays if the second fails.
 
 ### 4.4 Classes (E)
 
@@ -311,7 +315,7 @@ averaged over directions, 10 to 13.6% depending on the direction).
 | Where | Change | Compatibility |
 |---|---|---|
 | Detection report | Top-level `mode` (`points`, `trails`, `kernel`, `refused`), `census` with its evidence, `trail` for the straight-trail model and `kernel` for the empirical model; per source `sigma_along_px`, `sigma_across_px`; class `point` | adds fields |
-| Source list (FITS) | Header keywords `TRAILLEN` (pixels) and `TRAILANG` (degrees from +x toward +y), written by `fayde detect -o` and read by `fayde solve --sources`; `SIGMA` is the larger of the two errors | adds keywords |
+| Source list (FITS) | Header keywords `TRAILLEN` (pixels) and `TRAILANG` (degrees from +x toward +y), written by `fayde detect -o` and read by `fayde solve --sources`; `SIGMA` is the solver's isotropic error (for a straight trail, the larger of the two errors) | adds keywords |
 | Command line, Python | No new required option; `--trail-angle` (Python `trail_angle`) chooses among trail directions in detection (the length is not needed); Python `Solver.solve_detection` | adds options. New public fields in `fayde-detect`, `fayde-api` and `fayde-fits` break Rust code that builds those structs with a literal, and an exhaustive match on `Class` must handle `Point` |
 
 ## 6. Integration choices and prior art

@@ -16,8 +16,8 @@ Fayde is built for: about 1° FOV, about 3″/px, 30–60 sources, many false de
 trailed, and usually a pointing prior.
 
 Already covered by the design doc and not repeated here: Lang et al. 2010 (astrometry.net:
-geometric hashing with quads plus Bayesian verification), tetra3 (ESA's rewrite of Tetra, Brown & Stubis
-2017: 4-star edge-ratio hash), cedar-solve (a uniform-database fork of tetra3).
+geometric hashing with quads plus Bayesian verification), tetra3 (ESA's rewrite of Tetra, Brown &
+Stubis 2017: 4-star edge-ratio hash), cedar-solve (a uniform-database fork of tetra3).
 
 ---
 
@@ -27,13 +27,13 @@ geometric hashing with quads plus Bayesian verification), tetra3 (ESA's rewrite 
 |---|---|---|---|
 | 1.1 | Pyramid + k-vector (Mortari et al. 2004; Mortari 1997/2000) | **ADOPT (idea)**: 2-star seeds through a sorted pair list (k-vector) inside the hint cone | §5.3 |
 | 1.2 | Grid / polar-grid (Padgett & Kreutz-Delgado 1997; Clouse & Padgett 2000) | SKIP as a matcher; CONSIDER Clouse & Padgett's Bayesian thresholding as support for §5.4 | §5.4 |
-| 1.3 | Geometric voting (Kolomenkin et al. 2008) | CONSIDER as a hinted fallback when the hash fails on false bright sources | §5.3 |
+| 1.3 | Geometric voting (Kolomenkin et al. 2008) | CONSIDER: pair voting degrades gracefully when the brightest sources are false; Fayde has no voting stage | §5.3 |
 | 1.4 | Liebe triangle (1993) | SKIP (fragile with false stars) | — |
 | 1.5 | SP-Search / recursive mode (Samaan, Mortari & Junkins 2005) | §5.6 tries a neighbor's predicted WCS, last, when the search finds nothing | §5.6 |
 | 1.6 | Multi-Poles Algorithm (Schiattarella et al. 2017, 2020) | CONSIDER: evidence that magnitude filtering helps under heavy false-object load | §5.4 |
 | 1.7 | Non-dimensional star-ID (Leake, Arnas & Mortari 2020) | SKIP (focal-length drift is not a problem here; the scale prior handles it) | — |
-| 1.8 | Reverse-attitude statistics (Dong et al. 2024) | CONSIDER: attitude-space voting as the hinted fallback (same family as 1.3) | §5.3 |
-| 1.9 | Surveys and benchmarks (Spratling & Mortari 2009; Rijlaarsdam et al. 2020; ESA Kelvins 2017) | CONSIDER the Kelvins dataset and Rijlaarsdam's protocol as public regression tests | §9 |
+| 1.8 | Reverse-attitude statistics (Dong et al. 2024) | CONSIDER: attitude-space voting (same family as 1.3); not built | §5.3 |
+| 1.9 | Surveys and benchmarks (Spratling & Mortari 2009; Rijlaarsdam et al. 2020; ESA Kelvins 2017) | CONSIDER: Kelvins is a published external benchmark; Fayde's validation is in §9 | §9 |
 | 2.1 | Houtz & Frueh 2021 (polar-grid plate solving of trailed stars) | **ADOPT (idea)**: common trail geometry as a star/non-star cue (in detection); CONSIDER it as a roll and scale prior (not built) | streak-detection §4.1, §4.4 |
 | 2.2 | Sease, Koglin & Flewelling 2013 (attitude plus rate from streak endpoints) | CONSIDER: a WCS with pointing and roll rates (Fayde fits a static WCS) | §5.5 |
 | 2.3 | AURORAS "dynamic astrometric calibration" (Krantz et al. 2025) | CONSIDER a time-dependent WCS, with a quadratic term (Fayde fits a static WCS) | §5.5 |
@@ -46,7 +46,7 @@ geometric hashing with quads plus Bayesian verification), tetra3 (ESA's rewrite 
 | 3.4 | MAGSAC / MAGSAC++ (Barath et al. 2019/2020) | SKIP the algorithm; Fayde fits and reports a global error-scale factor | §5.5 |
 | 3.5 | A contrario / NFA framing | Done: Fayde reports the number of false alarms (NFA) next to the log-odds | §5.4 |
 | 3.6 | Mixture-model fitting (Hogg, Bovy & Lang 2010) | **ADOPT**: one inlier/outlier model shared by the verifier and the fitter | §5.4, §5.5 |
-| 3.7 | Photometric terms (Clouse & Padgett 2000; MPA) | CONSIDER (not built), with heavy-tailed magnitude residuals | §5.4 |
+| 3.7 | Photometric terms (Clouse & Padgett 2000; MPA) | CONSIDER (not built): the source-list search uses flux only to rank sources, and the verifier compares no brightnesses | §5.0, §5.4 |
 | 4.1 | Wahba solvers (QUEST, ESOQ/ESOQ2, SVD; Markley & Mortari 2000) | SKIP QUEST/ESOQ and SVD; a closed-form similarity for 2-star seeds | §5.5 |
 | 4.2 | SIP vs TPV vs Zernike (Shupe et al. 2005; Calabretta & Greisen 2002; SCAMP) | Keep SIP; SKIP TPV and Zernike | §5.5 |
 | 4.3 | Persistent instrument distortion plus per-exposure terms (Bernstein et al. 2017; SCAMP) | CONSIDER: fit distortion across many frames (Fayde fits it per frame) | §5.5 |
@@ -55,7 +55,7 @@ geometric hashing with quads plus Bayesian verification), tetra3 (ESA's rewrite 
 | 5.2 | Fibonacci lattice (González 2010) / spherical spiral (Bauer 2000) | Keep for pattern fields (via cedar-solve) | §5.2 |
 | 5.3 | Rigorous epoch propagation (Butkevich & Lindegren 2014) | **ADOPT** the zero-parallax case; errors grow per axis, with no covariance | §5.1 |
 | 5.4 | UCAC4 error budget (Zacharias et al. 2013) | ADOPT: fixed-epoch index, query-time propagation | §5.1, §5.2 |
-| 5.5 | Relativistic aberration (Klioner 2003; SOFA/ERFA `ab`) | CONSIDER the SOFA/ERFA formulation (not built); aberration moves the field center and changes the scale, nothing else | §6.6 |
+| 5.5 | Relativistic aberration (Klioner 2003; SOFA/ERFA `ab`) | CONSIDER the SOFA/ERFA formulation (not built); over a field of about 1°, the main effects are a shift of the field center and a small change of scale | §6.6 |
 | 6.1 | Learned star-ID (SIGNN, WACV 2025; ICPRAM 2023; RPNet) | **SKIP** (not credible for production verification) | — |
 
 ---
@@ -128,9 +128,8 @@ The authors report robustness to non-star objects. The LOST open-source tracker
 ([docs](https://uwcubesat.github.io/lost/classlost_1_1GeometricVotingStarIdAlgorithm.html))
 notes "no statistical guarantees" on the wrong-answer rate.
 
-Verdict: CONSIDER as a hinted fallback (§5.3). Inside a hint cone with a tight scale prior, pair
-voting is cheap and degrades gracefully when the brightest sources are false. Fayde has no voting
-stage (§5.3); its log-odds test, with the hypothesis-count correction, would gate the votes.
+Verdict: CONSIDER (§5.3). Inside a hint cone with a tight scale prior, pair voting is cheap and
+degrades gracefully when the brightest sources are false. Fayde has no voting stage (§5.3).
 
 ### 1.4 Liebe triangle
 
@@ -158,10 +157,9 @@ last, when the search finds nothing.
 ### 1.6 Multi-Poles Algorithm (MPA)
 
 Schiattarella, Spiller & Curti, "A novel star identification technique robust to high presence of
-false objects: the Multi-Poles Algorithm", *Adv. Space Res.* 59(8), 2133–2147, 2017. Schiattarella,
-Spiller & Curti, "Star identification robust to angular rates and false objects with rolling shutter
-compensation", *Acta Astronautica*, 2020
-([preprint](https://iris.uniroma1.it/bitstream/11573/1349415/4/Schiattarella_preprint_star-identification_2020.pdf),
+false objects: the Multi-Poles Algorithm", *Adv. Space Res.* 59(8), 2133–2147, 2017.
+Schiattarella, Spiller & Curti, "Star identification robust to angular rates and false objects
+with rolling shutter compensation", *Acta Astronautica*, 2020 ([preprint][schiattarella-2020],
 **[full]** for the 2020 paper, which summarizes the 2017 one).
 
 Several "pole" stars are each tried as the center of a pair-distance pattern, in three phases:
@@ -172,8 +170,9 @@ to 66% at 486 false objects against 31 stars (stable attitude). MPA came second 
 challenge. The ESA-contest version's main improvement was **magnitude filtering**, which made the
 confirmation phase unnecessary.
 
-Verdict: CONSIDER, as evidence. The magnitude-filtering result is independent support for a
-photometric term in the verifier (entry 3.7). The algorithm itself adds nothing beyond 1.1 and 1.3.
+Verdict: CONSIDER, as evidence. The magnitude-filtering result supports photometric terms in
+verification (entry 3.7); Fayde's verifier compares no brightnesses (§5.4). The algorithm itself
+adds nothing beyond 1.1 and 1.3.
 
 ### 1.7 Non-dimensional star-ID
 
@@ -199,8 +198,8 @@ aimed at missing stars, false stars and *star trailing* in near-space conditions
 The authors claim a >14.3% better identification rate and >28.5% faster solving than the best
 existing methods, with field and on-orbit tests. The baselines were not visible in the abstract.
 
-Verdict: CONSIDER, as the same family as 1.3: attitude-space voting. If Fayde implements the hinted
-fallback, voting in the (roll, offset) space of 2-star seeds is the natural form.
+Verdict: CONSIDER, as the same family as 1.3: attitude-space voting. For 2-star seeds the natural
+voting space is (roll, offset). Fayde has no voting stage (§5.3).
 
 ### 1.9 Surveys and benchmarks
 
@@ -222,10 +221,10 @@ k-ID 9708, MPA 9703, **"Tetra" (the original hash-table approach behind tetra3) 
 others from 9605 down. So a hash-table matcher is within about 0.4% of the best on a
 false-star-heavy benchmark.
 
-Verdict: CONSIDER. The Kelvins scenes are synthetic, public and false-star heavy, which suits a
-reproducible regression test of the pattern-hash and seed matchers. LOST
-([GitHub](https://github.com/uwcubesat/lost)) implements Pyramid, geometric voting and tetra-style
-matchers, an independent baseline.
+Verdict: CONSIDER. Kelvins is a published external benchmark: synthetic, public and heavy in false
+stars. Fayde's validation is described in §9 and does not use it. LOST
+([GitHub](https://github.com/uwcubesat/lost)) implements Pyramid, geometric voting and
+tetra-style matchers.
 
 ---
 
@@ -316,9 +315,8 @@ methods for trails longer than about 10 px (Pan-STARRS1).
 
 Verdict: ADOPT the trail-model fit. Fayde's detector measures a shared trail length, angle and
 width, fits each trail with them held fixed, and reports errors along and across it
-(streak-detection §4.3). The solver takes one isotropic error per source (§6.3); errors that are
-narrow across the trail and wide along it, and endpoints, would need a change to the input contract
-and the verifier.
+(streak-detection §4.3). The solver takes one isotropic error per source and no endpoints (§6.3),
+so it does not use the two directional errors separately.
 
 ### 2.5 Rolling-shutter streaks
 
@@ -341,8 +339,7 @@ Astrometry24.NET is a commercial cloud service that fits streak profiles and sol
 at non-sidereal rates. The paper describes the architecture and accuracy campaigns but gives
 little detail on the matching algorithm.
 
-Verdict: SKIP. Nothing to port. It could serve as an external accuracy cross-check if real frames
-were ever run through it.
+Verdict: SKIP. Nothing to port.
 
 ---
 
@@ -359,17 +356,15 @@ succeeds 6.3% of the time, a 2-star seed 25%, and a 1-star seed 50%. At *w* = 0.
 0.8%, 9% and 30%. For a source list of 30–60 entries with many false detections, this ratio
 matters more than any detail of hash design.
 
-Verdict: ADOPT (§5.3). When priors fix scale (and parity), the hinted path should seed from 2-star
-pairs (entry 1.1). Single-star seeds, when roll is also known, would be the next step: each
-image–catalog pairing proposes a translation, and the translations vote (not built). The pattern
-hash remains the blind and weak-prior path.
+Verdict: ADOPT (§5.3). With a pointing and a tight scale prior, Fayde seeds from 2-star pairs
+(entry 1.1), trying both parities when the parity is unknown. Loose-prior and blind searches use
+its 4-star edge-ratio hash. With roll also known, a single image–catalog pairing fixes a
+translation, and such translations can vote; Fayde has no single-star stage.
 
 ### 3.2 PROSAC
 
 Chum & Matas, "Matching with PROSAC – progressive sample consensus", CVPR 2005,
-doi:10.1109/CVPR.2005.221
-([PDF](https://dspace.cvut.cz/bitstream/10467/9496/1/2005-Matching-with-PROSAC-progressive-sample-consensus.pdf)).
-**[abstract]**, plus reviews.
+doi:10.1109/CVPR.2005.221 ([PDF][prosac-pdf]). **[abstract]**, plus reviews.
 
 PROSAC samples hypotheses from a progressively growing set of the top-ranked correspondences
 rather than uniformly, which is still correct in the limit. The gain depends entirely on how well
@@ -399,8 +394,10 @@ transform from two stars, ignoring trail rate and distortion, can leave a true m
 threshold. Fayde's flow (§5.4):
 
 1. A cheap pre-filter.
-2. If it passes, a weighted refit on its matches (similarity → TAN).
-3. Re-match, then compute the log-odds on the **refined** model.
+2. If it passes, re-matching at 12, 6 and 3 px, using the larger of that radius and each
+   source's 3σ error. Each refit needs four non-truncated matches. It fits an unweighted
+   similarity with four to seven matches and a weighted linear TAN from eight.
+3. The log-odds on the **refined** model.
 
 astrometry.net does a version of this ("tweak" during verification).
 
@@ -455,16 +452,10 @@ magnitude filtering was the main improvement for their contest entry. A brightne
 method ([Sensors 2014](https://dx.doi.org/10.3390/s141018498), **[abstract]**) reports speed gains
 from brightness ordering.
 
-Verdict: CONSIDER (not built: the verifier does not compare brightnesses, §5.4). The literature and
-this regime suggest the following:
-
-- Fit the zero point robustly.
-- Use a **heavy-tailed** (Student-t) magnitude residual, because UCAC4 `magm` against an
-  unfiltered or wide band, trail photometry, saturation and blends all produce outliers.
-- Weight the magnitude term well below the positional term until it has been calibrated on a
-  corpus of real frames.
-
-The magnitude term is a second discriminator, not a primary one.
+Verdict: CONSIDER (not built). Fayde's source-list search uses flux only to rank sources (§5.0).
+The verifier scores positional agreement and the applicable priors, and does not compare
+brightnesses (§5.4). In this regime magnitude residuals have heavy tails: UCAC4 `magm` against an
+unfiltered or wide band, trail photometry, saturation and blends all produce outliers.
 
 ---
 
@@ -487,9 +478,10 @@ Mortari).
 
 Verdict: SKIP QUEST/ESOQ and SVD. At 30–60 stars, speed is irrelevant, and none of these solvers
 handles anisotropic weights. Fayde's pair seeds use the closed-form two-point similarity in the
-tangent plane (entry 3.1), once for each allowed parity; pattern seeds fit a similarity to all four
-stars. The one that verifies is kept. The weighted TAN least-squares fit follows, with one weight
-per matched pair.
+tangent plane (entry 3.1), once for each allowed parity; pattern seeds fit a similarity to all
+four stars. A seed must pass local refitting and verification to reach the final weighted fit,
+which uses one weight per matched pair and can include SIP. The first solution that passes the
+final checks is kept.
 
 ### 4.2 Distortion representation: SIP vs TPV vs Zernike
 
@@ -517,11 +509,10 @@ The astrometric model is split into a *persistent* instrument component (optics,
 once from many exposures, and a *per-exposure* component, kept low-order. DECam reaches 3–6 mas
 per exposure this way.
 
-Verdict: CONSIDER. With 30–60 stars per frame, many of them trailed with large along-trail errors, a
-per-frame SIP order 3 (14 free coefficients on top of 6 linear ones) is at serious risk of
-overfitting. A persistent SIP fitted across solved frames could live in the instrument profile,
-leaving each frame only the linear terms and a low-order correction. Fayde fits SIP per frame and
-guards the order with held-out cells (§5.5); its profile holds no distortion.
+Verdict: CONSIDER. With 30–60 stars per frame, many of them trailed with large along-trail errors,
+a per-frame SIP order 3 (14 free coefficients on top of 6 linear ones) risks overfitting. Fayde
+fits SIP per frame, selects the order by BIC and checks it on held-out cells of the frame (§5.5).
+Its instrument profile holds no distortion.
 
 ### 4.4 Model selection and covariance
 
@@ -565,8 +556,7 @@ for star selection is a sound combination. No change.
 
 Butkevich & Lindegren, "Rigorous treatment of barycentric stellar motion", *A&A* 570, A62, 2014
 ([arXiv:1407.4664](https://arxiv.org/abs/1407.4664), **[abstract]**). The same formulae appear in
-the [Gaia DR3
-documentation](https://gea.esac.esa.int/archive/documentation/GDR3/Data_processing/chap_cu3ast/sec_cu3ast_intro/ssec_cu3ast_intro_tansforms.html).
+the [Gaia DR3 documentation][gaia-dr3-transforms].
 
 The paper gives closed-form propagation of all six astrometric parameters between epochs,
 reversible, with a full **covariance** transformation.
@@ -611,10 +601,9 @@ For a telescope in low Earth orbit, β = |v_annual + v_orbital|/c is at most abo
 effect across a 1° field is a scale change of order β, at most about 0.2″ at the field edge,
 about 0.07 px.
 
-Verdict: CONSIDER ERFA's `ab` formulation (§6.6). At this FOV, aberration affects only CRVAL and the
-plate scale, so matching and verification can safely ignore it, and observer state would be an
-output-accuracy input, never a solve-rate input. Fayde takes no observer state and applies no
-aberration.
+Verdict: CONSIDER ERFA's `ab` formulation (§6.6). Over a field of about 1°, the main effects are
+a shift in the field center and a small change in scale. Fayde takes no observer state and applies
+no aberration correction.
 
 ### 5.6 Index compression
 
@@ -627,11 +616,10 @@ edge in each slot; Fayde stores the edge as `f32`) for Fayde's scale. Index size
 ## 6. Learned / ML star identification
 
 Hepburn-Dickins, Jones, Edwards, Morgan & Bell, "SIGNN – star identification using graph neural
-networks", WACV 2025 ([CVF
-page](https://openaccess.thecvf.com/content/WACV2025/html/Hepburn-Dickins_SIGNN_-_Star_Identification_using_Graph_Neural_Networks_WACV_2025_paper.html),
-**[abstract]**). Hepburn-Dickins & Edwards, "Noise robustness of data-driven star classification",
-ICPRAM 2023 ([PDF](https://scitepress.org/publishedPapers/2023/118040/pdf/index.html), **[full]**).
-RPNet (Xu et al. 2019), 1-D CNN classifiers (Yang et al. 2022), and Wang et al., *Sensors* 2021
+networks", WACV 2025 ([CVF page][signn-cvf], **[abstract]**). Hepburn-Dickins & Edwards, "Noise
+robustness of data-driven star classification", ICPRAM 2023
+([PDF](https://scitepress.org/publishedPapers/2023/118040/pdf/index.html), **[full]**). RPNet
+(Xu et al. 2019), 1-D CNN classifiers (Yang et al. 2022), and Wang et al., *Sensors* 2021
 (**[secondary]**).
 
 SIGNN is a graph-attention network over a Hipparcos star graph with edges below 3°.
@@ -736,7 +724,7 @@ out during the survey and are not from a source.
 | Source | Idea | Numbers | Verdict |
 |---|---|---|---|
 | Danescu & Turcu 2026, *Sensors* 26(5), 1628, doi:10.3390/s26051628 **[full]** | LoG filter, top 5% of pixels, connected components, second moments; components with eccentricity over 0.65 vote; the frame's trail is the median direction and median major-axis length; template = 1 px line ⊛ Gaussian | astrometry.net solved 39 of 40 frames after filtering with the template, 15 of 40 before; under 1 s for 1536 × 1024; fails when trails reach about 12% of the frame width | ADOPT: cheap, deterministic, the median ignores a satellite or cosmic rays |
-| Lévesque 2011, AMOS poster **[abstract]** | Track-rate frames: trail direction from the Radon transform of the Fourier modulus; length next; an iterative matched filter; star trails measured before satellites are sought | none obtained | CONSIDER as the segmentation-free check |
+| Lévesque 2011, AMOS poster **[abstract]** | Track-rate frames: trail direction from the Radon transform of the Fourier modulus; length next; an iterative matched filter; star trails measured before satellites are sought | none obtained | CONSIDER; Fayde checks the component estimate with a pixel-pair autocovariance. The first census samples anchors from the image, the cleaned retry from selected components (streak-detection §4.1) |
 | Li, Zhang, Yao & Sun 2013, *Opt. Precision Eng.* 21(10), 2656, doi:10.3788/OPE.20132110.2656 **[abstract]** | Direction from PCA of the binarized cepstrum; length from the minima of the spectrum's Radon profile along it | 0.14° and 0.27 px on natural images | CONSIDER for refining long trails |
 | Cannon 1976, *IEEE TASSP* 24(1), 58; Moghaddam & Jamzad 2007, *EURASIP JASP* 068985; Oliveira, Figueiredo & Bioucas-Dias 2014, *IEEE TIP* 23(1), 466 **[abstract]** | Blur kernel from the cepstrum or the Radon transform of the spectrum | natural images only | SKIP as primary: noise-sensitive, not tested on star fields |
 | Sun, Xing, You & Wei 2013, *Opt. Express* 21, 20096 **[abstract]**; Hou et al. 2021, *Math. Probl. Eng.* 8819277 **[abstract]** | Star-tracker smear direction and length from image derivatives, bispectrum or the spectrum's Radon profile | not obtained | CONSIDER |
@@ -768,7 +756,7 @@ help with long trails.
 |---|---|---|---|
 | Bouquillon et al. 2017, *A&A* 606, A27, arXiv:1707.01447 **[full]**, main sections | Erf model (Vereš et al. 2012 with a sign corrected); Cramér–Rao bounds along (U) and across (V) the trail | background-limited, `L ≥ 2 FWHM`: `Var_U ∝ L̄²`, `Var_V ∝ L̄² / (√π·L̄ − 1)`, `L̄ = L / 2σ`; source-limited: `Var_U ≈ 1.11·(σ²/F)·L̄`, `Var_V = σ²/F`; unweighted least squares about 30% above the bound across | ADOPT as the error model and the benchmark |
 | Blake et al. 2026, "DebrisWatch II", *J. Astronaut. Sci.*, doi:10.1007/s40295-026-00602-1, arXiv:2605.27516 **[full]**, pipeline section | Gaussian across, a difference of arctangents with tilt terms along; candidates pre-filtered by expected angle and length; a trail is a blend when its fitted centroid departs from the detection's | median offset from about 2″ to under 0.3 px | CONSIDER the tilt and the blend test (not built; Fayde refits neighbors instead) |
-| Kouprianov 2008, *Adv. Space Res.* 41, 1029 **[abstract]** | Trailed reference stars limit GEO astrometry; jitter and extinction along the trail are common to the frame, so one empirical profile is fitted to every star | | CONSIDER |
+| Kouprianov 2008, *Adv. Space Res.* 41, 1029 **[abstract]** | Trailed reference stars limit GEO astrometry; jitter and extinction along the trail are common to the frame, so one empirical profile is fitted to every star | | CONSIDER for straight trails, which Fayde fits with a uniform segment; its empirical kernel serves curved paths (streak-detection §8) |
 | Fraser et al. 2016, "TRIPPy", *AJ* 151, 158, arXiv:1604.00031 **[abstract]** | Moffat ⊛ line PSF with a look-up table; "pill" aperture | aperture corrections to about 10 mmag | CONSIDER the pill aperture for fluxes |
 | Yan, Jiang & Zhang 2016, *Opt. Express* 24, 5961 **[abstract]**; Wei, Tan, Li & Zhang 2014, *Sensors* 14, 4914 **[full]**, partial | Star-tracker smeared-spot models; the peak pixel holds about `0.264/l` of the flux for trails over 9 px | | CONSIDER; shows why peak thresholds fail on trails |
 | Zhang, Quan & Guo 2012, *Sensors* 12, 6712 **[full]**; Mu et al. 2019, *Sensors* 19, 4127; Wang et al. 2018, *Sensors* 18, 2662 | Blur kernel from a gyro, then deconvolution | | SKIP: need the rate as input |
@@ -787,8 +775,8 @@ parameters does worse.
 | Source | What it does | Numbers | Verdict |
 |---|---|---|---|
 | Sharma et al. 2023, "Astreaks", *MNRAS*, arXiv:2306.16519 **[full]** | Template of points 1 px apart ⊛ Gaussian, rotated; angle checked against the tracking; streaks within `L/2` of the edge discarded; stars re-rendered as points for astrometry.net | 371 images, all solved, O − C 0.52″; minutes per image; target found by hand | SKIP the discard rule; Fayde flags edge trails and fits their visible pixels (streak-detection §4.6) |
-| Danescu & Turcu 2026 (entry 8.1) | Target as a round component in a median stack of 3 to 7 frames; RANSAC on position against time | | multi-frame; noted for sequence mode |
-| Spiller & Curti, *Acta Astronautica*, doi:10.1016/j.actaastro.2020.11.043 **[abstract]** | Under rotation, star trails are arcs; rate from chords | rate within 1% at 1 to 5°/s | SKIP unless trails curve |
+| Danescu & Turcu 2026 (entry 8.1) | Target as a round component in a median stack of 3 to 7 frames; RANSAC on position against time | | SKIP for one frame |
+| Spiller & Curti, *Acta Astronautica*, doi:10.1016/j.actaastro.2020.11.043 **[abstract]** | Under rotation, star trails are arcs; rate from chords | rate within 1% at 1 to 5°/s | SKIP; curved paths use an empirical kernel (streak-detection §8) |
 | Samadzadegan & Alidoost 2013, *ISPRS Archives* XL-1/W3, 25 **[abstract]** | FFT-based streak features | under 5″ in simulation | SKIP |
 
 ### 8.5 Faint streaks: line integrals
@@ -820,7 +808,7 @@ parameters does worse.
 | Lezama, Morel, Randall & von Gioi 2015 (entry 7.4) **[abstract]** | A-contrario alignment of points, aware of local density | CONSIDER for dotted (tumbling) tracks |
 | Killick, Fearnhead & Eckley 2012, *JASA* 107(500), 1590, arXiv:1101.1438 **[abstract]** | Exact penalized changepoint search; linear time under conditions on the changepoints, not in the worst case | CONSIDER for cutting a line's profile into on and off |
 | Adler & Taylor 2007, *Random Fields and Geometry*, Springer **[secondary]** | Density of maxima of a smooth stationary Gaussian field above a high level `u`: `(√det Λ / 2π)·u·φ(u)`, `Λ` the covariance of the gradient | ADOPT for the aimed filter's threshold, with `Λ` from the model profiles |
-| Self & Liang 1987, *JASA* 82, 605; Chernoff 1954; Davies 1987, *Biometrika* 74(1), 33 **[secondary]** | Likelihood ratios on a parameter boundary are a mixture of χ²; with a parameter undefined under the null, no standard distribution, and the usual BIC approximation is unjustified | CONSIDER the consequence: calibrate point against segment by simulation (Fayde's ratio is not calibrated) |
+| Self & Liang 1987, *JASA* 82, 605; Chernoff 1954; Davies 1987, *Biometrika* 74(1), 33 **[secondary]** | Likelihood ratios on a parameter boundary are a mixture of χ²; with a parameter undefined under the null, no standard distribution, and the usual BIC approximation is unjustified | CONSIDER the consequence: χ² and BIC do not calibrate point against segment; Fayde's ratio is not calibrated (streak-detection §4.4) |
 | Toldo & Fusiello 2008 (J-linkage); Magri & Fusiello 2014 (T-linkage); Barath & Matas 2019 (Progressive-X) **[abstract]** | Multi-model robust fitting | SKIP: randomized, or quadratic in points |
 
 ### 8.7 Line-segment detectors from computer vision
@@ -829,7 +817,7 @@ parameters does worse.
 |---|---|---|
 | LSD (von Gioi et al. 2010) | 36.5 ms for 640 × 480 | SKIP as a detector (entry 8.6) |
 | EDLines, Akinlar & Topal 2011, *Pattern Recognit. Lett.* 32(13), 1633 **[abstract]** | 7.6 ms for 640 × 480 | SKIP: gradient thresholds |
-| ELSED, Suárez, Buenaposada & Baumela 2022, *Pattern Recognit.* 127, 108619, arXiv:2108.03144 **[full]** | 5.4 ms for 640 × 480, about 17 ms per megapixel | SKIP as a detector; its gap jumping is worth copying into the tracer |
+| ELSED, Suárez, Buenaposada & Baumela 2022, *Pattern Recognit.* 127, 108619, arXiv:2108.03144 **[full]** | 5.4 ms for 640 × 480, about 17 ms per megapixel | SKIP as a detector; in each direction Fayde's tracer allows a gap of 8 steps plus one per 10 points traced, up to 30 steps (detection §3.7) |
 | MCMLSD, Almazàn, Tal, Qian & Elder 2017, CVPR, 2031 **[abstract]** | about 4.7 s for 640 × 480 | CONSIDER the structure: find the line globally, then cut it in one dimension |
 | CannyLines, Lu, Yao, Li & Li 2015, ICIP, 507 **[abstract]** | | SKIP: edges in man-made scenes |
 
@@ -839,3 +827,8 @@ normal matrix, with Bouquillon et al.'s bounds as a comparison (both built: stre
 CONSIDER multiscale line sums with an a-contrario threshold for faint streaks (not built). The
 parts are known; no surveyed pipeline combines them in one frame. Detection takes a median 40 ms on
 Fayde's frames in trails mode (streak-detection §7).
+
+[schiattarella-2020]: https://iris.uniroma1.it/bitstream/11573/1349415/4/Schiattarella_preprint_star-identification_2020.pdf
+[prosac-pdf]: https://dspace.cvut.cz/bitstream/10467/9496/1/2005-Matching-with-PROSAC-progressive-sample-consensus.pdf
+[gaia-dr3-transforms]: https://gea.esac.esa.int/archive/documentation/GDR3/Data_processing/chap_cu3ast/sec_cu3ast_intro/ssec_cu3ast_intro_tansforms.html
+[signn-cvf]: https://openaccess.thecvf.com/content/WACV2025/html/Hepburn-Dickins_SIGNN_-_Star_Identification_using_Graph_Neural_Networks_WACV_2025_paper.html
