@@ -253,7 +253,7 @@ mod tests {
         let (fine, _) = sample_index(1_000);
         let tol = 0.02;
         assert!(KeyWindow::new(&shape.ratios, tol, 50).len() < coarse.meta().table_size as u64);
-        assert!(KeyWindow::new(&shape.ratios, tol, 1_000).len() > 100_000_000);
+        assert!(KeyWindow::new(&shape.ratios, tol, 1_000).len() > 90_000_000);
         let matches = coarse.lookup(&shape, tol, None);
         assert_eq!(matches.len(), 2);
         assert_eq!(matches[0].stars, [0, 1, 2, 3]);

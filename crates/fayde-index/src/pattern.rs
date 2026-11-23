@@ -108,11 +108,32 @@ impl KeyWindow {
         }
     }
 
+    /// The number of keys that [`Self::keys`] lists.
     pub(crate) fn len(&self) -> u64 {
-        self.bounds
-            .iter()
-            .map(|&(lo, hi)| hi.checked_sub(lo).map_or(0, |d| d + 1))
-            .product()
+        if self.bounds.iter().any(|&(lo, hi)| lo > hi) {
+            return 0;
+        }
+        // `upto[j]` counts the non-decreasing digit prefixes, within the bounds so far, whose last
+        // digit is at most `start + j`.
+        let (lo, hi) = self.bounds[0];
+        let mut start = lo;
+        let mut upto: Vec<u64> = (1..=hi - lo + 1).collect();
+        for &(lo, hi) in &self.bounds[1..] {
+            let mut total = 0u64;
+            let next = (lo..=hi)
+                .map(|v| {
+                    let ending_below = match v.checked_sub(start) {
+                        Some(j) => upto[(j as usize).min(upto.len() - 1)],
+                        None => 0,
+                    };
+                    total = total.saturating_add(ending_below);
+                    total
+                })
+                .collect();
+            start = lo;
+            upto = next;
+        }
+        upto.last().copied().unwrap_or(0)
     }
 
     pub(crate) fn contains(&self, ratios: &[f64; 5]) -> bool {
@@ -126,22 +147,35 @@ impl KeyWindow {
         self.digits().map(|digits| pack_key(digits, self.bins))
     }
 
+    /// The digits of each key in the window whose digits never decrease, in increasing key order.
+    ///
+    /// A shape's ratios are sorted and [`bin`] never decreases, so no stored key has a digit
+    /// smaller than the one before it. Listing only those keys leaves lookups unchanged and skips
+    /// probing for keys that no pattern has.
     fn digits(&self) -> impl Iterator<Item = [u64; 5]> + '_ {
-        let mut next = self
-            .bounds
+        let mut lows = self.bounds.map(|(lo, _)| lo);
+        for i in 1..5 {
+            lows[i] = lows[i].max(lows[i - 1]);
+        }
+        let mut next = lows
             .iter()
-            .all(|&(lo, hi)| lo <= hi)
-            .then(|| self.bounds.map(|(lo, _)| lo));
+            .zip(&self.bounds)
+            .all(|(&low, &(_, hi))| low <= hi)
+            .then_some(lows);
         std::iter::from_fn(move || {
             let digits = next.take()?;
             let mut following = digits;
-            for (digit, &(lo, hi)) in following.iter_mut().zip(&self.bounds) {
-                if *digit < hi {
-                    *digit += 1;
+            for i in 0..5 {
+                let limit = match following.get(i + 1) {
+                    Some(&above) => self.bounds[i].1.min(above),
+                    None => self.bounds[i].1,
+                };
+                if following[i] < limit {
+                    following[i] += 1;
+                    following[..i].copy_from_slice(&lows[..i]);
                     next = Some(following);
                     break;
                 }
-                *digit = lo;
             }
             Some(digits)
         })
@@ -302,6 +336,76 @@ mod tests {
     fn unit(ra: f64, dec: f64) -> [f64; 3] {
         let (ra, dec) = (ra.to_radians(), dec.to_radians());
         [dec.pcos() * ra.pcos(), dec.pcos() * ra.psin(), dec.psin()]
+    }
+
+    /// Uniform numbers in [0, 1) from a fixed xorshift sequence.
+    fn uniform(seed: u64) -> impl FnMut() -> f64 {
+        let mut s = seed;
+        move || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        }
+    }
+
+    fn unpack(key: u64, bins: u32) -> [u64; 5] {
+        let mut rest = key;
+        [0; 5].map(|_| {
+            let digit = rest % u64::from(bins);
+            rest /= u64::from(bins);
+            digit
+        })
+    }
+
+    #[test]
+    fn a_window_lists_the_non_decreasing_keys_of_its_bounds_in_order() {
+        let mut next = uniform(0x2545_F491_4F6C_DD1D);
+        for case in 0..1_200 {
+            let bins = [3, 7, 50, 120][case % 4];
+            let mut ratios = [0.0; 5].map(|_| next());
+            if case % 3 != 0 {
+                ratios.sort_by(f64::total_cmp);
+            }
+            let window = KeyWindow::new(&ratios, 0.002 + 0.03 * next(), bins);
+            let b = window.bounds;
+            let mut expected = Vec::new();
+            for d4 in b[4].0..=b[4].1 {
+                for d3 in b[3].0..=b[3].1 {
+                    for d2 in b[2].0..=b[2].1 {
+                        for d1 in b[1].0..=b[1].1 {
+                            for d0 in b[0].0..=b[0].1 {
+                                let digits = [d0, d1, d2, d3, d4];
+                                if digits.windows(2).all(|p| p[0] <= p[1]) {
+                                    expected.push(pack_key(digits, bins));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assert_eq!(window.keys().collect::<Vec<_>>(), expected, "case {case}");
+            assert_eq!(window.len(), expected.len() as u64, "case {case}");
+        }
+    }
+
+    #[test]
+    fn stored_keys_never_decrease_and_lie_in_their_own_window() {
+        let mut next = uniform(0x9E37_79B9_7F4A_7C15);
+        for _ in 0..500 {
+            let (ra, dec) = (360.0 * next(), 170.0 * next() - 85.0);
+            let points = [0; 4].map(|_| unit(ra + 2.0 * next(), dec + 2.0 * next()));
+            let (shape, _) = shape_of(&points, angle);
+            for bins in [7, 50, 1_000, MAX_BINS] {
+                let k = key(&shape.ratios, bins);
+                assert!(unpack(k, bins).windows(2).all(|p| p[0] <= p[1]));
+                if bins <= 1_000 {
+                    assert!(KeyWindow::new(&shape.ratios, 0.002, bins)
+                        .keys()
+                        .any(|w| w == k));
+                }
+            }
+        }
     }
 
     #[test]
