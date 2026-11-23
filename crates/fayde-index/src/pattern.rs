@@ -232,27 +232,101 @@ impl Slot {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+/// Bytes of one slot in an index file: four star numbers (u32), the key check (u16) and the
+/// largest edge (f32), little-endian.
+pub(crate) const SLOT_BYTES: usize = 22;
+
+pub(crate) fn decode_slot(b: &[u8; SLOT_BYTES]) -> Slot {
+    let word = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+    Slot {
+        stars: [word(0), word(4), word(8), word(12)],
+        check: u16::from_le_bytes([b[16], b[17]]),
+        largest: f32::from_le_bytes([b[18], b[19], b[20], b[21]]),
+    }
+}
+
+#[derive(Clone)]
+enum Slots {
+    Owned(Vec<Slot>),
+    Mapped(crate::map::SlotBytes),
+}
+
+/// The hash table of patterns. A table built in memory or read with [`crate::Index::read`] holds
+/// its slots; a table opened with [`crate::Index::open`] reads them from the mapped index file.
+#[derive(Clone)]
 pub struct PatternTable {
-    slots: Vec<Slot>,
+    slots: Slots,
     len: usize,
+}
+
+impl std::fmt::Debug for PatternTable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PatternTable")
+            .field("slot_count", &self.slot_count())
+            .field("len", &self.len)
+            .field("mapped", &matches!(self.slots, Slots::Mapped(_)))
+            .finish()
+    }
+}
+
+impl PartialEq for PatternTable {
+    fn eq(&self, other: &Self) -> bool {
+        self.len == other.len
+            && self.slot_count() == other.slot_count()
+            && self.slots().eq(other.slots())
+    }
 }
 
 impl PatternTable {
     pub fn for_patterns(n: usize) -> Self {
         Self {
-            slots: vec![Slot::EMPTY; next_prime(3 * n.max(1) + 1)],
+            slots: Slots::Owned(vec![Slot::EMPTY; next_prime(3 * n.max(1) + 1)]),
             len: 0,
         }
     }
 
     pub fn from_slots(slots: Vec<Slot>) -> Self {
         let len = slots.iter().filter(|s| !s.is_empty()).count();
-        Self { slots, len }
+        Self {
+            slots: Slots::Owned(slots),
+            len,
+        }
     }
 
-    pub fn slots(&self) -> &[Slot] {
-        &self.slots
+    /// `len` is the number of filled slots that the index metadata states; it is not counted.
+    pub(crate) fn mapped(bytes: crate::map::SlotBytes, len: usize) -> Self {
+        Self {
+            slots: Slots::Mapped(bytes),
+            len,
+        }
+    }
+
+    pub(crate) fn mapped_bytes(&self) -> Option<&crate::map::SlotBytes> {
+        match &self.slots {
+            Slots::Mapped(m) => Some(m),
+            Slots::Owned(_) => None,
+        }
+    }
+
+    /// The number of slots, filled and empty.
+    pub fn slot_count(&self) -> usize {
+        match &self.slots {
+            Slots::Owned(v) => v.len(),
+            Slots::Mapped(m) => m.count(),
+        }
+    }
+
+    /// Slot `i`. Panics when `i` is not below [`Self::slot_count`].
+    pub fn slot(&self, i: usize) -> Slot {
+        match &self.slots {
+            Slots::Owned(v) => v[i],
+            Slots::Mapped(m) => decode_slot(m.slot(i)),
+        }
+    }
+
+    /// Every slot in table order, filled and empty.
+    pub fn slots(&self) -> impl Iterator<Item = Slot> + '_ {
+        (0..self.slot_count()).map(move |i| self.slot(i))
     }
 
     pub fn len(&self) -> usize {
@@ -263,14 +337,18 @@ impl PatternTable {
         self.len == 0
     }
 
+    /// Panics on a table opened from a file, which is read-only.
     pub fn insert(&mut self, key: u64, stars: [u32; 4], largest: f64) {
-        assert!(self.len < self.slots.len(), "pattern table full");
-        let size = self.slots.len();
+        let Slots::Owned(slots) = &mut self.slots else {
+            panic!("a pattern table opened from a file is read-only");
+        };
+        assert!(self.len < slots.len(), "pattern table full");
+        let size = slots.len();
         let mut i = home(key, size);
-        while !self.slots[i].is_empty() {
+        while !slots[i].is_empty() {
             i = (i + 1) % size;
         }
-        self.slots[i] = Slot {
+        slots[i] = Slot {
             stars,
             check: key_check(key),
             largest: largest as f32,
@@ -278,16 +356,16 @@ impl PatternTable {
         self.len += 1;
     }
 
-    pub fn probe(&self, key: u64) -> impl Iterator<Item = &Slot> + '_ {
+    pub fn probe(&self, key: u64) -> impl Iterator<Item = Slot> + '_ {
         let check = key_check(key);
         self.probe_chain(key).filter(move |s| s.check == check)
     }
 
-    pub(crate) fn probe_chain(&self, key: u64) -> impl Iterator<Item = &Slot> + '_ {
-        let size = self.slots.len();
+    pub(crate) fn probe_chain(&self, key: u64) -> impl Iterator<Item = Slot> + '_ {
+        let size = self.slot_count();
         let start = if size == 0 { 0 } else { home(key, size) };
         (0..size)
-            .map(move |k| &self.slots[(start + k) % size])
+            .map(move |k| self.slot((start + k) % size))
             .take_while(|s| !s.is_empty())
     }
 }

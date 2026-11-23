@@ -63,31 +63,52 @@ the build results:
 
 ## Plan for memory
 
-Fayde loads the entire index into memory. On an otherwise idle 64-bit Arm computer,
-`fayde index info` loaded each recommended index with these results:
+Opening an index reads its metadata and star table and maps its pattern table into memory
+without reading it. Solves read the parts of the table that their lookups reach, and the
+operating system keeps those parts in its file cache, where every process that opens the same
+file shares them.
 
-| Index | Load time | Peak memory |
+On an otherwise idle 20-core 64-bit Arm Linux computer with 128 GB of memory, `fayde index info`
+opened each recommended index, not yet in the file cache, with these results:
+
+| Index | Open time | Memory after opening |
 |---|---:|---:|
-| `allsky-1.0.fidx` | 48 s | 18.3 GB |
-| `allsky-1.3.fidx` | 27 s | 10.9 GB |
+| `allsky-1.0.fidx` | 0.17 s | 66 MB |
+| `allsky-1.3.fidx` | 0.18 s | 66 MB |
 
-The `fayde` command loads the index each time that it runs. To solve many frames, use the
-Python package and reuse one `fayde.Solver`, which loads the index once.
+The file cache grows as solves read the table. In the first minute of a run of real frames with
+pointing from the frame header and both indexes, the process read 14.1 GB of the 27.4 GB in the
+two files. Two such runs at the same time shared those pages, and each process held 0.25 GB of
+memory of its own.
+
+For the fastest solves, leave enough free memory to cache every index that you use. If memory is
+short, the operating system drops cached pages, and a later lookup that needs them reads them
+from disk again.
+
+To replace an index that a running process uses, write the new file under another name and
+rename it over the old one, as `fayde index build -o` does. If another program truncates the
+file in place, for example `cp` over it, a running process that reads the lost part stops with
+a bus error.
 
 ## Check a content hash
 
 Each index has a content hash, a 64-bit checksum that covers its stars, patterns, and build
-options. Fayde uses the hash to identify the index that produced a solution and detect file
-damage. The hash isn't a cryptographic signature. Fayde records each index's hash in the
+options. Fayde uses the hash to identify the index that produced a solution. The hash isn't a
+cryptographic signature. Fayde records each index's hash in the
 `identity.indexes[].content_hash` field of the solve report.
 
-To compare your index with the expected hash, follow these steps:
+Opening an index doesn't check the hash, because that reads the whole file. To check that a file
+isn't damaged and compare it with the expected hash, follow these steps:
 
-1. Print the index metadata:
+1. Read the whole file and check its hash:
 
    ```bash
-   fayde index info allsky-1.0.fidx
+   fayde index info allsky-1.0.fidx --verify
    ```
+
+   The check took 43 s for `allsky-1.0.fidx` and 26 s for `allsky-1.3.fidx` on the computer
+   described in [Plan for memory](#plan-for-memory). If the file is damaged, the command prints
+   an error. Otherwise the output includes `"verified": true`.
 
 2. Compare the `content_hash` field in the output with the following table.
 

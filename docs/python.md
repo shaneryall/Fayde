@@ -4,7 +4,7 @@ To install the package, see [Install the Python package](install.md#install-the-
 For a complete example that you can run in Google Colab or Jupyter, see the tutorial
 [Solve a star field with Fayde](tutorials/solve-a-star-field.ipynb).
 
-To open the catalog and load the indexes only once, reuse one solver for every frame. To
+To open the catalog and the indexes only once, reuse one solver for every frame. To
 find the stars in an image and solve it, create the solver and call `solve_image`:
 
 ```python

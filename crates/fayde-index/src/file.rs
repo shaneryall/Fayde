@@ -3,9 +3,12 @@
 //! The file holds the magic `FAYDEIDX`, the format version, the metadata as JSON, the star table,
 //! the pattern-table slots and, last, the 64-bit FNV-1a hash of Fowler, Noll and Vo (Noll et al.
 //! 2026, RFC 9923) over everything before it. Binary numbers are little-endian. A file is written
-//! to a temporary file beside the target and renamed into place. Reading checks the hash before
-//! parsing and accepts format versions 1 and 2; version 1 has no pattern flag, so every star is
-//! read as a pattern star.
+//! to a temporary file beside the target and renamed into place. Format versions 1 and 2 are
+//! read; version 1 has no pattern flag, so every star is read as a pattern star.
+//!
+//! [`Index::read`] checks the hash, then copies the whole file into memory. [`Index::open`] reads
+//! the metadata and star table, checks that the file is exactly as long as they say, and maps
+//! the slots in place; [`Index::verify`] then checks the hash and every slot on request.
 
 use std::{
     fmt,
@@ -14,12 +17,12 @@ use std::{
 };
 
 use crate::{
-    pattern::{PatternTable, Slot},
+    map::{MappedFile, SlotBytes},
+    pattern::{decode_slot, PatternTable, SLOT_BYTES},
     Index, IndexMeta, IndexStar, FORMAT_VERSION,
 };
 
 const MAGIC: &[u8; 8] = b"FAYDEIDX";
-const SLOT_BYTES: usize = 22;
 const CHUNK: usize = 1 << 16;
 const FILE_BUFFER: usize = 1 << 20;
 
@@ -83,7 +86,7 @@ fn emit<E>(index: &Index, mut sink: impl FnMut(&[u8]) -> Result<(), E>) -> Resul
             b.clear();
         }
     }
-    b.extend((index.table.slots().len() as u64).to_le_bytes());
+    b.extend((index.table.slot_count() as u64).to_le_bytes());
     for s in index.table.slots() {
         for id in s.stars {
             b.extend(id.to_le_bytes());
@@ -145,7 +148,14 @@ impl<R: Read> Input<R> {
     }
 }
 
-fn parse<R: Read>(r: &mut Input<R>, content_hash: u64) -> Result<Index, ParseError> {
+struct Head {
+    meta: IndexMeta,
+    stars: Vec<IndexStar>,
+    slot_count: usize,
+}
+
+/// Everything before the slots: magic, version, metadata, star table and slot count.
+fn parse_head<R: Read>(r: &mut Input<R>) -> Result<Head, ParseError> {
     let invalid = ParseError::Invalid;
     r.arr::<8>()?;
     let version = r.u32()?;
@@ -182,28 +192,7 @@ fn parse<R: Read>(r: &mut Input<R>, content_hash: u64) -> Result<Index, ParseErr
             pattern,
         });
     }
-    let m = r.u64()? as usize;
-    let mut slots = Vec::with_capacity(m.min(r.room_for(SLOT_BYTES)));
-    for _ in 0..m {
-        let b = r.arr::<SLOT_BYTES>()?;
-        let word = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
-        let ids = [word(0), word(4), word(8), word(12)];
-        if ids[0] != u32::MAX && ids.iter().any(|&i| i as usize >= n) {
-            return Err(invalid(
-                "pattern refers to a star outside the star table".into(),
-            ));
-        }
-        slots.push(Slot {
-            stars: ids,
-            check: u16::from_le_bytes([b[16], b[17]]),
-            largest: f32::from_le_bytes([b[18], b[19], b[20], b[21]]),
-        });
-    }
-    if r.left != 0 {
-        return Err(invalid("trailing bytes after slot table".into()));
-    }
-    let table = PatternTable::from_slots(slots);
-    if table.len() != meta.pattern_count || n != meta.star_count {
+    if n != meta.star_count {
         return Err(invalid("counts disagree with metadata".into()));
     }
     if !(2..=crate::pattern::MAX_BINS).contains(&meta.bins) {
@@ -212,6 +201,40 @@ fn parse<R: Read>(r: &mut Input<R>, content_hash: u64) -> Result<Index, ParseErr
             meta.bins,
             crate::pattern::MAX_BINS
         )));
+    }
+    let slot_count = usize::try_from(r.u64()?)
+        .map_err(|_| invalid("slot count does not fit in memory".into()))?;
+    Ok(Head {
+        meta,
+        stars,
+        slot_count,
+    })
+}
+
+fn parse<R: Read>(r: &mut Input<R>, content_hash: u64) -> Result<Index, ParseError> {
+    let invalid = ParseError::Invalid;
+    let Head {
+        meta,
+        stars,
+        slot_count: m,
+    } = parse_head(r)?;
+    let n = stars.len();
+    let mut slots = Vec::with_capacity(m.min(r.room_for(SLOT_BYTES)));
+    for _ in 0..m {
+        let slot = decode_slot(&r.arr::<SLOT_BYTES>()?);
+        if !slot.is_empty() && slot.stars.iter().any(|&i| i as usize >= n) {
+            return Err(invalid(
+                "pattern refers to a star outside the star table".into(),
+            ));
+        }
+        slots.push(slot);
+    }
+    if r.left != 0 {
+        return Err(invalid("trailing bytes after slot table".into()));
+    }
+    let table = PatternTable::from_slots(slots);
+    if table.len() != meta.pattern_count {
+        return Err(invalid("counts disagree with metadata".into()));
     }
     Ok(Index {
         meta,
@@ -284,6 +307,95 @@ impl Index {
             ParseError::Io(e) => io(e),
             ParseError::Invalid(s) => invalid(&s),
         })
+    }
+
+    /// Opens an index for solving without copying its pattern slots into memory: they are read
+    /// from a memory map of the file, so processes that open the same file share one copy in the
+    /// operating system's page cache. The metadata and star table are read and checked, and the
+    /// file length must match them exactly, but the content hash is not recomputed: the index
+    /// reports the hash stored in the file. Call [`Index::verify`] to check it.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, IndexFileError> {
+        let path = path.as_ref();
+        let io = |e| IndexFileError::Io(path.into(), e);
+        let invalid = |s: &str| IndexFileError::Invalid(path.into(), s.into());
+        let file = std::fs::File::open(path).map_err(io)?;
+        let len = file.metadata().map_err(io)?.len();
+        if len < 8 + 8 {
+            return Err(invalid("not a Fayde index file"));
+        }
+        let content = len - 8;
+        let mut input = Input {
+            r: BufReader::with_capacity(FILE_BUFFER, &file),
+            left: content,
+        };
+        let mut magic = [0u8; 8];
+        input.r.read_exact(&mut magic).map_err(io)?;
+        if &magic != MAGIC {
+            return Err(invalid("not a Fayde index file"));
+        }
+        input.r.seek(SeekFrom::Start(0)).map_err(io)?;
+        let head = parse_head(&mut input).map_err(|e| match e {
+            ParseError::Io(e) => io(e),
+            ParseError::Invalid(s) => invalid(&s),
+        })?;
+        let slot_bytes = (head.slot_count as u64).checked_mul(SLOT_BYTES as u64);
+        match slot_bytes {
+            Some(b) if b == input.left => {}
+            Some(b) if b < input.left => return Err(invalid("trailing bytes after slot table")),
+            _ => return Err(invalid("truncated")),
+        }
+        if head.slot_count != head.meta.table_size || head.meta.pattern_count > head.slot_count {
+            return Err(invalid("counts disagree with metadata"));
+        }
+        let start =
+            usize::try_from(content - input.left).map_err(|_| invalid("file too large to map"))?;
+        drop(input);
+        let mapped = MappedFile::new(&file, len).map_err(io)?;
+        let tail: [u8; 8] = mapped.bytes()[content as usize..]
+            .try_into()
+            .expect("8 bytes");
+        let slots =
+            SlotBytes::new(mapped, start, head.slot_count).ok_or_else(|| invalid("truncated"))?;
+        Ok(Index {
+            table: PatternTable::mapped(slots, head.meta.pattern_count),
+            meta: head.meta,
+            stars: head.stars,
+            content_hash: u64::from_le_bytes(tail),
+            tree: Default::default(),
+        })
+    }
+
+    /// Checks an index opened with [`Index::open`] as [`Index::read`] checks a file: the content
+    /// hash over the whole file, every slot's stars inside the star table, and the number of
+    /// filled slots. An index read into memory or built was checked already, and passes.
+    pub fn verify(&self) -> Result<(), String> {
+        let Some(slots) = self.table.mapped_bytes() else {
+            return Ok(());
+        };
+        let bytes = slots.file().bytes();
+        let (content, _) = bytes.split_at(bytes.len() - 8);
+        let mut h = Fnv::new();
+        for chunk in content.chunks(CHUNK) {
+            h.update(chunk);
+        }
+        if h.0 != self.content_hash {
+            return Err("content hash mismatch (corrupted or truncated)".into());
+        }
+        let n = self.stars.len();
+        let mut filled = 0usize;
+        for slot in self.table.slots() {
+            if slot.is_empty() {
+                continue;
+            }
+            if slot.stars.iter().any(|&i| i as usize >= n) {
+                return Err("pattern refers to a star outside the star table".into());
+            }
+            filled += 1;
+        }
+        if filled != self.meta.pattern_count {
+            return Err("counts disagree with metadata".into());
+        }
+        Ok(())
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {

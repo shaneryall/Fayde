@@ -23,6 +23,11 @@ fn fingerprint(index: &Index, tag: &str) -> Fingerprint {
     index.write(&path).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     assert_eq!(&Index::read(&path).unwrap(), index);
+    let opened = Index::open(&path).unwrap();
+    assert_eq!(&opened, index);
+    opened.verify().unwrap();
+    // Windows refuses to delete a file that is still mapped.
+    drop(opened);
     assert_eq!(&Index::from_bytes(&bytes).unwrap(), index);
     std::fs::remove_file(&path).unwrap();
     Fingerprint {

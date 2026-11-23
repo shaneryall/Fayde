@@ -140,7 +140,7 @@ pub(crate) fn run(args: &[&str]) -> Result<(), String> {
     }
     let indexes: Vec<Index> = paths
         .iter()
-        .map(|p| Index::read(p).map_err(|e| e.to_string()))
+        .map(|p| Index::open(p).map_err(|e| e.to_string()))
         .collect::<Result<Vec<Index>, String>>()?;
     let text = std::fs::read_to_string(o.get("frames").ok_or("--frames is required")?)
         .map_err(|e| e.to_string())?;

@@ -264,7 +264,7 @@ Sections 5, 6 and 9 describe what Fayde implements.
 
    A lookup probes every key in the tolerance window (or scans the table when the window holds
    more keys than the table has slots) and ranks the hits by their exact shape error. The index
-   is a versioned flat binary, read into memory, rather than npz.
+   is a versioned flat binary whose pattern table is mapped from the file, rather than npz.
 2. Verification comes from astrometry.net (Bayesian log-odds with distractors), behind a cheap
    pre-filter that counts sources landing near catalog stars (§5.4).
 3. The output is a real WCS (TAN, with SIP of order 2–3), plus RA, Dec, pixel scale and roll.
@@ -287,7 +287,7 @@ fayde/
   crates/
     fayde-core      sky, pixel and epoch types; portable numerical primitives
     fayde-catalog   Catalog trait, UCAC4/Tycho-2/star-table/.fcat readers, proper motion
-    fayde-index     HEALPix selection, pattern hash, streamed index file reads and writes
+    fayde-index     HEALPix selection, pattern hash, index file writes, reads and maps
     fayde-solve     Source, SolveRequest, Outcome and Solution; search, verification, fits and covariance
     fayde-wcs       TAN/SIP projections, WCS header cards, WCS prediction from pointing and roll
     fayde-fits      FITS images and source lists, header priors, profiles, WCS file output
@@ -301,11 +301,19 @@ fayde/
 
 The solver uses `fayde-core`, `fayde-catalog`, `fayde-index` and `fayde-wcs`. FITS, detection
 and request orchestration sit outside the solver. `fayde-api` combines those layers for the
-CLI and Python. The index reader verifies a checksum in one streamed pass, then parses the
-index into memory in a second pass.
+CLI and Python. A solve opens an index by reading its metadata and star table and mapping its
+pattern table read-only, so solves read only the slots their lookups reach, and processes that
+open the same file share one copy in the operating system's file cache. Opening checks that the
+file is as long as its metadata says. The content hash is checked on request, with
+`fayde index info --verify`, and lookups skip a slot that names a star outside the star table.
+On one core of a 20-core 64-bit Arm Linux computer, with `allsky-1.0.fidx` in the file cache, a
+lookup from the map took 2 to 3% longer than one from a copy in memory (1.84 ms against 1.80 ms
+at a ratio tolerance of 0.005, 45.0 ms against 43.8 ms at 0.02), and 5 to 7% longer while its
+pages were first mapped.
 
 Dependencies kept small: `serde` and `serde_json` (reports, profiles), `libm` (portable math),
-`pyo3` (Python bindings), `flate2` (catalog downloads, in pure Rust). FITS reading and writing,
+`pyo3` (Python bindings), `flate2` (catalog downloads, in pure Rust), `memmap2` (index files
+mapped read-only, the one `unsafe` call outside the Python bindings). FITS reading and writing,
 the k-d tree and the linear algebra are Fayde's own. No C toolchain at runtime.
 
 ## 5. Solve pipeline

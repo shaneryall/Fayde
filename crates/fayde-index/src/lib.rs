@@ -7,12 +7,13 @@
 //! an [`image_shape`], best first. Star positions are unit vectors and pattern edges are angles
 //! in radians. `fayde-solve` takes pattern hypotheses from an index and uses its k-d tree and
 //! HEALPix grid; `fayde-cli` builds and loads indexes, and `fayde-api` loads them.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 pub mod build;
 mod file;
 pub mod healpix;
 pub mod kdtree;
+mod map;
 pub mod pattern;
 
 use serde::{Deserialize, Serialize};
@@ -111,6 +112,11 @@ impl Index {
         self.content_hash
     }
 
+    fn star_vectors(&self, ids: [u32; 4]) -> Option<[[f64; 3]; 4]> {
+        let v = |i: u32| self.stars.get(i as usize).map(|s| s.vec);
+        Some([v(ids[0])?, v(ids[1])?, v(ids[2])?, v(ids[3])?])
+    }
+
     pub fn lookup(
         &self,
         shape: &Shape,
@@ -135,7 +141,7 @@ impl Index {
             return Some(Vec::new());
         }
         let window = KeyWindow::new(&shape.ratios, tol, self.meta.bins);
-        let scan = window.len() > self.table.slots().len() as u64;
+        let scan = window.len() > self.table.slot_count() as u64;
         let mut work = 0usize;
         let mut stop = || {
             work = work.wrapping_add(1);
@@ -151,7 +157,11 @@ impl Index {
             {
                 return;
             }
-            let pts = slot.stars.map(|i| self.stars[i as usize].vec);
+            // A table read into memory was checked when it was read; one opened from a file is
+            // checked here, slot by slot, and a slot naming a star outside the table is skipped.
+            let Some(pts) = self.star_vectors(slot.stars) else {
+                return;
+            };
             let cat = edge_shape(&pts, angle);
             let err = (0..5)
                 .map(|i| (cat.ratios[i] - shape.ratios[i]).abs())
@@ -171,7 +181,7 @@ impl Index {
                     return None;
                 }
                 if !slot.is_empty() {
-                    consider(slot);
+                    consider(&slot);
                 }
             }
         } else {
@@ -185,7 +195,7 @@ impl Index {
                         return None;
                     }
                     if slot.check == check {
-                        consider(slot);
+                        consider(&slot);
                     }
                 }
             }
@@ -241,7 +251,7 @@ mod tests {
             bins,
             star_count: stars.len(),
             pattern_count: table.len(),
-            table_size: table.slots().len(),
+            table_size: table.slot_count(),
             builder: BUILDER.into(),
         };
         (Index::new(meta, stars, table), shape)

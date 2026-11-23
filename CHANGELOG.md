@@ -5,6 +5,18 @@ Versioning rules: `docs/versioning.md`.
 Versions up to 0.2.1 were development versions and were not published; their notes are kept
 because the index files and their hashes date from 0.1.0.
 
+## Unreleased
+
+- Opening a pattern index takes less than a second and about 66 MB of memory, because Fayde
+  maps the pattern table from the file instead of copying it. Processes that use the same index
+  share it in the operating system's file cache. On a 20-core 64-bit Arm Linux computer, opening
+  `allsky-1.0.fidx` took 0.17 s instead of 84 s and 18.8 GB. Solutions are unchanged, and a
+  lookup takes 2 to 3% longer.
+- Opening an index no longer recomputes its content hash. `fayde index info FILE --verify`
+  reads the whole file and checks it. For Rust users: `Index::open` and `Index::verify` are
+  new, `PatternTable::slots` and `probe` yield `Slot` values, and `slot_count` and `slot` are
+  new.
+
 ## 0.7.0 (2026-12-05)
 
 - Catalogs other than UCAC4. `--catalog <path>` (and `FAYDE_CATALOG`) takes a UCAC4

@@ -44,7 +44,10 @@ pub fn run(args: &[String]) -> u8 {
         .as_slice()
     {
         ["index", "build", rest @ ..] => index_build(rest),
-        ["index", "info", file] => index_info(file),
+        ["index", "info", file] => index_info(file, false),
+        ["index", "info", file, "--verify"] | ["index", "info", "--verify", file] => {
+            index_info(file, true)
+        }
         ["catalog", rest @ ..] => catalog_cmd::run(rest),
         ["bench", rest @ ..] => bench::run(rest),
         ["compare", rest @ ..] => compare::run(rest),
@@ -111,7 +114,7 @@ const USAGE: &str = "usage:
                     [--stars-per-fov <n>] [--oversampling <x>] [--patterns-per-field <n>]
                     [--stars-per-field <n>] [--pattern-stars-per-fov <n>] [--min-edge <deg>]
                     [--region <ra,dec,r>]
-  fayde index info <file>
+  fayde index info <file> [--verify]
   fayde detect --image <frame.fits> [-o <frame.sources.fits>] [detection options]
   fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> [request options]
                [--index <a.fidx>]... [--previous-wcs <prev.wcs> [--previous-header <prev.fits>]]
@@ -300,7 +303,7 @@ const INDEX_BUILD_HELP: &str = "fayde index build --catalog <path> --fov <deg> -
 
 An index works only with the catalogue it was built from: give the same --catalog when solving.
 Recommended set, sizes and memory: docs/index-set.md. `fayde index info <file>` prints the
-content hash.";
+content hash that the file states; with --verify, it reads the whole file and checks it.";
 
 /// The catalogue path: `--catalog` (or its older name `--ucac4`), else the `FAYDE_CATALOG`
 /// environment variable (or the older `FAYDE_UCAC4`).
@@ -478,22 +481,28 @@ fn index_build(args: &[&str]) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     eprintln!("[{:>7.1}s] writing {out}", t0.elapsed().as_secs_f64());
     index.write(out).map_err(|e| e.to_string())?;
-    print_info(&index, Some(t0.elapsed().as_secs_f64()))
+    print_info(&index, Some(t0.elapsed().as_secs_f64()), false)
 }
 
-fn index_info(file: &str) -> Result<(), String> {
-    let index = Index::read(file).map_err(|e| e.to_string())?;
-    print_info(&index, None)
+fn index_info(file: &str, verify: bool) -> Result<(), String> {
+    let index = Index::open(file).map_err(|e| e.to_string())?;
+    if verify {
+        index.verify().map_err(|e| format!("{file}: {e}"))?;
+    }
+    print_info(&index, None, verify)
 }
 
-fn print_info(index: &Index, build_seconds: Option<f64>) -> Result<(), String> {
+fn print_info(index: &Index, build_seconds: Option<f64>, verified: bool) -> Result<(), String> {
     let m = index.meta();
-    let info = serde_json::json!({
+    let mut info = serde_json::json!({
         "meta": m,
         "content_hash": format!("{:016x}", index.content_hash()),
         "file_bytes_estimate": 32 + m.star_count * 36 + m.table_size * 22,
         "build_seconds": build_seconds,
     });
+    if verified {
+        info["verified"] = true.into();
+    }
     out(&serde_json::to_string_pretty(&info).expect("json"))
 }
 

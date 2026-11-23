@@ -196,7 +196,9 @@ A change is easier to review and merge when it follows these rules:
 - Keep results reproducible. Fayde gives the same numbers on every platform. A change that
   alters a report or the bytes of an index says so in its description and updates the pinned
   tests on purpose. A change for speed alone leaves every report unchanged.
-- Write no `unsafe` code. Every crate except the Python bindings (`fayde-py`) forbids it.
+- Write no `unsafe` code. Every crate forbids it except the Python bindings (`fayde-py`) and
+  `fayde-index`, which denies it and allows one function that maps index files
+  (`crates/fayde-index/src/map.rs`).
 - Name the source of every algorithm. Add the source to the
   [references](docs/references.md) and cite it in the module's doc comment. If an algorithm has
   no published source, say so there.

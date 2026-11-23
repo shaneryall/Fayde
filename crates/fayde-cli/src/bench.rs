@@ -32,7 +32,7 @@ pub(crate) fn run(args: &[&str]) -> Result<(), String> {
         num(&o, "pattern-sources")?.unwrap_or(Policy::default().pattern_sources);
     let cat = fayde_catalog::open(crate::catalog_path(&o)?).map_err(|e| e.to_string())?;
     let index =
-        Index::read(o.get("index").ok_or("--index is required")?).map_err(|e| e.to_string())?;
+        Index::open(o.get("index").ok_or("--index is required")?).map_err(|e| e.to_string())?;
     let frames: usize = num(&o, "frames")?.unwrap_or(100);
     let mut rng = Rng(num(&o, "seed")?.unwrap_or(1));
     let size: u32 = num(&o, "size")?.unwrap_or(1024);

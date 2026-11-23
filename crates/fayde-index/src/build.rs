@@ -562,7 +562,7 @@ fn build_selected(
         bins,
         star_count: index_stars.len(),
         pattern_count: table.len(),
-        table_size: table.slots().len(),
+        table_size: table.slot_count(),
         builder: BUILDER.to_string(),
     };
     Ok(Index::new(meta, index_stars, table))

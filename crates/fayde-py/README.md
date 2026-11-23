@@ -37,7 +37,7 @@ For more information about installation, see
 
 ## Solve a frame
 
-To open the catalog and load the indexes only once, reuse one solver for every frame. To
+To open the catalog and the indexes only once, reuse one solver for every frame. To
 find the stars in an image and solve it, create the solver and call `solve_image`:
 
 ```python

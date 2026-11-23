@@ -1,6 +1,10 @@
 use fayde_catalog::{CatalogId, Star};
 use fayde_core::SkyPos;
-use fayde_index::{build, BuildParams, Index, IndexFileError};
+use fayde_index::{
+    build,
+    pattern::{angle, shape_of, Shape},
+    BuildParams, Index, IndexFileError,
+};
 
 fn index() -> Index {
     let mut s = 0x0123_4567_89AB_CDEFu64;
@@ -200,6 +204,7 @@ fn version_1_files_still_read() {
     for back in [
         Index::read(&old.0).unwrap(),
         Index::from_bytes(&v1).unwrap(),
+        Index::open(&old.0).unwrap(),
     ] {
         assert_eq!(
             back.content_hash(),
@@ -213,4 +218,136 @@ fn version_1_files_still_read() {
         assert_eq!(back.table(), index.table());
         assert_eq!(back.meta(), index.meta());
     }
+}
+
+fn open_rejection(tag: &str, bytes: &[u8]) -> String {
+    let file = Scratch::new(tag, bytes);
+    match Index::open(&file.0).unwrap_err() {
+        IndexFileError::Invalid(_, s) => s,
+        IndexFileError::Io(_, e) => panic!("{tag}: I/O error {e}"),
+    }
+}
+
+/// The shapes of the first `k` filled slots' patterns, as an image would show them.
+fn slot_shapes(index: &Index, k: usize) -> Vec<Shape> {
+    index
+        .table()
+        .slots()
+        .filter(|s| !s.is_empty())
+        .take(k)
+        .map(|s| shape_of(&s.stars.map(|i| index.stars()[i as usize].vec), angle).0)
+        .collect()
+}
+
+#[test]
+fn an_opened_index_matches_the_read_one_and_finds_the_same_patterns() {
+    let index = index();
+    let file = Scratch::new("open", &[]);
+    index.write(&file.0).unwrap();
+    let opened = Index::open(&file.0).unwrap();
+    assert_eq!(opened, index);
+    assert_eq!(opened.content_hash(), index.content_hash());
+    assert_eq!(opened.table().slot_count(), index.table().slot_count());
+    opened.verify().unwrap();
+    index.verify().unwrap();
+    let shapes = slot_shapes(&index, 200);
+    assert_eq!(shapes.len(), 200);
+    for shape in &shapes {
+        for (tol, range) in [(0.002, None), (0.01, Some((0.0, 1.0))), (0.3, None)] {
+            let want = index.lookup(shape, tol, range);
+            assert!(!want.is_empty());
+            assert_eq!(opened.lookup(shape, tol, range), want);
+        }
+    }
+    let copy = opened.clone();
+    drop(opened);
+    assert_eq!(copy, index);
+}
+
+#[test]
+fn opening_checks_the_structure_and_verify_checks_the_rest() {
+    let index = index();
+    let file = Scratch::new("open-good", &[]);
+    index.write(&file.0).unwrap();
+    let good = std::fs::read(&file.0).unwrap();
+    let stars_at = star_count_at(&good);
+    let n = u64::from_le_bytes(good[stars_at..stars_at + 8].try_into().unwrap()) as usize;
+    let slots_at = stars_at + 8 + 37 * n;
+    let m = u64::from_le_bytes(good[slots_at..slots_at + 8].try_into().unwrap());
+
+    for keep in [15, 8, 0] {
+        assert_eq!(
+            open_rejection("open-tiny", &good[..keep]),
+            "not a Fayde index file"
+        );
+    }
+    let mut other = good.clone();
+    other[0] = b'X';
+    assert_eq!(
+        open_rejection("open-magic", &other),
+        "not a Fayde index file"
+    );
+    for keep in [good.len() - 1, good.len() - 100, good.len() / 2, 40, 16] {
+        assert_eq!(
+            open_rejection("open-short", &good[..keep]),
+            "truncated",
+            "{keep}"
+        );
+    }
+    let mut longer = good.clone();
+    longer.extend([0u8; 5]);
+    assert_eq!(
+        open_rejection("open-long", &longer),
+        "trailing bytes after slot table"
+    );
+    let with_count = |count: u64| {
+        let mut b = good.clone();
+        b[slots_at..slots_at + 8].copy_from_slice(&count.to_le_bytes());
+        b
+    };
+    for count in [m + 1, u64::MAX / 2, u64::MAX] {
+        assert_eq!(
+            open_rejection("open-slots", &with_count(count)),
+            "truncated"
+        );
+    }
+    assert_eq!(
+        open_rejection("open-leftover", &with_count(m - 1)),
+        "trailing bytes after slot table"
+    );
+
+    // A flipped slot byte isn't seen until the hash is checked.
+    let mut flipped = good.clone();
+    flipped[slots_at + 8 + 3] ^= 0x01;
+    let f = Scratch::new("open-flip", &flipped);
+    let opened = Index::open(&f.0).unwrap();
+    assert_eq!(opened.content_hash(), index.content_hash());
+    assert!(opened.verify().unwrap_err().contains("hash"));
+
+    // A slot that names a star outside the table, with a valid hash: lookups skip it.
+    let shapes = slot_shapes(&index, 1);
+    let first_used = (0..m as usize)
+        .map(|k| slots_at + 8 + 22 * k)
+        .find(|&at| good[at..at + 4] != u32::MAX.to_le_bytes())
+        .unwrap();
+    let mut bad = good.clone();
+    bad[first_used + 4..first_used + 8].copy_from_slice(&(n as u32).to_le_bytes());
+    rehash(&mut bad);
+    let f = Scratch::new("open-star", &bad);
+    let opened = Index::open(&f.0).unwrap();
+    assert_eq!(
+        opened.verify().unwrap_err(),
+        "pattern refers to a star outside the star table"
+    );
+    let want: Vec<_> = index
+        .lookup(&shapes[0], 0.3, None)
+        .into_iter()
+        .filter(|p| p.stars.iter().all(|&i| (i as usize) < n))
+        .collect();
+    let got = opened.lookup(&shapes[0], 0.3, None);
+    assert!(got
+        .iter()
+        .all(|p| p.stars.iter().all(|&i| (i as usize) < n)));
+    assert!(got.len() < index.lookup(&shapes[0], 0.3, None).len());
+    assert!(got.iter().all(|p| want.contains(p)));
 }

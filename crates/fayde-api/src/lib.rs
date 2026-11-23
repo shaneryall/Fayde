@@ -422,7 +422,7 @@ impl Solver {
             .collect::<Result<_, _>>()?;
         let indexes = index_paths
             .iter()
-            .map(|p| Index::read(p).map_err(|e| format!("{p}: {e}")))
+            .map(|p| Index::open(p).map_err(|e| format!("{p}: {e}")))
             .collect::<Result<_, _>>()?;
         let id = catalog.id();
         for (path, index) in index_paths.iter().zip(&indexes) {
