@@ -16,6 +16,7 @@ pub mod healpix;
 pub mod kdtree;
 mod map;
 pub mod pattern;
+pub mod region;
 mod sorted;
 mod stars;
 
@@ -27,6 +28,7 @@ pub use build::{
 };
 pub use convert::write_sorted;
 pub use file::IndexFileError;
+pub use region::Region;
 pub use sorted::SortedPatterns;
 pub use stars::{StarTable, StarTree};
 
@@ -170,6 +172,20 @@ impl Index {
         shape: &Shape,
         tol: f64,
         largest_range: Option<(f64, f64)>,
+        cancelled: impl FnMut() -> bool,
+    ) -> Option<Vec<PatternMatch>> {
+        self.lookup_in(shape, tol, largest_range, None, cancelled)
+    }
+
+    /// Looks up patterns as in [`Index::lookup_with_cancel`]. If you supply a `region`, both
+    /// formats return only matches with all four stars inside it. Format 3 uses the first
+    /// star's cell to narrow the search. Format 2 applies the region check to its usual candidates.
+    pub fn lookup_in(
+        &self,
+        shape: &Shape,
+        tol: f64,
+        largest_range: Option<(f64, f64)>,
+        region: Option<&Region>,
         mut cancelled: impl FnMut() -> bool,
     ) -> Option<Vec<PatternMatch>> {
         let table = match &self.patterns {
@@ -181,6 +197,7 @@ impl Index {
                     shape,
                     tol,
                     largest_range,
+                    region,
                     cancelled,
                 )
             }
@@ -213,6 +230,9 @@ impl Index {
             let Some(pts) = self.star_vectors(slot.stars) else {
                 return;
             };
+            if region.is_some_and(|r| !pts.iter().all(|p| r.contains(p))) {
+                return;
+            }
             let cat = edge_shape(&pts, angle);
             let err = (0..5)
                 .map(|i| (cat.ratios[i] - shape.ratios[i]).abs())

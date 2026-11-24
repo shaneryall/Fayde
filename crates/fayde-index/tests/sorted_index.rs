@@ -1,7 +1,7 @@
 //! Index format 3: sorted patterns return the same matches as the pattern table, survive the
 //! file round trip, come out byte for byte the same from the external sort, the stored star tree
-//! finds what a tree built from the stars finds, and damaged files are refused or caught by
-//! `verify`.
+//! finds what a tree built from the stars finds, lookups limited to a region return the matches
+//! inside it in both formats, and damaged files are refused or caught by `verify`.
 
 use fayde_core::Portable;
 
@@ -11,7 +11,7 @@ use fayde_index::{
     build, build_from_catalog, build_sorted_from_catalog,
     kdtree::{chord, KdTree},
     pattern::{angle, shape_of, Shape},
-    write_sorted, BuildParams, Index, SORTED_FORMAT_VERSION,
+    write_sorted, BuildParams, Index, Region, SORTED_FORMAT_VERSION,
 };
 
 fn uniform(seed: u64) -> impl FnMut() -> f64 {
@@ -187,6 +187,61 @@ fn sorted_patterns_give_the_same_matches_as_the_table() {
         assert!(table.pattern_count() > 20_000, "{:?}", table.meta());
         assert_same_lookups(&table, &sorted, &queries(&table));
     }
+}
+
+#[test]
+fn region_lookups_return_the_matches_inside_the_region_in_both_formats() {
+    let table = synthetic_index(0.005);
+    let sorted = table.sorted().unwrap();
+    let path = temp("region");
+    sorted.write(&path).unwrap();
+    let opened = Index::open(&path).unwrap();
+    let queries = queries(&table);
+    let at = |ra: f64, dec: f64| SkyPos::from_degrees(ra, dec).unwrap().to_unit_vector();
+    // The synthetic stars fill 2.2 degrees around (45, 10).
+    let regions = [
+        Region::new(at(45.0, 10.0), 0.3f64.to_radians()),
+        Region::new(at(45.5, 9.4), 0.8f64.to_radians()),
+        Region::new(at(44.2, 10.9), 1.5f64.to_radians()),
+        Region::new(at(45.0, 10.0), 3.0f64.to_radians()),
+        Region::new(at(200.0, -40.0), 2.0f64.to_radians()),
+    ];
+    let mut inside = [0usize; 5];
+    for (n, region) in regions.iter().enumerate() {
+        for (shape, tol, range) in &queries {
+            let expected: Vec<_> = table
+                .lookup(shape, *tol, *range)
+                .into_iter()
+                .filter(|m| {
+                    m.stars
+                        .iter()
+                        .all(|&s| region.contains(&table.stars().vec(s as usize).unwrap()))
+                })
+                .collect();
+            inside[n] += expected.len();
+            for index in [&table, &sorted, &opened] {
+                let got = index.lookup_in(shape, *tol, *range, Some(region), || false);
+                assert_eq!(
+                    got.as_ref(),
+                    Some(&expected),
+                    "{shape:?} {tol} {range:?} {n}"
+                );
+            }
+        }
+    }
+    // No whole pattern fits in 0.3 degrees; more fit as the regions grow.
+    assert!(
+        inside[1] > 0 && inside[2] > inside[1] && inside[3] > inside[2],
+        "{inside:?}"
+    );
+    assert_eq!(inside[4], 0);
+    let all: usize = queries
+        .iter()
+        .map(|(s, t, r)| table.lookup(s, *t, *r).len())
+        .sum();
+    assert!(inside[3] <= all && inside[2] < all, "{inside:?} of {all}");
+    drop(opened);
+    std::fs::remove_file(&path).unwrap();
 }
 
 #[test]

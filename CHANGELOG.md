@@ -29,6 +29,12 @@ because the index files and their hashes date from 0.1.0.
   place of a slice. `Index::star_tree` now returns a `StarTree` in place of a reference to a
   `KdTree`. The new APIs are `Index::sorted`, `Index::sorted_patterns`, `Index::pattern_count`,
   `build_sorted_from_catalog`, and `write_sorted`.
+- With a pointing prior, a format 3 lookup skips patterns far from the pointing and returns the
+  same matches inside the lookup region. A pointing radius of 2 degrees reduced the mean lookup
+  time on one core from 2.7 ms to 0.08 ms in `allsky-1.0.fidx`. In 150 solves using the header
+  pointing, no scale prior, and both all-sky indexes, the pattern-hash stages averaged 0.56 s per
+  frame, down from 2.58 s. All solutions stayed the same. For Rust users: `Index::lookup_in` and
+  `Region` are new.
 
 ## 0.7.0 (2026-12-05)
 

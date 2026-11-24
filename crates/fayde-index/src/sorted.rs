@@ -25,6 +25,7 @@ use crate::{
     healpix::Healpix,
     map::MappedFile,
     pattern::{angle, edge_shape, key, key_digits, residual, KeyWindow, Shape},
+    region::Region,
     PatternMatch, StarTable,
 };
 
@@ -287,7 +288,10 @@ impl SortedPatterns {
 
     /// Returns matches in order of increasing ratio error. All five ratios must lie within `tol`
     /// of their counterparts in `shape`. If supplied, `largest_range` also filters the stored
-    /// largest edge. Returns `None` if `cancelled` signals cancellation.
+    /// largest edge. With a `region`, the lookup tests only patterns whose first star lies in a
+    /// candidate cell. All four stars must lie within the region. Returns `None` if `cancelled`
+    /// signals cancellation.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn lookup(
         &self,
         stars: StarTable<'_>,
@@ -295,6 +299,7 @@ impl SortedPatterns {
         shape: &Shape,
         tol: f64,
         largest_range: Option<(f64, f64)>,
+        region: Option<&Region>,
         mut cancelled: impl FnMut() -> bool,
     ) -> Option<Vec<PatternMatch>> {
         if cancelled() {
@@ -310,6 +315,7 @@ impl SortedPatterns {
             // Two steps of 1 / (256 bins): one for the rounding down, one for floating point.
             reach: tol + 2.0 / (256.0 * f64::from(bins)),
             largest_range,
+            region,
             out: Vec::new(),
             work: 0,
             cancelled,
@@ -348,10 +354,63 @@ impl SortedPatterns {
         (!(visit.cancelled)()).then_some(out)
     }
 
-    /// Tests entries for directory key `i`. Returns `false` on cancellation.
+    /// Returns the cell number of the first star in entry `j`.
+    fn cell_at(&self, j: usize) -> u16 {
+        let b = self.entry_bytes(j);
+        u16::from_le_bytes([b[17], b[18]])
+    }
+
+    /// Searches `within` for the first entry with a cell number of at least `cell`.
+    /// Returns its index or `within.end` if all cell numbers in the range are smaller.
+    fn first_cell_from(&self, within: Range<usize>, cell: u16) -> usize {
+        let (mut lo, mut hi) = (within.start, within.end);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if self.cell_at(mid) < cell {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    }
+
+    /// Tests entries for directory key `i`. With a region, searches the sorted cell numbers
+    /// and tests only entries whose first star lies in a candidate cell. Returns `false`
+    /// on cancellation.
     fn visit<C: FnMut() -> bool>(&self, i: usize, key: u64, v: &mut Visit<'_, C>) -> bool {
+        let all = self.range(i);
+        let Some(region) = v.region else {
+            return self.visit_entries(all, key, v);
+        };
+        // A key's entries are ordered by cell, so each range of cells is one run of entries.
+        let (mut at, end) = (all.start, all.end);
+        for cells in region.cells() {
+            if at >= end || self.cell_at(end - 1) < cells.start {
+                break;
+            }
+            if self.cell_at(at) >= cells.end {
+                continue;
+            }
+            let from = self.first_cell_from(at..end, cells.start);
+            let to = self.first_cell_from(from..end, cells.end);
+            if !self.visit_entries(from..to, key, v) {
+                return false;
+            }
+            at = to;
+        }
+        true
+    }
+
+    /// Tests the entries in the given range for `key`. Returns `false` on cancellation.
+    fn visit_entries<C: FnMut() -> bool>(
+        &self,
+        entries: Range<usize>,
+        key: u64,
+        v: &mut Visit<'_, C>,
+    ) -> bool {
         let base = key_digits(key, v.bins as u32).map(|d| d as f64);
-        for j in self.range(i) {
+        for j in entries {
             if v.stop() {
                 return false;
             }
@@ -381,6 +440,11 @@ impl SortedPatterns {
             ) else {
                 continue;
             };
+            if v.region
+                .is_some_and(|r| ![a, b, c, d].iter().all(|p| r.contains(p)))
+            {
+                continue;
+            }
             let cat = edge_shape(&[a, b, c, d], angle);
             let err = (0..5)
                 .map(|k| (cat.ratios[k] - v.shape.ratios[k]).abs())
@@ -404,6 +468,7 @@ struct Visit<'a, C> {
     bins: f64,
     reach: f64,
     largest_range: Option<(f64, f64)>,
+    region: Option<&'a Region>,
     out: Vec<PatternMatch>,
     work: usize,
     cancelled: C,

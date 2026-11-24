@@ -104,6 +104,21 @@ benchmark used one core and no pixel scale. The first run read both files into t
 The table shows the second run. Both formats returned identical matches for 54,936 lookups from
 the same source lists.
 
+When the solver searches around a pointing prior, each lookup covers the pointing radius plus the
+index's field of view, which is as far from the pointing as a star of any match the solver accepts
+can lie. A format 3 lookup tests only the patterns whose first star lies in a sky cell that can
+reach that radius, found by a binary search on the cell order within each shape key. A format 2
+lookup tests its usual candidates. Both keep the patterns whose four stars lie within the radius,
+so they return the same matches.
+
+In a separate timing run, a radius of 2 degrees around each frame's header pointing reduced the
+mean time for 3,000 format 3 lookups from 2.7 ms to 0.083 ms in `allsky-1.0.fidx` and from 1.7 ms
+to 0.073 ms in `allsky-1.3.fidx`. For all 54,936 lookups, filtering the unrestricted matches to
+the region gave the same results as a lookup with that region. In 150 solves of real frames using
+the header pointing, no scale prior, and both all-sky indexes, the mean time spent in the
+pattern-hash stages fell from 2.58 s to 0.56 s per frame. Every frame gave the same result as
+before.
+
 ## Plan for memory
 
 Fayde maps the index file into memory. For format 3, opening reads the metadata and a few small

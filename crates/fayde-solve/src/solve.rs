@@ -19,7 +19,7 @@ use fayde_index::{
     image_shape,
     kdtree::{chord, KdTree},
     pattern::angle,
-    Index,
+    Index, Region,
 };
 use fayde_wcs::{gnomonic, gnomonic_inverse, Parity, TanWcs, Wcs};
 
@@ -1748,6 +1748,10 @@ fn pattern_hash(
         ctx.prior_cone()
     };
     let region = region.map(|(c, r)| (c.to_unit_vector().0, r));
+    // The per-match test requires every star to lie within r + half_diag_px() * implied.
+    // It rejects matches with half_diag_px() * implied > index_fov, so the lookup radius
+    // r + index_fov includes every match the test keeps.
+    let lookup_region = region.map(|(c, r)| Region::new(UnitVector(c), r + index_fov));
     let m = ctx.req.policy.pattern_sources.max(4).min(ctx.ranked.len());
     let mut cones: std::collections::HashMap<(u64, i32), std::rc::Rc<RefSet<'_>>> =
         std::collections::HashMap::new();
@@ -1780,7 +1784,9 @@ fn pattern_hash(
                         continue;
                     }
                     let Some(matches) =
-                        index.lookup_with_cancel(&shape, tol, range, || ctx.past_deadline())
+                        index.lookup_in(&shape, tol, range, lookup_region.as_ref(), || {
+                            ctx.past_deadline()
+                        })
                     else {
                         return Ok(Some(Stop::Budget));
                     };
