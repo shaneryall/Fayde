@@ -6,17 +6,36 @@
 //! vectors that far apart, so a cone search is a radius search of `chord(angle)`.
 
 use fayde_core::Portable;
+
+/// A k-d tree whose nodes refer to points by their original numbers. The middle position of
+/// each subtree's range holds its root.
+pub(crate) trait Nodes<const D: usize> {
+    /// Returns the number of nodes.
+    fn count(&self) -> usize;
+    /// Returns the original point number and coordinates at tree position `k`.
+    fn node(&self, k: usize) -> (usize, [f64; D]);
+}
+
 #[derive(Debug, Clone)]
 pub struct KdTree<const D: usize> {
     points: Vec<[f64; D]>,
     order: Vec<u32>,
 }
 
+impl<const D: usize> Nodes<D> for KdTree<D> {
+    fn count(&self) -> usize {
+        self.order.len()
+    }
+
+    fn node(&self, k: usize) -> (usize, [f64; D]) {
+        let i = self.order[k] as usize;
+        (i, self.points[i])
+    }
+}
+
 impl<const D: usize> KdTree<D> {
     pub fn build(points: Vec<[f64; D]>) -> Self {
-        assert!(points.len() < u32::MAX as usize, "too many points");
-        let mut order: Vec<u32> = (0..points.len() as u32).collect();
-        build_rec(&points, &mut order, 0);
+        let order = tree_order(&points);
         Self { points, order }
     }
 
@@ -33,60 +52,90 @@ impl<const D: usize> KdTree<D> {
     }
 
     pub fn within(&self, q: [f64; D], r: f64) -> Vec<usize> {
-        let mut out = Vec::new();
-        self.within_rec(0, self.order.len(), 0, q, r * r, r, &mut out);
-        out.sort_unstable();
-        out
+        within(self, q, r)
     }
 
     pub fn any_within(&self, q: [f64; D], r: f64) -> bool {
-        self.any_rec(0, self.order.len(), 0, q, r * r, r)
+        any_within(self, q, r)
     }
+}
 
-    fn any_rec(&self, lo: usize, hi: usize, depth: usize, q: [f64; D], r2: f64, r: f64) -> bool {
-        if lo >= hi {
-            return false;
-        }
-        let mid = lo + (hi - lo) / 2;
-        let p = self.points[self.order[mid] as usize];
-        let d2: f64 = (0..D).map(|k| (p[k] - q[k]) * (p[k] - q[k])).sum();
-        if d2 <= r2 {
-            return true;
-        }
-        let diff = q[depth % D] - p[depth % D];
-        (diff - r <= 0.0 && self.any_rec(lo, mid, depth + 1, q, r2, r))
-            || (diff + r >= 0.0 && self.any_rec(mid + 1, hi, depth + 1, q, r2, r))
+/// Returns the point numbers in k-d tree order. Each split selects the median along its axis
+/// and breaks ties by point number.
+pub(crate) fn tree_order<const D: usize>(points: &[[f64; D]]) -> Vec<u32> {
+    assert!(points.len() < u32::MAX as usize, "too many points");
+    let mut order: Vec<u32> = (0..points.len() as u32).collect();
+    build_rec(points, &mut order, 0);
+    order
+}
+
+/// Returns the point numbers within distance `r` of `q`, in increasing order.
+pub(crate) fn within<T: Nodes<D> + ?Sized, const D: usize>(
+    t: &T,
+    q: [f64; D],
+    r: f64,
+) -> Vec<usize> {
+    let mut out = Vec::new();
+    within_rec(t, 0, t.count(), 0, q, r * r, r, &mut out);
+    out.sort_unstable();
+    out
+}
+
+/// Returns whether any point lies within distance `r` of `q`.
+pub(crate) fn any_within<T: Nodes<D> + ?Sized, const D: usize>(t: &T, q: [f64; D], r: f64) -> bool {
+    any_rec(t, 0, t.count(), 0, q, r * r, r)
+}
+
+fn any_rec<T: Nodes<D> + ?Sized, const D: usize>(
+    t: &T,
+    lo: usize,
+    hi: usize,
+    depth: usize,
+    q: [f64; D],
+    r2: f64,
+    r: f64,
+) -> bool {
+    if lo >= hi {
+        return false;
     }
+    let mid = lo + (hi - lo) / 2;
+    let (_, p) = t.node(mid);
+    let d2: f64 = (0..D).map(|k| (p[k] - q[k]) * (p[k] - q[k])).sum();
+    if d2 <= r2 {
+        return true;
+    }
+    let diff = q[depth % D] - p[depth % D];
+    (diff - r <= 0.0 && any_rec(t, lo, mid, depth + 1, q, r2, r))
+        || (diff + r >= 0.0 && any_rec(t, mid + 1, hi, depth + 1, q, r2, r))
+}
 
-    #[allow(clippy::too_many_arguments)]
-    fn within_rec(
-        &self,
-        lo: usize,
-        hi: usize,
-        depth: usize,
-        q: [f64; D],
-        r2: f64,
-        r: f64,
-        out: &mut Vec<usize>,
-    ) {
-        if lo >= hi {
-            return;
-        }
-        let mid = lo + (hi - lo) / 2;
-        let idx = self.order[mid] as usize;
-        let p = self.points[idx];
-        let d2: f64 = (0..D).map(|k| (p[k] - q[k]) * (p[k] - q[k])).sum();
-        if d2 <= r2 {
-            out.push(idx);
-        }
-        let axis = depth % D;
-        let diff = q[axis] - p[axis];
-        if diff - r <= 0.0 {
-            self.within_rec(lo, mid, depth + 1, q, r2, r, out);
-        }
-        if diff + r >= 0.0 {
-            self.within_rec(mid + 1, hi, depth + 1, q, r2, r, out);
-        }
+#[allow(clippy::too_many_arguments)]
+fn within_rec<T: Nodes<D> + ?Sized, const D: usize>(
+    t: &T,
+    lo: usize,
+    hi: usize,
+    depth: usize,
+    q: [f64; D],
+    r2: f64,
+    r: f64,
+    out: &mut Vec<usize>,
+) {
+    if lo >= hi {
+        return;
+    }
+    let mid = lo + (hi - lo) / 2;
+    let (idx, p) = t.node(mid);
+    let d2: f64 = (0..D).map(|k| (p[k] - q[k]) * (p[k] - q[k])).sum();
+    if d2 <= r2 {
+        out.push(idx);
+    }
+    let axis = depth % D;
+    let diff = q[axis] - p[axis];
+    if diff - r <= 0.0 {
+        within_rec(t, lo, mid, depth + 1, q, r2, r, out);
+    }
+    if diff + r >= 0.0 {
+        within_rec(t, mid + 1, hi, depth + 1, q, r2, r, out);
     }
 }
 

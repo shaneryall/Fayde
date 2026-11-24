@@ -21,9 +21,13 @@ because the index files and their hashes date from 0.1.0.
   using format 2 indexes or convert them with `fayde index convert <file> -o <file>`. Format 3
   sorts patterns by shape and preserves the stars, patterns, and matches. `allsky-1.0.fidx` takes
   6.05 GB instead of 17.2 GB, and on one core its mean lookup time is 3.2 ms instead of 18.4 ms
-  (about 5.7 times faster). Sizes, times and hashes are in `docs/index-set.md`. In Rust,
-  `Index::table` returns an `Option` and gives `None` for format 3. `BuildError` adds the `File`
-  variant. The new APIs are `Index::sorted`, `Index::sorted_patterns`, `Index::pattern_count`,
+  (about 5.7 times faster). Format 3 stores the k-d tree in the index. Fayde reads the stars
+  and the tree directly from the mapped file. Opening `allsky-1.0.fidx` took 0.01 s and used
+  3 MB in format 3. In format 2, it took 0.17 s and used 66 MB. For sizes, times, and hashes,
+  see `docs/index-set.md`. In Rust, `Index::table` returns an `Option` and gives `None` for
+  format 3. `BuildError` adds the `File` variant. `Index::stars` now returns a `StarTable` in
+  place of a slice. `Index::star_tree` now returns a `StarTree` in place of a reference to a
+  `KdTree`. The new APIs are `Index::sorted`, `Index::sorted_patterns`, `Index::pattern_count`,
   `build_sorted_from_catalog`, and `write_sorted`.
 
 ## 0.7.0 (2026-12-05)

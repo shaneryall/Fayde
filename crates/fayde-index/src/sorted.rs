@@ -25,7 +25,7 @@ use crate::{
     healpix::Healpix,
     map::MappedFile,
     pattern::{angle, edge_shape, key, key_digits, residual, KeyWindow, Shape},
-    IndexStar, PatternMatch,
+    PatternMatch, StarTable,
 };
 
 /// Size of one encoded entry in bytes.
@@ -290,7 +290,7 @@ impl SortedPatterns {
     /// largest edge. Returns `None` if `cancelled` signals cancellation.
     pub(crate) fn lookup(
         &self,
-        stars: &[IndexStar],
+        stars: StarTable<'_>,
         bins: u32,
         shape: &Shape,
         tol: f64,
@@ -372,7 +372,7 @@ impl SortedPatterns {
             }
             // A store opened from a file is checked here, entry by entry: an entry naming a star
             // outside the table is skipped.
-            let vec = |s: u32| v.stars.get(s as usize).map(|s| s.vec);
+            let vec = |s: u32| v.stars.vec(s as usize);
             let (Some(a), Some(b), Some(c), Some(d)) = (
                 vec(e.stars[0]),
                 vec(e.stars[1]),
@@ -398,7 +398,7 @@ impl SortedPatterns {
 }
 
 struct Visit<'a, C> {
-    stars: &'a [IndexStar],
+    stars: StarTable<'a>,
     shape: &'a Shape,
     tol: f64,
     bins: f64,

@@ -258,7 +258,7 @@ fn diagnose(req: &SolveRequest, ids: &[Option<u64>], index: &Index) -> String {
     let n_index = in_index.len();
     let in_index: Vec<u32> = in_index
         .into_iter()
-        .filter(|&s| index.stars()[s as usize].pattern)
+        .filter(|&s| index.stars().get(s as usize).is_some_and(|s| s.pattern))
         .collect();
     let (mut present, mut total) = (0, 0);
     let k = in_index.len();
@@ -267,7 +267,8 @@ fn diagnose(req: &SolveRequest, ids: &[Option<u64>], index: &Index) -> String {
             for c in b + 1..k {
                 for d in c + 1..k {
                     let set = [in_index[a], in_index[b], in_index[c], in_index[d]];
-                    let pts = set.map(|s| index.stars()[s as usize].vec);
+                    let pts =
+                        set.map(|s| index.stars().vec(s as usize).expect("star in the index"));
                     let (shape, _) = shape_of(&pts, angle);
                     total += 1;
                     let mut sorted = set;

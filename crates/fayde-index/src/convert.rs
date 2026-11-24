@@ -20,7 +20,7 @@ use crate::{
     file::{emit3, write_file},
     pattern::{angle, edge_shape, key_check, PatternTable},
     sorted::{Entry, Order, ENTRY_BYTES},
-    Index, IndexFileError, IndexMeta, IndexStar, Patterns, SORTED_FORMAT_VERSION,
+    Index, IndexFileError, IndexMeta, IndexStar, Patterns, StarTable, SORTED_FORMAT_VERSION,
 };
 
 /// Size in bytes of a run record, which stores a `u64` key followed by the encoded entry.
@@ -101,7 +101,7 @@ impl Index {
         let mut bytes = Vec::new();
         emit3(
             &sorted_meta(&self.meta),
-            &self.stars,
+            self.stars(),
             entries.into_iter().map(Ok),
             |b| {
                 bytes.extend_from_slice(b);
@@ -205,7 +205,7 @@ pub fn write_sorted(
     write_runs(
         path,
         &sorted_meta(&index.meta),
-        &index.stars,
+        index.stars(),
         runs,
         progress,
     )
@@ -230,7 +230,7 @@ pub(crate) fn write_built(
         .chunks
         .chunks(per_run)
         .map(|group| Ok(entries_of_patterns(&stars, group, bins, threads())));
-    write_runs(path, &sorted_meta(&meta), &stars, runs, progress)
+    write_runs(path, &sorted_meta(&meta), stars[..].into(), runs, progress)
 }
 
 /// Uses `threads` workers to compute entries from build patterns whose stars are in stored order.
@@ -273,7 +273,7 @@ fn entries_of_patterns(
 fn write_runs(
     path: &Path,
     meta: &IndexMeta,
-    stars: &[IndexStar],
+    stars: StarTable<'_>,
     runs: impl Iterator<Item = Result<Vec<Entry>, String>>,
     progress: &mut dyn FnMut(&str),
 ) -> Result<(), IndexFileError> {

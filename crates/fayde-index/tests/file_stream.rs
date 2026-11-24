@@ -212,7 +212,7 @@ fn version_1_files_still_read() {
         );
         assert_eq!(back.stars().len(), n);
         assert!(back.stars().iter().all(|s| s.pattern));
-        for (a, b) in back.stars().iter().zip(index.stars()) {
+        for (a, b) in back.stars().iter().zip(index.stars().iter()) {
             assert_eq!((a.vec, a.mag, a.id), (b.vec, b.mag, b.id));
         }
         assert_eq!(back.table(), index.table());
@@ -236,7 +236,13 @@ fn slot_shapes(index: &Index, k: usize) -> Vec<Shape> {
         .slots()
         .filter(|s| !s.is_empty())
         .take(k)
-        .map(|s| shape_of(&s.stars.map(|i| index.stars()[i as usize].vec), angle).0)
+        .map(|s| {
+            shape_of(
+                &s.stars.map(|i| index.stars().vec(i as usize).unwrap()),
+                angle,
+            )
+            .0
+        })
         .collect()
 }
 

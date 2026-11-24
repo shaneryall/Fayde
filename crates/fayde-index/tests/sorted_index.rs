@@ -1,6 +1,7 @@
 //! Index format 3: sorted patterns return the same matches as the pattern table, survive the
-//! file round trip, come out byte for byte the same from the external sort, and damaged files are
-//! refused or caught by `verify`.
+//! file round trip, come out byte for byte the same from the external sort, the stored star tree
+//! finds what a tree built from the stars finds, and damaged files are refused or caught by
+//! `verify`.
 
 use fayde_core::Portable;
 
@@ -8,6 +9,7 @@ use fayde_catalog::{memory::MemoryCatalog, CatalogId, Star};
 use fayde_core::SkyPos;
 use fayde_index::{
     build, build_from_catalog, build_sorted_from_catalog,
+    kdtree::{chord, KdTree},
     pattern::{angle, shape_of, Shape},
     write_sorted, BuildParams, Index, SORTED_FORMAT_VERSION,
 };
@@ -73,7 +75,7 @@ fn queries(index: &Index) -> Vec<Query> {
     let filled: Vec<_> = table.slots().filter(|s| !s.is_empty()).collect();
     let mut out = Vec::new();
     for slot in filled.iter().step_by(filled.len() / 300 + 1) {
-        let pts = slot.stars.map(|s| index.stars()[s as usize].vec);
+        let pts = slot.stars.map(|s| index.stars().vec(s as usize).unwrap());
         let (sky, _) = shape_of(&pts, angle);
         for tol in [0.002, 0.006, 0.02] {
             let mut ratios = sky
@@ -121,6 +123,26 @@ fn assert_same_lookups(a: &Index, b: &Index, queries: &[Query]) {
         "only {found} matches in {} lookups",
         queries.len()
     );
+}
+
+/// The star trees of `a` and `b` find the same stars as a tree built from `a`'s stars.
+fn assert_same_tree(a: &Index, b: &Index) {
+    let built = KdTree::build(a.stars().iter().map(|s| s.vec).collect());
+    let mut rnd = uniform(0x7EE5);
+    let mut found = 0;
+    for _ in 0..2_000 {
+        let i = (rnd() * a.stars().len() as f64) as usize;
+        let v = a.stars().vec(i).unwrap();
+        let q = v.map(|c| c + 0.01 * (rnd() - 0.5));
+        let r = chord((0.5 * rnd()).to_radians());
+        let expected = built.within(q, r);
+        found += expected.len();
+        for tree in [a.star_tree(), b.star_tree()] {
+            assert_eq!(tree.within(q, r), expected);
+            assert_eq!(tree.any_within(q, r), !expected.is_empty());
+        }
+    }
+    assert!(found > 2_000, "{found}");
 }
 
 fn temp(tag: &str) -> std::path::PathBuf {
@@ -184,6 +206,7 @@ fn a_sorted_index_survives_the_file_round_trip() {
     opened.verify().unwrap();
     assert!(opened.table().is_none() && opened.sorted_patterns().is_some());
     assert_same_lookups(&table, &opened, &queries(&table));
+    assert_same_tree(&table, &opened);
     // Windows refuses to delete a file that is still mapped.
     drop(opened);
     std::fs::remove_file(&path).unwrap();
@@ -228,6 +251,7 @@ fn damaged_sorted_files_are_refused_or_caught() {
     let good = std::fs::read(&path).unwrap();
     let entries = section(&good, b"PENT");
     let directory = section(&good, b"PKEY");
+    let tree = section(&good, b"TREE");
 
     // Any changed byte fails the hash.
     let mut flipped = good.clone();
@@ -258,10 +282,20 @@ fn damaged_sorted_files_are_refused_or_caught() {
     let first: Vec<u8> = order[a..b].to_vec();
     order.copy_within(b..b + 23, a);
     order[b..b + 23].copy_from_slice(&first);
+    // Swap the tree's first two positions, and point its middle one outside the star table.
+    let mut tree_swapped = good.clone();
+    let first_two: Vec<u8> = tree_swapped[tree.start..tree.start + 8].to_vec();
+    tree_swapped[tree.start..tree.start + 4].copy_from_slice(&first_two[4..]);
+    tree_swapped[tree.start + 4..tree.start + 8].copy_from_slice(&first_two[..4]);
+    let mut tree_out = good.clone();
+    let middle = tree.start + 4 * (tree.len() / 8);
+    tree_out[middle..middle + 4].copy_from_slice(&u32::MAX.to_le_bytes());
     for (damaged, expected) in [
         (star_out, "outside the star table"),
         (keys_out_of_order, "increasing order"),
         (order, "store order"),
+        (tree_swapped, "star tree"),
+        (tree_out, "star tree"),
     ] {
         let damaged = rehash(damaged);
         let Err(err) = Index::from_bytes(&damaged) else {
@@ -272,6 +306,10 @@ fn damaged_sorted_files_are_refused_or_caught() {
         let opened = Index::open(&path).unwrap();
         for (shape, tol, range) in queries(&table).iter().take(300) {
             let _ = opened.lookup(shape, *tol, *range);
+        }
+        for i in (0..opened.stars().len()).step_by(7) {
+            let q = opened.stars().vec(i).unwrap();
+            let _ = opened.star_tree().within(q, chord(0.3f64.to_radians()));
         }
         assert!(opened.verify().unwrap_err().contains(expected));
         drop(opened);

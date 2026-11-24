@@ -82,11 +82,8 @@ fn image_patterns_find_their_catalogue_stars() {
             })
         })
         .collect();
-    image.sort_by(|a, b| {
-        index.stars()[a.1 as usize]
-            .mag
-            .total_cmp(&index.stars()[b.1 as usize].mag)
-    });
+    let mag = |i: u32| index.stars().get(i as usize).unwrap().mag;
+    image.sort_by(|a, b| mag(a.1).total_cmp(&mag(b.1)));
     image.truncate(8);
     assert!(
         image.len() >= 6,

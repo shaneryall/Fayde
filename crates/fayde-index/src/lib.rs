@@ -17,6 +17,7 @@ pub mod kdtree;
 mod map;
 pub mod pattern;
 mod sorted;
+mod stars;
 
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +28,7 @@ pub use build::{
 pub use convert::write_sorted;
 pub use file::IndexFileError;
 pub use sorted::SortedPatterns;
+pub use stars::{StarTable, StarTree};
 
 use pattern::{
     angle, edge_shape, key_check, planar, shape_of, KeyWindow, PatternTable, Shape, Slot,
@@ -70,17 +72,16 @@ enum Patterns {
 #[derive(Debug, Clone)]
 pub struct Index {
     meta: IndexMeta,
-    stars: Vec<IndexStar>,
+    stars: stars::StarStore,
     patterns: Patterns,
     content_hash: u64,
-    tree: std::sync::OnceLock<kdtree::KdTree<3>>,
 }
 
 impl PartialEq for Index {
     fn eq(&self, other: &Self) -> bool {
         self.content_hash == other.content_hash
             && self.meta == other.meta
-            && self.stars == other.stars
+            && self.stars() == other.stars()
             && self.patterns == other.patterns
     }
 }
@@ -96,10 +97,9 @@ impl Index {
     fn new(meta: IndexMeta, stars: Vec<IndexStar>, table: PatternTable) -> Self {
         let mut idx = Self {
             meta,
-            stars,
+            stars: stars::StarStore::owned(stars),
             patterns: Patterns::Table(table),
             content_hash: 0,
-            tree: std::sync::OnceLock::new(),
         };
         idx.content_hash = file::content_hash(&idx);
         idx
@@ -109,13 +109,15 @@ impl Index {
         &self.meta
     }
 
-    pub fn stars(&self) -> &[IndexStar] {
-        &self.stars
+    /// Returns the star table in the order used by pattern star numbers.
+    pub fn stars(&self) -> StarTable<'_> {
+        self.stars.table()
     }
 
-    pub fn star_tree(&self) -> &kdtree::KdTree<3> {
-        self.tree
-            .get_or_init(|| kdtree::KdTree::build(self.stars.iter().map(|s| s.vec).collect()))
+    /// Returns the k-d tree for the index stars. Format 3 stores the tree in the index.
+    /// For formats 1 and 2, the first call builds the tree.
+    pub fn star_tree(&self) -> StarTree<'_> {
+        self.stars.tree()
     }
 
     /// Returns the pattern hash table for formats 1 and 2, or `None` for format 3.
@@ -148,7 +150,8 @@ impl Index {
     }
 
     fn star_vectors(&self, ids: [u32; 4]) -> Option<[[f64; 3]; 4]> {
-        let v = |i: u32| self.stars.get(i as usize).map(|s| s.vec);
+        let stars = self.stars();
+        let v = |i: u32| stars.vec(i as usize);
         Some([v(ids[0])?, v(ids[1])?, v(ids[2])?, v(ids[3])?])
     }
 
@@ -173,7 +176,7 @@ impl Index {
             Patterns::Table(t) => t,
             Patterns::Sorted(s) => {
                 return s.lookup(
-                    &self.stars,
+                    self.stars(),
                     self.meta.bins,
                     shape,
                     tol,

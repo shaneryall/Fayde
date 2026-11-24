@@ -63,8 +63,8 @@ merges the runs into the index. It then removes the runs. The table shows the re
 
 | Index | Stars | Patterns | File size | Build time | Peak memory |
 |---|---:|---:|---:|---:|---:|
-| `allsky-1.0.fidx` | 1,572,824 | 259,900,180 | 6.05 GB | 11 min 11 s | 17.4 GB |
-| `allsky-1.3.fidx` | 1,572,824 | 153,951,343 | 3.61 GB | 7 min 22 s | 8.8 GB |
+| `allsky-1.0.fidx` | 1,572,824 | 259,900,180 | 6.05 GB | 11 min 15 s | 17.5 GB |
+| `allsky-1.3.fidx` | 1,572,824 | 153,951,343 | 3.62 GB | 6 min 29 s | 8.8 GB |
 
 On a 32-core x86_64 Linux computer, version 0.1.0 built `allsky-1.0.fidx` in format 2 in
 30 min 26 s. The file occupied 17.2 GB and peak memory use was 22.7 GB. On the same computer,
@@ -96,8 +96,8 @@ The table shows conversion and lookup times on the 20-core 64-bit Arm Linux comp
 
 | Index | Format 2 file | Format 3 file | Conversion time | Lookup, format 2 | Lookup, format 3 |
 |---|---:|---:|---:|---:|---:|
-| `allsky-1.0.fidx` | 17.2 GB | 6.05 GB | 2 min 28 s | 18.4 ms | 3.2 ms |
-| `allsky-1.3.fidx` | 10.2 GB | 3.61 GB | 1 min 23 s | 11.7 ms | 1.7 ms |
+| `allsky-1.0.fidx` | 17.2 GB | 6.05 GB | 2 min 20 s | 18.4 ms | 3.2 ms |
+| `allsky-1.3.fidx` | 10.2 GB | 3.62 GB | 1 min 18 s | 11.7 ms | 1.7 ms |
 
 Each lookup time is the mean of 3,000 pattern lookups from 146 source lists of real frames. The
 benchmark used one core and no pixel scale. The first run read both files into the file cache.
@@ -106,25 +106,30 @@ the same source lists.
 
 ## Plan for memory
 
-Opening an index reads its metadata and star table and maps its pattern table into memory
-without reading it. Solves read the parts of the table that their lookups reach, and the
-operating system keeps those parts in its file cache, where every process that opens the same
-file shares them.
+Fayde maps the index file into memory. For format 3, opening reads the metadata and a few small
+fields that locate the file's parts; the star records, the k-d tree and the patterns stay in the
+mapped file. For format 2, opening also reads the star table into memory, and Fayde builds the
+k-d tree on first use. During a solve, Fayde reads the parts of the mapped file that it needs,
+and the operating system keeps those parts in its file cache, where every process that opens the
+same file shares them.
 
-On an otherwise idle 20-core 64-bit Arm Linux computer with 128 GB of memory, `fayde index info`
-opened each recommended index, not yet in the file cache, with these results:
+The table shows how long `fayde index info` took to open each index and how much memory it used
+on a 20-core 64-bit Arm Linux computer with 128 GB of memory. The file cache contained no pages
+from the index when the command started.
 
-| Index | Open time | Memory after opening |
-|---|---:|---:|
-| `allsky-1.0.fidx` | 0.17 s | 66 MB |
-| `allsky-1.3.fidx` | 0.18 s | 66 MB |
+| Index | Format | Open time | Memory after opening |
+|---|---:|---:|---:|
+| `allsky-1.0.fidx` | 3 | 0.01 s | 3 MB |
+| `allsky-1.3.fidx` | 3 | 0.01 s | 3 MB |
+| `allsky-1.0.fidx` | 2 | 0.17 s | 66 MB |
+| `allsky-1.3.fidx` | 2 | 0.18 s | 66 MB |
 
 The file cache grows as solves read the table. In the first minute of a run of real frames with
 pointing from the frame header and both indexes, the process read 14.1 GB of the 27.4 GB in the
 two files. Two such runs at the same time shared those pages, and each process held 0.25 GB of
 memory of its own.
 
-The cache measurements above used format 2. In format 3, the two files occupy 9.66 GB in total.
+The cache measurements above used format 2. The two format 3 files occupy 9.67 GB together.
 For individual file sizes, see [Convert an index to format 3](#convert-an-index-to-format-3).
 
 For the fastest solves, leave enough free memory to cache every index that you use. If memory is
@@ -152,8 +157,9 @@ isn't damaged and compare it with the expected hash, follow these steps:
    fayde index info allsky-1.0.fidx --verify
    ```
 
-   On the computer described in [Plan for memory](#plan-for-memory), the check took 17 s for
-   `allsky-1.0.fidx` and 10 s for `allsky-1.3.fidx` in format 3, and 43 s and 26 s in format 2.
+   On the computer described in [Plan for memory](#plan-for-memory), checking `allsky-1.0.fidx`
+   took 19 s in format 3 and 43 s in format 2. Checking `allsky-1.3.fidx` took 10 s in format 3
+   and 26 s in format 2.
    If the file is damaged, the command prints an error. Otherwise the output includes
    `"verified": true`.
 
@@ -166,8 +172,8 @@ indexes with `--format 2`.
 
 | Index | `content_hash`, format 2 | `content_hash`, format 3 |
 |---|---|---|
-| `allsky-1.0.fidx` | `1ddf14fa50ad59dd` | `0b827b4d6f0276ae` |
-| `allsky-1.3.fidx` | `4ad74722223054e1` | `5ff6240086b89954` |
+| `allsky-1.0.fidx` | `1ddf14fa50ad59dd` | `3a1a198423ddba7e` |
+| `allsky-1.3.fidx` | `4ad74722223054e1` | `a36feeb37d7d19b7` |
 
 Converting either format 2 index with `fayde index convert` produces the same bytes as building it
 directly in format 3.

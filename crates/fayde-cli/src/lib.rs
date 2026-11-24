@@ -554,7 +554,9 @@ fn print_info(index: &Index, build_seconds: Option<f64>, verified: bool) -> Resu
         "meta": m,
         "content_hash": format!("{:016x}", index.content_hash()),
         "file_bytes_estimate": match index.sorted_patterns() {
-            Some(sorted) => 128 + m.star_count * 37 + m.pattern_count * 23 + sorted.key_count() * 16,
+            Some(sorted) => {
+                128 + m.star_count * (37 + 4) + m.pattern_count * 23 + sorted.key_count() * 16
+            }
             None => 32 + m.star_count * 36 + m.table_size * 22,
         },
         "build_seconds": build_seconds,

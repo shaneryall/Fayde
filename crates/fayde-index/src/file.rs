@@ -7,15 +7,18 @@
 //!
 //! Formats 1 and 2 store the star table followed by the pattern-table slots. Format 1 omits the
 //! pattern flag, so the reader treats every star as a pattern star. Format 3 aligns each section
-//! to an 8-byte boundary. It stores the stars in `STAR`, the sorted patterns in `PENT`, and their
-//! key directory in `PKEY`. See [`crate::sorted`] for the entry and directory layouts. The writer
-//! can stream the entries before it knows the directory size because the section table follows the
+//! to an 8-byte boundary. The `STAR` section holds the star records. The writer derives the k-d
+//! tree from their unit vectors and writes the star numbers in tree order to `TREE`. The `PENT`
+//! section holds the sorted patterns, and `PKEY` holds their key directory. See [`crate::stars`]
+//! for the star and tree layouts and [`crate::sorted`] for the pattern and directory layouts.
+//! The writer can stream entries before it knows the directory size. The section table follows the
 //! data. The table stores a section count and a tag, offset, and length for each section. The
 //! table's own offset follows it.
 //!
-//! [`Index::read`] checks the hash, then copies the whole file into memory. [`Index::open`] reads
-//! the metadata and star table, checks that the file is exactly as long as they say, and maps
-//! the patterns in place. Call [`Index::verify`] to check the hash and every pattern.
+//! [`Index::read`] loads and verifies the index. [`Index::open`] maps the file and checks its
+//! layout. For formats 1 and 2, it also loads the star table. For format 3, it leaves the star
+//! records, tree nodes, and pattern entries in the map. Call [`Index::verify`] to check the
+//! content hash, every pattern, and the stored tree in format 3.
 
 use std::{
     fmt,
@@ -27,14 +30,13 @@ use crate::{
     map::{MappedFile, SlotBytes},
     pattern::{decode_slot, PatternTable, SLOT_BYTES},
     sorted::{DirectoryBuilder, Entry, SortedPatterns, Source, MAX_STARS},
+    stars::{encode_star, StarStore, StarTable, STAR_BYTES},
     Index, IndexMeta, IndexStar, Patterns, FORMAT_VERSION, SORTED_FORMAT_VERSION,
 };
 
 const MAGIC: &[u8; 8] = b"FAYDEIDX";
-/// Size in bytes of a star record in formats 2 and 3. Each record holds a unit vector (3 × `f64`),
-/// a magnitude (`f32`), a catalog number (`u64`), and a pattern flag (`u8`).
-const STAR_BYTES: usize = 37;
 const STAR_TAG: &[u8; 4] = b"STAR";
+const TREE_TAG: &[u8; 4] = b"TREE";
 const ENTRIES_TAG: &[u8; 4] = b"PENT";
 const DIRECTORY_TAG: &[u8; 4] = b"PKEY";
 const CHUNK: usize = 1 << 16;
@@ -98,9 +100,10 @@ fn emit<E>(
     b.extend(FORMAT_VERSION.to_le_bytes());
     b.extend((meta.len() as u32).to_le_bytes());
     b.extend(&meta);
-    b.extend((index.stars.len() as u64).to_le_bytes());
-    for s in &index.stars {
-        b.extend(encode_star(s));
+    let stars = index.stars();
+    b.extend((stars.len() as u64).to_le_bytes());
+    for s in stars.iter() {
+        b.extend(encode_star(&s));
         if b.len() >= CHUNK {
             sink(&b)?;
             b.clear();
@@ -119,27 +122,6 @@ fn emit<E>(
         }
     }
     sink(&b)
-}
-
-fn encode_star(s: &IndexStar) -> [u8; STAR_BYTES] {
-    let mut b = [0u8; STAR_BYTES];
-    for (i, c) in s.vec.iter().enumerate() {
-        b[8 * i..8 * i + 8].copy_from_slice(&c.to_le_bytes());
-    }
-    b[24..28].copy_from_slice(&s.mag.to_le_bytes());
-    b[28..36].copy_from_slice(&s.id.to_le_bytes());
-    b[36] = u8::from(s.pattern);
-    b
-}
-
-fn decode_star(b: &[u8; STAR_BYTES]) -> IndexStar {
-    let f = |i: usize| f64::from_le_bytes(b[i..i + 8].try_into().expect("8 bytes"));
-    IndexStar {
-        vec: [f(0), f(8), f(16)],
-        mag: f32::from_le_bytes(b[24..28].try_into().expect("4 bytes")),
-        id: u64::from_le_bytes(b[28..36].try_into().expect("8 bytes")),
-        pattern: b[36] & 1 == 1,
-    }
 }
 
 /// Returns the content hash, computing it from format 2 bytes for an in-memory pattern table.
@@ -193,7 +175,7 @@ impl<E, S: FnMut(&[u8]) -> Result<(), E>> Out<S> {
 /// store order.
 pub(crate) fn emit3<E>(
     meta: &IndexMeta,
-    stars: &[IndexStar],
+    stars: StarTable<'_>,
     entries: impl Iterator<Item = Result<Entry, E>>,
     sink: impl FnMut(&[u8]) -> Result<(), E>,
     invalid: impl Fn(String) -> E,
@@ -219,10 +201,20 @@ pub(crate) fn emit3<E>(
     out.align()?;
     let at = out.pos;
     out.put(&(stars.len() as u64).to_le_bytes())?;
-    for s in stars {
-        out.put(&encode_star(s))?;
+    for s in stars.iter() {
+        out.put(&encode_star(&s))?;
     }
     sections.push((STAR_TAG, at, out.pos - at));
+
+    // The tree is made here from the stars, never copied from an index, so a file that was
+    // written always holds the tree of its own stars.
+    out.align()?;
+    let at = out.pos;
+    let points: Vec<[f64; 3]> = stars.iter().map(|s| s.vec).collect();
+    for i in crate::kdtree::tree_order(&points) {
+        out.put(&i.to_le_bytes())?;
+    }
+    sections.push((TREE_TAG, at, out.pos - at));
 
     out.align()?;
     let at = out.pos;
@@ -265,15 +257,17 @@ pub(crate) fn emit3<E>(
     out.flush()
 }
 
-/// Format 3 metadata, decoded stars, and byte ranges for the patterns and their directory.
+/// Format 3 metadata and byte ranges for the star records, tree nodes, pattern entries, and key
+/// directory.
 struct Layout3 {
     meta: IndexMeta,
-    stars: Vec<IndexStar>,
+    records: std::ops::Range<usize>,
+    tree: std::ops::Range<usize>,
     entries: std::ops::Range<usize>,
     directory: std::ops::Range<usize>,
 }
 
-/// Reads the format 3 header, section table, and stars from `b`. Supply the complete file,
+/// Reads the format 3 layout and checks the star and tree lengths. Supply the complete file,
 /// including its hash. The caller handles hash verification.
 fn parse3(b: &[u8]) -> Result<Layout3, String> {
     let truncated = || "truncated".to_string();
@@ -319,20 +313,20 @@ fn parse3(b: &[u8]) -> Result<Layout3, String> {
         found.ok_or_else(|| format!("no {} section", String::from_utf8_lossy(tag)))
     };
     let star_section = find(STAR_TAG)?;
+    let tree = find(TREE_TAG)?;
     let entries = find(ENTRIES_TAG)?;
     let directory = find(DIRECTORY_TAG)?;
     if star_section.len() < 8 {
         return Err(truncated());
     }
     let n = usize::try_from(u64_at(star_section.start)).map_err(|_| truncated())?;
-    let records = &b[star_section.start + 8..star_section.end];
+    let records = star_section.start + 8..star_section.end;
     if Some(records.len()) != n.checked_mul(STAR_BYTES) {
         return Err("star table has the wrong length".into());
     }
-    let stars: Vec<IndexStar> = records
-        .chunks_exact(STAR_BYTES)
-        .map(|r| decode_star(r.try_into().expect("STAR_BYTES bytes")))
-        .collect();
+    if Some(tree.len()) != n.checked_mul(4) {
+        return Err("star tree has the wrong length".into());
+    }
     let pattern_count = entries.len() / crate::sorted::ENTRY_BYTES;
     if meta.format_version != SORTED_FORMAT_VERSION
         || n != meta.star_count
@@ -355,28 +349,31 @@ fn parse3(b: &[u8]) -> Result<Layout3, String> {
     }
     Ok(Layout3 {
         meta,
-        stars,
+        records,
+        tree,
         entries,
         directory,
     })
 }
 
 /// Opens a format 3 index from `source`. When the caller has verified the hash and set `checked`,
-/// also validates the pattern entries and their directory.
+/// also checks the pattern entries and their directory and compares the tree order with the
+/// order computed from the star vectors.
 fn index3(source: Source, checked: bool) -> Result<Index, String> {
     let b = source.bytes();
     let stored = u64::from_le_bytes(b[b.len() - 8..].try_into().expect("8 bytes"));
     let layout = parse3(b)?;
+    let stars = StarStore::in_place(source.clone(), layout.records, layout.tree)?;
     let patterns = SortedPatterns::new(source, layout.entries, layout.directory)?;
     if checked {
-        patterns.check(layout.stars.len())?;
+        patterns.check(stars.table().len())?;
+        stars.check()?;
     }
     Ok(Index {
         meta: layout.meta,
-        stars: layout.stars,
+        stars,
         patterns: Patterns::Sorted(patterns),
         content_hash: stored,
-        tree: Default::default(),
     })
 }
 
@@ -511,10 +508,9 @@ fn parse<R: Read>(r: &mut Input<R>, content_hash: u64) -> Result<Index, ParseErr
     }
     Ok(Index {
         meta,
-        stars,
+        stars: StarStore::owned(stars),
         patterns: Patterns::Table(table),
         content_hash,
-        tree: Default::default(),
     })
 }
 
@@ -526,7 +522,7 @@ impl Index {
             Patterns::Sorted(sorted) => write_file(path.as_ref(), |sink| {
                 emit3(
                     &self.meta,
-                    &self.stars,
+                    self.stars(),
                     sorted.entries().map(Ok),
                     sink,
                     std::io::Error::other,
@@ -625,11 +621,11 @@ impl Index {
         })
     }
 
-    /// Opens an index for solving without copying its pattern slots into memory: they are read
-    /// from a memory map of the file, so processes that open the same file share one copy in the
-    /// operating system's page cache. The metadata and star table are read and checked, and the
-    /// file length must match them exactly, but the content hash is not recomputed: the index
-    /// reports the hash stored in the file. Call [`Index::verify`] to check it.
+    /// Opens an index for solving and checks its layout. Processes that open the same file share
+    /// its mapped pattern pages in the operating system's page cache. In format 3, the star table
+    /// and its k-d tree also use the map. For formats 1 and 2, Fayde loads the star table and
+    /// builds the tree on first use. The index reports the stored content hash. Call
+    /// [`Index::verify`] to check it.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, IndexFileError> {
         let path = path.as_ref();
         let io = |e| IndexFileError::Io(path.into(), e);
@@ -681,15 +677,16 @@ impl Index {
         Ok(Index {
             patterns: Patterns::Table(PatternTable::mapped(slots, head.meta.pattern_count)),
             meta: head.meta,
-            stars: head.stars,
+            stars: StarStore::owned(head.stars),
             content_hash: u64::from_le_bytes(tail),
-            tree: Default::default(),
         })
     }
 
     /// Checks an index opened with [`Index::open`] as [`Index::read`] checks a file: the content
-    /// hash over the whole file, every slot's stars inside the star table, and the number of
-    /// filled slots. An index read into memory or built was checked already, and passes.
+    /// hash, the pattern count, and the star numbers in every pattern. For format 3,
+    /// it also checks the pattern order and key directory and compares the stored tree order with
+    /// the order computed from the star vectors. For an index built or read into memory, it
+    /// returns success immediately.
     pub fn verify(&self) -> Result<(), String> {
         let table = match &self.patterns {
             Patterns::Table(table) => table,
@@ -705,7 +702,8 @@ impl Index {
                 if h.0 != self.content_hash {
                     return Err("content hash mismatch (corrupted or truncated)".into());
                 }
-                return sorted.check(self.stars.len());
+                sorted.check(self.stars().len())?;
+                return self.stars.check();
             }
         };
         let Some(slots) = table.mapped_bytes() else {
@@ -720,7 +718,7 @@ impl Index {
         if h.0 != self.content_hash {
             return Err("content hash mismatch (corrupted or truncated)".into());
         }
-        let n = self.stars.len();
+        let n = self.stars().len();
         let mut filled = 0usize;
         for slot in table.slots() {
             if slot.is_empty() {

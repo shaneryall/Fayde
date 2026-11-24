@@ -271,7 +271,7 @@ impl<'a> Ctx<'a> {
         wcs: &TanWcs,
         used: &[usize],
         anchor: [f64; 2],
-        tree: &KdTree<3>,
+        any_within: impl Fn([f64; 3], f64) -> bool,
         need: usize,
     ) -> bool {
         let scale = (wcs.pixel_scale_arcsec() / 3600.0).to_radians();
@@ -288,7 +288,7 @@ impl<'a> Ctx<'a> {
             let dist = (r.px[0] - anchor[0]).phypot(r.px[1] - anchor[1]);
             let tol_px = 3.0 * r.sigma + 2.0 + 0.01 * dist;
             let sky = wcs.pixel_to_sky(PixelPos::new(r.px[0], r.px[1]));
-            if tree.any_within(sky.to_unit_vector().0, chord(tol_px * scale)) {
+            if any_within(sky.to_unit_vector().0, chord(tol_px * scale)) {
                 hits += 1;
                 if hits >= need {
                     return true;
@@ -1555,7 +1555,13 @@ fn pair_seeds(ctx: &mut Ctx<'_>, radius: f64) -> Result<Option<Stop>, SolveError
                         }
                         ctx.tested += 1;
                         let anchor = [(pa[0] + pb[0]) / 2.0, (pa[1] + pb[1]) / 2.0];
-                        if !ctx.prefilter(&seed, &[a, b], anchor, &seed_tree, 2) {
+                        if !ctx.prefilter(
+                            &seed,
+                            &[a, b],
+                            anchor,
+                            |q, r| seed_tree.any_within(q, r),
+                            2,
+                        ) {
                             continue;
                         }
                         if let Some(sol) = ctx.try_hypothesis(&set, seed, &[a, b])? {
@@ -1728,6 +1734,12 @@ fn pattern_hash(
     ctx.method = SolveMethod::PatternHash;
     ctx.index_hash = Some(index.content_hash());
     let istars = index.stars();
+    // Lookups return only patterns whose stars are in the table.
+    let star_vec = |s: u32| {
+        istars
+            .vec(s as usize)
+            .expect("a match names stars in the table")
+    };
     let index_fov = index.meta().params.fov_deg.to_radians();
     let as2rad = |a: f64| (a / 3600.0).to_radians();
     let shared = if ctx.outside_pointing {
@@ -1785,17 +1797,11 @@ fn pattern_hash(
                         }
                         if let Some((c, r)) = region {
                             let reach = r + ctx.half_diag_px() * implied;
-                            if found
-                                .stars
-                                .iter()
-                                .any(|&s| angle(&istars[s as usize].vec, &c) > reach)
-                            {
+                            if found.stars.iter().any(|&s| angle(&star_vec(s), &c) > reach) {
                                 continue;
                             }
                         }
-                        let skies = found
-                            .stars
-                            .map(|s| UnitVector(istars[s as usize].vec).to_sky());
+                        let skies = found.stars.map(|s| UnitVector(star_vec(s)).to_sky());
                         for (_, seed) in pattern_seeds(&pts, &skies, tol, sig, ctx.crpix) {
                             if ctx.out_of_budget() {
                                 return Ok(Some(Stop::Budget));
@@ -1814,7 +1820,13 @@ fn pattern_hash(
                                 pts.iter().map(|p| p[0]).sum::<f64>() / 4.0,
                                 pts.iter().map(|p| p[1]).sum::<f64>() / 4.0,
                             ];
-                            if !ctx.prefilter(&seed, &used, anchor, index_tree, 1) {
+                            if !ctx.prefilter(
+                                &seed,
+                                &used,
+                                anchor,
+                                |q, r| index_tree.any_within(q, r),
+                                1,
+                            ) {
                                 continue;
                             }
                             let local: std::rc::Rc<RefSet<'_>>;
