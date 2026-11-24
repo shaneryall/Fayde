@@ -90,6 +90,14 @@ fn synthetic_regional_index_bytes_are_pinned() {
             file_fnv: 9_766_863_859_479_986_696,
         }
     );
+    assert_eq!(
+        fingerprint(&index.sorted().unwrap(), "regional-sorted"),
+        Fingerprint {
+            content_hash: 11_767_196_026_704_844_744,
+            file_len: 3_239_456,
+            file_fnv: 4_744_823_248_631_078_972,
+        }
+    );
 }
 
 #[test]
@@ -109,6 +117,14 @@ fn synthetic_all_sky_index_bytes_are_pinned() {
             content_hash: 12_283_015_016_262_690_935,
             file_len: 196_673,
             file_fnv: 18_274_905_964_828_468_422,
+        }
+    );
+    assert_eq!(
+        fingerprint(&index.sorted().unwrap(), "allsky-sorted"),
+        Fingerprint {
+            content_hash: 5_991_067_958_910_477_958,
+            file_len: 132_840,
+            file_fnv: 8_773_015_817_974_095_183,
         }
     );
 }

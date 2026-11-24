@@ -20,7 +20,7 @@ REPO = "https://github.com/shaneryall/Fayde"
 LINK = re.compile(r"(\]\()([^)\s]+)(\))")
 COMMANDS = [
     [], ["solve"], ["detect"], ["verify"], ["refit"], ["calibrate"],
-    ["index", "build"], ["index", "info"],
+    ["index", "build"], ["index", "convert"], ["index", "info"],
     ["catalog", "download"], ["catalog", "check"], ["catalog", "import"],
     ["compare"], ["bench"],
 ]

@@ -232,6 +232,7 @@ fn open_rejection(tag: &str, bytes: &[u8]) -> String {
 fn slot_shapes(index: &Index, k: usize) -> Vec<Shape> {
     index
         .table()
+        .unwrap()
         .slots()
         .filter(|s| !s.is_empty())
         .take(k)
@@ -247,7 +248,10 @@ fn an_opened_index_matches_the_read_one_and_finds_the_same_patterns() {
     let opened = Index::open(&file.0).unwrap();
     assert_eq!(opened, index);
     assert_eq!(opened.content_hash(), index.content_hash());
-    assert_eq!(opened.table().slot_count(), index.table().slot_count());
+    assert_eq!(
+        opened.table().unwrap().slot_count(),
+        index.table().unwrap().slot_count()
+    );
     opened.verify().unwrap();
     index.verify().unwrap();
     let shapes = slot_shapes(&index, 200);

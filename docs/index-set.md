@@ -27,16 +27,19 @@ For other images, set `--fov` to their width in degrees. `--catalog` also takes 
 Tycho-2 `.fcat` file. To download or import Tycho-2, see
 [Choose and connect a star catalog](catalog.md#tycho-2).
 
-On an Apple M4 Max computer, this build takes 2.7 s and 0.5 GB of memory, and writes a 101 MB
-file with 6,144 stars and 1.5 million patterns. With it, Fayde solved a simulated 12.8° × 8.5°
-frame at 30 arcseconds per pixel on the first hypothesis, with no pointing, pixel scale, or WCS
-from the header.
+On an Apple M4 Max computer, this build with `--format 2` took 2.7 s and 0.5 GB of memory, and
+wrote a 101 MB file with 6,144 stars and 1.5 million patterns. Format 3, the default, holds the
+same patterns in a smaller file. With that index, Fayde solved a simulated 12.8° × 8.5° frame
+at 30 arcseconds per pixel on the first hypothesis, with no pointing, pixel scale, or WCS from
+the header.
 
 <a id="build-the-recommended-indexes-for-fields-of-about-1"></a>
 ## Build the recommended all-sky indexes
 
 The two recommended indexes cover the whole sky at epoch 2025.0, for fields of about 1° and somewhat
-wider. You need the full UCAC4 catalog, with all 900 zone files, and at least 32 GB of free memory.
+wider. You need the full UCAC4 catalog with all 900 zone files. For the default format, allow
+18 GB of free memory and 15 GB of free disk space, and build the indexes one at a time, in the
+order shown. With `--format 2`, allow 23 GB of free memory.
 
 Replace `UCAC4_DIR` with the path to the UCAC4 directory, which contains `u4b`. To cover both field
 sizes, build both indexes:
@@ -53,13 +56,53 @@ sizes, build both indexes:
    fayde index build --catalog UCAC4_DIR --fov 1.3 --stars-per-fov 40 --pattern-stars-per-fov 20 --stars-per-field 12 --mag-limit 15.5 --min-edge 0.05 --epoch 2025 -o allsky-1.3.fidx
    ```
 
-The builds used the version 0.1.0 binary on a 32-core x86_64 Linux computer. The table lists
-the build results:
+By default, the build writes format 3. Like [index conversion](#convert-an-index-to-format-3),
+it sorts batches of patterns in memory, writes each sorted batch (a run) beside the output, and
+merges the runs into the index. It then removes the runs. The table shows the results on the
+20-core 64-bit Arm Linux computer described in [Plan for memory](#plan-for-memory).
 
 | Index | Stars | Patterns | File size | Build time | Peak memory |
 |---|---:|---:|---:|---:|---:|
-| `allsky-1.0.fidx` | 1,572,824 | 259,900,180 | 17.2 GB | 30 min 26 s | 22.7 GB |
-| `allsky-1.3.fidx` | 1,572,824 | 153,951,343 | 10.2 GB | 21 min 50 s | 13.6 GB |
+| `allsky-1.0.fidx` | 1,572,824 | 259,900,180 | 6.05 GB | 11 min 11 s | 17.4 GB |
+| `allsky-1.3.fidx` | 1,572,824 | 153,951,343 | 3.61 GB | 7 min 22 s | 8.8 GB |
+
+On a 32-core x86_64 Linux computer, version 0.1.0 built `allsky-1.0.fidx` in format 2 in
+30 min 26 s. The file occupied 17.2 GB and peak memory use was 22.7 GB. On the same computer,
+`allsky-1.3.fidx` took 21 min 50 s to build, occupied 10.2 GB, and used 13.6 GB of memory at peak.
+
+## Convert an index to format 3
+
+You can keep using a format 2 index. For a smaller file and faster lookups, convert it to
+format 3. Format 3 sorts patterns by shape and preserves the stars, patterns, and lookup
+results. The recommended indexes take about a third as much disk space in format 3. To build an
+index for a version of Fayde that can only read the older format, use `--format 2`.
+
+To convert `allsky-1.0.fidx`, write the format 3 index to a separate file:
+
+```bash
+fayde index convert allsky-1.0.fidx -o allsky-1.0-format3.fidx
+```
+
+Conversion leaves the input file intact. It sorts about 33.5 million patterns at a time, a run
+of about 1.3 GB of entries in memory, and writes each sorted run beside the output. Converting
+`allsky-1.0.fidx` took 1.45 GB of memory of its own. Fayde also maps the input, so the operating
+system caches as much of it as free memory allows.
+
+For `allsky-1.0.fidx`, allow 15 GB of free space on the output disk. The 8.1 GB of run files
+stay beside the 6.05 GB output until the merge finishes. Fayde then removes the run directory.
+
+The table shows conversion and lookup times on the 20-core 64-bit Arm Linux computer described in
+[Plan for memory](#plan-for-memory).
+
+| Index | Format 2 file | Format 3 file | Conversion time | Lookup, format 2 | Lookup, format 3 |
+|---|---:|---:|---:|---:|---:|
+| `allsky-1.0.fidx` | 17.2 GB | 6.05 GB | 2 min 28 s | 18.4 ms | 3.2 ms |
+| `allsky-1.3.fidx` | 10.2 GB | 3.61 GB | 1 min 23 s | 11.7 ms | 1.7 ms |
+
+Each lookup time is the mean of 3,000 pattern lookups from 146 source lists of real frames. The
+benchmark used one core and no pixel scale. The first run read both files into the file cache.
+The table shows the second run. Both formats returned identical matches for 54,936 lookups from
+the same source lists.
 
 ## Plan for memory
 
@@ -80,6 +123,9 @@ The file cache grows as solves read the table. In the first minute of a run of r
 pointing from the frame header and both indexes, the process read 14.1 GB of the 27.4 GB in the
 two files. Two such runs at the same time shared those pages, and each process held 0.25 GB of
 memory of its own.
+
+The cache measurements above used format 2. In format 3, the two files occupy 9.66 GB in total.
+For individual file sizes, see [Convert an index to format 3](#convert-an-index-to-format-3).
 
 For the fastest solves, leave enough free memory to cache every index that you use. If memory is
 short, the operating system drops cached pages, and a later lookup that needs them reads them
@@ -106,26 +152,31 @@ isn't damaged and compare it with the expected hash, follow these steps:
    fayde index info allsky-1.0.fidx --verify
    ```
 
-   The check took 43 s for `allsky-1.0.fidx` and 26 s for `allsky-1.3.fidx` on the computer
-   described in [Plan for memory](#plan-for-memory). If the file is damaged, the command prints
-   an error. Otherwise the output includes `"verified": true`.
+   On the computer described in [Plan for memory](#plan-for-memory), the check took 17 s for
+   `allsky-1.0.fidx` and 10 s for `allsky-1.3.fidx` in format 3, and 43 s and 26 s in format 2.
+   If the file is damaged, the command prints an error. Otherwise the output includes
+   `"verified": true`.
 
 2. Compare the `content_hash` field in the output with the following table.
 
 An index's bytes and hash don't depend on the platform or build profile. Fayde uses
 `fayde_core::Portable` for all its math. Builds from the full UCAC4 catalog with the commands
-on this page produce these hashes:
+on this page produce the hashes in the format 3 column. Use the format 2 column if you built the
+indexes with `--format 2`.
 
-| Index | `content_hash` |
-|---|---|
-| `allsky-1.0.fidx` | `1ddf14fa50ad59dd` |
-| `allsky-1.3.fidx` | `4ad74722223054e1` |
+| Index | `content_hash`, format 2 | `content_hash`, format 3 |
+|---|---|---|
+| `allsky-1.0.fidx` | `1ddf14fa50ad59dd` | `0b827b4d6f0276ae` |
+| `allsky-1.3.fidx` | `4ad74722223054e1` | `5ff6240086b89954` |
 
-Version 0.1.0 and every later version build the same bytes. If a release changes the bytes,
-the release notes describe the change, and this page lists the new hashes.
+Converting either format 2 index with `fayde index convert` produces the same bytes as building it
+directly in format 3.
 
-Continuous integration doesn't build the recommended indexes, because each one takes tens of
-gigabytes of memory and about half an hour.
+The format 2 hashes match those from version 0.1.0. If a release changes the bytes, the release
+notes describe the change and this page lists the corresponding hashes.
+
+Continuous integration skips the recommended all-sky builds because of their memory and time
+requirements.
 
 ## Index build options
 

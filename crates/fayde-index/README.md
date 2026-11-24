@@ -1,9 +1,10 @@
 # fayde-index
 
 The `fayde-index` crate builds and reads pattern indexes for the
-[Fayde](https://github.com/shaneryall/Fayde) astrometric plate solver. It contains uniform star
-selection on a HEALPix grid, a k-d tree, the 4-star pattern hash table, and the versioned index
-file with its content hash.
+[Fayde](https://github.com/shaneryall/Fayde) astrometric plate solver. It selects stars uniformly
+on a HEALPix grid and provides a k-d tree. Its versioned index files hold the stars, the four-star
+patterns, and a content hash. Format 2 keeps the patterns in a hash table. Format 3 sorts them by
+shape.
 
 For more information about Fayde and how to install the `fayde` command or Python package, see
 the [Fayde README](https://github.com/shaneryall/Fayde#readme).

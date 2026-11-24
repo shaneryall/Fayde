@@ -10,24 +10,32 @@
 #![deny(unsafe_code)]
 
 pub mod build;
+mod convert;
 mod file;
 pub mod healpix;
 pub mod kdtree;
 mod map;
 pub mod pattern;
+mod sorted;
 
 use serde::{Deserialize, Serialize};
 
 pub use build::{
-    build, build_from_catalog, build_from_catalog_with_progress, BuildError, BuildParams, BUILDER,
+    build, build_from_catalog, build_from_catalog_with_progress, build_sorted_from_catalog,
+    BuildError, BuildParams, BUILDER,
 };
+pub use convert::write_sorted;
 pub use file::IndexFileError;
+pub use sorted::SortedPatterns;
 
 use pattern::{
     angle, edge_shape, key_check, planar, shape_of, KeyWindow, PatternTable, Shape, Slot,
 };
 
+/// File format that [`Index::write`] uses for indexes from [`build()`].
 pub const FORMAT_VERSION: u32 = 2;
+/// File format for patterns in shape-key order. See [`Index::sorted`].
+pub const SORTED_FORMAT_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IndexMeta {
@@ -52,11 +60,18 @@ pub struct IndexStar {
     pub pattern: bool,
 }
 
+/// Pattern storage for formats 1 and 2 (hash table) and format 3 (sorted entries).
+#[derive(Debug, Clone, PartialEq)]
+enum Patterns {
+    Table(PatternTable),
+    Sorted(SortedPatterns),
+}
+
 #[derive(Debug, Clone)]
 pub struct Index {
     meta: IndexMeta,
     stars: Vec<IndexStar>,
-    table: PatternTable,
+    patterns: Patterns,
     content_hash: u64,
     tree: std::sync::OnceLock<kdtree::KdTree<3>>,
 }
@@ -66,7 +81,7 @@ impl PartialEq for Index {
         self.content_hash == other.content_hash
             && self.meta == other.meta
             && self.stars == other.stars
-            && self.table == other.table
+            && self.patterns == other.patterns
     }
 }
 
@@ -82,7 +97,7 @@ impl Index {
         let mut idx = Self {
             meta,
             stars,
-            table,
+            patterns: Patterns::Table(table),
             content_hash: 0,
             tree: std::sync::OnceLock::new(),
         };
@@ -103,8 +118,28 @@ impl Index {
             .get_or_init(|| kdtree::KdTree::build(self.stars.iter().map(|s| s.vec).collect()))
     }
 
-    pub fn table(&self) -> &PatternTable {
-        &self.table
+    /// Returns the pattern hash table for formats 1 and 2, or `None` for format 3.
+    pub fn table(&self) -> Option<&PatternTable> {
+        match &self.patterns {
+            Patterns::Table(t) => Some(t),
+            Patterns::Sorted(_) => None,
+        }
+    }
+
+    /// Returns the sorted patterns for format 3, or `None` for formats 1 and 2.
+    pub fn sorted_patterns(&self) -> Option<&SortedPatterns> {
+        match &self.patterns {
+            Patterns::Sorted(s) => Some(s),
+            Patterns::Table(_) => None,
+        }
+    }
+
+    /// Returns the number of patterns in the index.
+    pub fn pattern_count(&self) -> usize {
+        match &self.patterns {
+            Patterns::Table(t) => t.len(),
+            Patterns::Sorted(s) => s.len(),
+        }
     }
 
     /// FNV-1a hash of the serialized index. A loaded index retains its original file hash.
@@ -134,14 +169,27 @@ impl Index {
         largest_range: Option<(f64, f64)>,
         mut cancelled: impl FnMut() -> bool,
     ) -> Option<Vec<PatternMatch>> {
+        let table = match &self.patterns {
+            Patterns::Table(t) => t,
+            Patterns::Sorted(s) => {
+                return s.lookup(
+                    &self.stars,
+                    self.meta.bins,
+                    shape,
+                    tol,
+                    largest_range,
+                    cancelled,
+                )
+            }
+        };
         if cancelled() {
             return None;
         }
-        if self.table.is_empty() {
+        if table.is_empty() {
             return Some(Vec::new());
         }
         let window = KeyWindow::new(&shape.ratios, tol, self.meta.bins);
-        let scan = window.len() > self.table.slot_count() as u64;
+        let scan = window.len() > table.slot_count() as u64;
         let mut work = 0usize;
         let mut stop = || {
             work = work.wrapping_add(1);
@@ -176,7 +224,7 @@ impl Index {
             }
         };
         if scan {
-            for slot in self.table.slots() {
+            for slot in table.slots() {
                 if stop() {
                     return None;
                 }
@@ -190,7 +238,7 @@ impl Index {
                     return None;
                 }
                 let check = key_check(key);
-                for slot in self.table.probe_chain(key) {
+                for slot in table.probe_chain(key) {
                     if stop() {
                         return None;
                     }

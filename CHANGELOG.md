@@ -16,6 +16,15 @@ because the index files and their hashes date from 0.1.0.
   reads the whole file and checks it. For Rust users: `Index::open` and `Index::verify` are
   new, `PatternTable::slots` and `probe` yield `Slot` values, and `slot_count` and `slot` are
   new.
+- Breaking change. `fayde index build` defaults to format 3, which changes index bytes and hashes.
+  Earlier Fayde versions can't read format 3; for them, build with `--format 2`. You can keep
+  using format 2 indexes or convert them with `fayde index convert <file> -o <file>`. Format 3
+  sorts patterns by shape and preserves the stars, patterns, and matches. `allsky-1.0.fidx` takes
+  6.05 GB instead of 17.2 GB, and on one core its mean lookup time is 3.2 ms instead of 18.4 ms
+  (about 5.7 times faster). Sizes, times and hashes are in `docs/index-set.md`. In Rust,
+  `Index::table` returns an `Option` and gives `None` for format 3. `BuildError` adds the `File`
+  variant. The new APIs are `Index::sorted`, `Index::sorted_patterns`, `Index::pattern_count`,
+  `build_sorted_from_catalog`, and `write_sorted`.
 
 ## 0.7.0 (2026-12-05)
 

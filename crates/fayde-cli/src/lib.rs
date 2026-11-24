@@ -2,13 +2,15 @@
 //! [`run`], which returns the exit status, 0 on success and 1 on an error printed to stderr.
 //!
 //! [`run`] prints help for `--help` and the version for `--version`, and dispatches `solve`,
-//! `verify`, `refit`, `detect`, `calibrate`, `catalog`, `index build`, `index info`, `bench` and
-//! `compare` to `fayde-api` and the other Fayde crates. The `fayde` command installed with the
-//! Python package calls the same [`run`].
+//! `verify`, `refit`, `detect`, `calibrate`, `catalog`, `index build`, `index convert`,
+//! `index info`, `bench`, and `compare` to `fayde-api` and the other Fayde crates. The Python
+//! package uses the same entry point for its `fayde` command.
 
 use std::{collections::HashMap, time::Instant};
 
-use fayde_index::{build_from_catalog_with_progress, BuildParams, Index};
+use fayde_index::{
+    build_from_catalog_with_progress, build_sorted_from_catalog, BuildParams, Index,
+};
 
 mod bench;
 mod calibrate_cmd;
@@ -23,6 +25,7 @@ pub fn run(args: &[String]) -> u8 {
         let help = match args.first().map(String::as_str) {
             Some("solve" | "verify" | "refit") => REQUEST_HELP,
             Some("index") if args.get(1).is_some_and(|a| a == "build") => INDEX_BUILD_HELP,
+            Some("index") if args.get(1).is_some_and(|a| a == "convert") => INDEX_CONVERT_HELP,
             Some("detect") => DETECT_HELP,
             Some("calibrate") => CALIBRATE_HELP,
             Some("catalog") => catalog_cmd::HELP,
@@ -44,6 +47,7 @@ pub fn run(args: &[String]) -> u8 {
         .as_slice()
     {
         ["index", "build", rest @ ..] => index_build(rest),
+        ["index", "convert", rest @ ..] => index_convert(rest),
         ["index", "info", file] => index_info(file, false),
         ["index", "info", file, "--verify"] | ["index", "info", "--verify", file] => {
             index_info(file, true)
@@ -113,7 +117,8 @@ const USAGE: &str = "usage:
   fayde index build --catalog <path> --fov <deg> -o <file> [--epoch <year>] [--mag-limit <m>]
                     [--stars-per-fov <n>] [--oversampling <x>] [--patterns-per-field <n>]
                     [--stars-per-field <n>] [--pattern-stars-per-fov <n>] [--min-edge <deg>]
-                    [--region <ra,dec,r>]
+                    [--region <ra,dec,r>] [--format <2|3>]
+  fayde index convert <file> -o <file>
   fayde index info <file> [--verify]
   fayde detect --image <frame.fits> [-o <frame.sources.fits>] [detection options]
   fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> [request options]
@@ -300,10 +305,22 @@ const INDEX_BUILD_HELP: &str = "fayde index build --catalog <path> --fov <deg> -
   --oversampling <x>              lattice fields covering each sky point  default 100
   --min-edge <deg>                shortest pattern edge              default 0.05
   --region <ra,dec,r>             regional index (degrees)           default all sky
+  --format <2|3>                  pattern index file format          default 3
+                                  use 2 for older Fayde versions
 
 An index works only with the catalogue it was built from: give the same --catalog when solving.
 Recommended set, sizes and memory: docs/index-set.md. `fayde index info <file>` prints the
 content hash that the file states; with --verify, it reads the whole file and checks it.";
+
+const INDEX_CONVERT_HELP: &str = "fayde index convert <file> -o <file>
+
+Writes the pattern index <file> again in format 3, with its patterns sorted by shape: the same
+stars, patterns and lookup results in a smaller file. <file> is left as it is. The conversion
+sorts about 33.5 million patterns in memory at a time and writes the sorted runs to a folder
+beside the output, which it removes at the end.";
+
+/// Patterns sorted in memory at a time by `fayde index convert`: 2²⁵, about 1.3 GB of entries.
+const CONVERT_RUN_PATTERNS: usize = 1 << 25;
 
 /// The catalogue path: `--catalog` (or its older name `--ucac4`), else the `FAYDE_CATALOG`
 /// environment variable (or the older `FAYDE_UCAC4`).
@@ -424,6 +441,7 @@ fn index_build(args: &[&str]) -> Result<(), String> {
             "pattern-stars-per-fov",
             "min-edge",
             "region",
+            "format",
         ],
         &[],
     )?;
@@ -473,15 +491,53 @@ fn index_build(args: &[&str]) -> Result<(), String> {
     }
     p.validate().map_err(|e| e.to_string())?;
     check_output_path(out)?;
+    let format = match o.get("format").map(String::as_str) {
+        None | Some("3") => 3,
+        Some("2") => 2,
+        Some(f) => return Err(format!("--format {f}: give 2 or 3")),
+    };
     let cat = fayde_catalog::open(dir).map_err(|e| e.to_string())?;
     let t0 = Instant::now();
-    let index = build_from_catalog_with_progress(&*cat, &p, &mut |m| {
+    let mut progress = |m: &str| eprintln!("[{:>7.1}s] {m}", t0.elapsed().as_secs_f64());
+    if format == 3 {
+        let index = build_sorted_from_catalog(
+            &*cat,
+            &p,
+            std::path::Path::new(out),
+            CONVERT_RUN_PATTERNS,
+            &mut progress,
+        )
+        .map_err(|e| e.to_string())?;
+        return print_info(&index, Some(t0.elapsed().as_secs_f64()), false);
+    }
+    let index =
+        build_from_catalog_with_progress(&*cat, &p, &mut progress).map_err(|e| e.to_string())?;
+    progress(&format!("writing {out}"));
+    index.write(out).map_err(|e| e.to_string())?;
+    print_info(&index, Some(t0.elapsed().as_secs_f64()), false)
+}
+
+fn index_convert(args: &[&str]) -> Result<(), String> {
+    let usage = "usage: fayde index convert <file> -o <file>";
+    let (input, rest) = args.split_first().ok_or(usage)?;
+    if input.starts_with('-') {
+        return Err(usage.into());
+    }
+    let o = options(rest, &["o", "output"], &[])?;
+    let out = o
+        .get("o")
+        .or_else(|| o.get("output"))
+        .ok_or("-o <file> is required")?;
+    check_output_path(out)?;
+    check_output_against_input(out, input, "the index being converted")?;
+    let index = Index::open(input).map_err(|e| e.to_string())?;
+    let t0 = Instant::now();
+    fayde_index::write_sorted(&index, out, CONVERT_RUN_PATTERNS, &mut |m| {
         eprintln!("[{:>7.1}s] {m}", t0.elapsed().as_secs_f64());
     })
     .map_err(|e| e.to_string())?;
-    eprintln!("[{:>7.1}s] writing {out}", t0.elapsed().as_secs_f64());
-    index.write(out).map_err(|e| e.to_string())?;
-    print_info(&index, Some(t0.elapsed().as_secs_f64()), false)
+    let converted = Index::open(out).map_err(|e| e.to_string())?;
+    print_info(&converted, None, false)
 }
 
 fn index_info(file: &str, verify: bool) -> Result<(), String> {
@@ -497,7 +553,10 @@ fn print_info(index: &Index, build_seconds: Option<f64>, verified: bool) -> Resu
     let mut info = serde_json::json!({
         "meta": m,
         "content_hash": format!("{:016x}", index.content_hash()),
-        "file_bytes_estimate": 32 + m.star_count * 36 + m.table_size * 22,
+        "file_bytes_estimate": match index.sorted_patterns() {
+            Some(sorted) => 128 + m.star_count * 37 + m.pattern_count * 23 + sorted.key_count() * 16,
+            None => 32 + m.star_count * 36 + m.table_size * 22,
+        },
         "build_seconds": build_seconds,
     });
     if verified {

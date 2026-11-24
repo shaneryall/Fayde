@@ -22,6 +22,7 @@ use crate::{
     pattern::{angle, bins_for, key, shape_of, PatternTable},
     Index, IndexMeta, IndexStar,
 };
+use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BuildParams {
@@ -71,6 +72,8 @@ pub enum BuildError {
     InvalidParams(String),
     NoStars,
     Catalog(String),
+    /// The build could not write or reopen the index.
+    File(String),
 }
 
 impl std::fmt::Display for BuildError {
@@ -78,7 +81,7 @@ impl std::fmt::Display for BuildError {
         match self {
             Self::InvalidParams(s) => write!(f, "invalid index parameters: {s}"),
             Self::NoStars => write!(f, "no stars survived selection"),
-            Self::Catalog(e) => write!(f, "{e}"),
+            Self::Catalog(e) | Self::File(e) => write!(f, "{e}"),
         }
     }
 }
@@ -306,6 +309,33 @@ pub fn build_from_catalog_with_progress(
     params: &BuildParams,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Index, BuildError> {
+    let (selected, hp) = select_from_catalog(catalog, params, progress)?;
+    build_selected(selected, hp, catalog.id(), params, progress)
+}
+
+/// Builds a format 3 index at `path` and returns the opened index. Uses the same stars and
+/// patterns as [`build_from_catalog_with_progress`]. The writer sorts whole chunks of patterns in
+/// runs of at most `run_entries`, then merges them into the output. The bytes match a
+/// format 2 build converted with [`crate::write_sorted`].
+pub fn build_sorted_from_catalog(
+    catalog: &dyn fayde_catalog::Catalog,
+    params: &BuildParams,
+    path: &Path,
+    run_entries: usize,
+    progress: &mut dyn FnMut(&str),
+) -> Result<Index, BuildError> {
+    let (selected, hp) = select_from_catalog(catalog, params, progress)?;
+    let built = generate(selected, hp, catalog.id(), params, progress)?;
+    crate::convert::write_built(built, path, run_entries, progress)
+        .map_err(|e| BuildError::File(e.to_string()))?;
+    Index::open(path).map_err(|e| BuildError::File(e.to_string()))
+}
+
+fn select_from_catalog(
+    catalog: &dyn fayde_catalog::Catalog,
+    params: &BuildParams,
+    progress: &mut dyn FnMut(&str),
+) -> Result<(Vec<Star>, Healpix), BuildError> {
     params.validate()?;
     progress("scanning catalogue");
     let query = fayde_catalog::StarQuery {
@@ -336,7 +366,7 @@ pub fn build_from_catalog_with_progress(
         selected.len(),
         hp.nside()
     ));
-    build_selected(selected, hp, catalog.id(), params, progress)
+    Ok((selected, hp))
 }
 
 fn index_star(s: &Star) -> IndexStar {
@@ -422,14 +452,15 @@ fn select_pattern_stars(index_stars: &mut [IndexStar], params: &BuildParams) -> 
     selected
 }
 
+/// Stores patterns in generation order in chunks of up to [`Self::CHUNK`] patterns.
 #[derive(Default)]
-struct PatternLog {
-    chunks: Vec<Vec<[u32; 4]>>,
+pub(crate) struct PatternLog {
+    pub(crate) chunks: Vec<Vec<[u32; 4]>>,
     len: usize,
 }
 
 impl PatternLog {
-    const CHUNK: usize = 1 << 20;
+    pub(crate) const CHUNK: usize = 1 << 20;
 
     fn push(&mut self, stars: [u32; 4]) {
         match self.chunks.last_mut() {
@@ -444,6 +475,30 @@ impl PatternLog {
     }
 }
 
+/// Holds the format 2 metadata, stars, and generated patterns before serialization. Each pattern
+/// lists its stars in stored order.
+pub(crate) struct Built {
+    pub(crate) meta: IndexMeta,
+    pub(crate) stars: Vec<IndexStar>,
+    pub(crate) patterns: PatternLog,
+}
+
+impl Built {
+    /// Builds the format 2 hash table from the generated patterns.
+    fn into_index(self) -> Index {
+        let mut table = PatternTable::for_patterns(self.patterns.len());
+        for chunk in &self.patterns.chunks {
+            for &stars in chunk {
+                let pts = stars.map(|i| self.stars[i as usize].vec);
+                let (shape, _) = shape_of(&pts, angle);
+                table.insert(key(&shape.ratios, self.meta.bins), stars, shape.largest);
+            }
+        }
+        debug_assert_eq!(table.slot_count(), self.meta.table_size);
+        Index::new(self.meta, self.stars, table)
+    }
+}
+
 fn build_selected(
     selected: Vec<Star>,
     hp: Healpix,
@@ -451,6 +506,16 @@ fn build_selected(
     params: &BuildParams,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Index, BuildError> {
+    Ok(generate(selected, hp, catalog, params, progress)?.into_index())
+}
+
+fn generate(
+    selected: Vec<Star>,
+    hp: Healpix,
+    catalog: CatalogId,
+    params: &BuildParams,
+    progress: &mut dyn FnMut(&str),
+) -> Result<Built, BuildError> {
     let region = params
         .region
         .map(|[ra, dec, r]| {
@@ -544,14 +609,6 @@ fn build_selected(
     }
 
     drop(seen);
-    let mut table = PatternTable::for_patterns(patterns.len());
-    for chunk in patterns.chunks {
-        for stars in chunk {
-            let pts = stars.map(|i| index_stars[i as usize].vec);
-            let (shape, _) = shape_of(&pts, angle);
-            table.insert(key(&shape.ratios, bins), stars, shape.largest);
-        }
-    }
     let meta = IndexMeta {
         format_version: crate::FORMAT_VERSION,
         catalog_name: catalog.name.to_string(),
@@ -561,11 +618,15 @@ fn build_selected(
         lattice_fields: n_fields,
         bins,
         star_count: index_stars.len(),
-        pattern_count: table.len(),
-        table_size: table.slot_count(),
+        pattern_count: patterns.len(),
+        table_size: PatternTable::slots_for(patterns.len()),
         builder: BUILDER.to_string(),
     };
-    Ok(Index::new(meta, index_stars, table))
+    Ok(Built {
+        meta,
+        stars: index_stars,
+        patterns,
+    })
 }
 
 #[cfg(test)]

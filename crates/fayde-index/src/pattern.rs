@@ -84,6 +84,23 @@ fn bin(r: f64, bins: u32) -> u64 {
     ((r * f64::from(bins)).floor().max(0.0) as u64).min(u64::from(bins) - 1)
 }
 
+/// Encodes the position of `r` within its bin in 256 steps, rounding down. A ratio of 1 maps to
+/// 255 in the last bin. Format 3 uses this value to skip candidates before reading their stars.
+pub(crate) fn residual(r: f64, bins: u32) -> u8 {
+    let within = r * f64::from(bins) - bin(r, bins) as f64;
+    (within * 256.0).floor().clamp(0.0, 255.0) as u8
+}
+
+/// Unpacks the five bin numbers in ratio order, starting with the first ratio's bin.
+pub(crate) fn key_digits(key: u64, bins: u32) -> [u64; 5] {
+    let mut rest = key;
+    [0; 5].map(|_| {
+        let digit = rest % u64::from(bins);
+        rest /= u64::from(bins);
+        digit
+    })
+}
+
 pub fn key(ratios: &[f64; 5], bins: u32) -> u64 {
     pack_key(ratios.map(|r| bin(r, bins)), bins)
 }
@@ -141,6 +158,14 @@ impl KeyWindow {
             .iter()
             .zip(ratios)
             .all(|(&(lo, hi), &ratio)| (lo..=hi).contains(&bin(ratio, self.bins)))
+    }
+
+    /// Returns whether every digit of `key` falls within the window.
+    pub(crate) fn contains_key(&self, key: u64) -> bool {
+        key_digits(key, self.bins)
+            .iter()
+            .zip(&self.bounds)
+            .all(|(digit, &(lo, hi))| (lo..=hi).contains(digit))
     }
 
     pub(crate) fn keys(&self) -> impl Iterator<Item = u64> + '_ {
@@ -280,9 +305,15 @@ impl PartialEq for PatternTable {
 impl PatternTable {
     pub fn for_patterns(n: usize) -> Self {
         Self {
-            slots: Slots::Owned(vec![Slot::EMPTY; next_prime(3 * n.max(1) + 1)]),
+            slots: Slots::Owned(vec![Slot::EMPTY; Self::slots_for(n)]),
             len: 0,
         }
+    }
+
+    /// Returns a prime slot count that keeps a table of `n` patterns at most one third full. For
+    /// positive `n`, this is the first prime greater than `3 * n`.
+    pub fn slots_for(n: usize) -> usize {
+        next_prime(3 * n.max(1) + 1)
     }
 
     pub fn from_slots(slots: Vec<Slot>) -> Self {
@@ -427,15 +458,6 @@ mod tests {
         }
     }
 
-    fn unpack(key: u64, bins: u32) -> [u64; 5] {
-        let mut rest = key;
-        [0; 5].map(|_| {
-            let digit = rest % u64::from(bins);
-            rest /= u64::from(bins);
-            digit
-        })
-    }
-
     #[test]
     fn a_window_lists_the_non_decreasing_keys_of_its_bounds_in_order() {
         let mut next = uniform(0x2545_F491_4F6C_DD1D);
@@ -476,7 +498,7 @@ mod tests {
             let (shape, _) = shape_of(&points, angle);
             for bins in [7, 50, 1_000, MAX_BINS] {
                 let k = key(&shape.ratios, bins);
-                assert!(unpack(k, bins).windows(2).all(|p| p[0] <= p[1]));
+                assert!(key_digits(k, bins).windows(2).all(|p| p[0] <= p[1]));
                 if bins <= 1_000 {
                     assert!(KeyWindow::new(&shape.ratios, 0.002, bins)
                         .keys()

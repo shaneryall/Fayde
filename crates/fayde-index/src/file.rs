@@ -1,14 +1,21 @@
 //! The index file: writing, reading and checking it.
 //!
-//! The file holds the magic `FAYDEIDX`, the format version, the metadata as JSON, the star table,
-//! the pattern-table slots and, last, the 64-bit FNV-1a hash of Fowler, Noll and Vo (Noll et al.
-//! 2026, RFC 9923) over everything before it. Binary numbers are little-endian. A file is written
-//! to a temporary file beside the target and renamed into place. Format versions 1 and 2 are
-//! read; version 1 has no pattern flag, so every star is read as a pattern star.
+//! Each file starts with `FAYDEIDX`, the format version, and JSON metadata. It ends with the
+//! 64-bit FNV-1a hash of all preceding bytes (Fowler, Noll, and Vo, RFC 9923, Noll et al. 2026).
+//! Binary numbers are little-endian. The writer creates a temporary file beside the target and
+//! renames it into place.
+//!
+//! Formats 1 and 2 store the star table followed by the pattern-table slots. Format 1 omits the
+//! pattern flag, so the reader treats every star as a pattern star. Format 3 aligns each section
+//! to an 8-byte boundary. It stores the stars in `STAR`, the sorted patterns in `PENT`, and their
+//! key directory in `PKEY`. See [`crate::sorted`] for the entry and directory layouts. The writer
+//! can stream the entries before it knows the directory size because the section table follows the
+//! data. The table stores a section count and a tag, offset, and length for each section. The
+//! table's own offset follows it.
 //!
 //! [`Index::read`] checks the hash, then copies the whole file into memory. [`Index::open`] reads
 //! the metadata and star table, checks that the file is exactly as long as they say, and maps
-//! the slots in place; [`Index::verify`] then checks the hash and every slot on request.
+//! the patterns in place. Call [`Index::verify`] to check the hash and every pattern.
 
 use std::{
     fmt,
@@ -19,10 +26,17 @@ use std::{
 use crate::{
     map::{MappedFile, SlotBytes},
     pattern::{decode_slot, PatternTable, SLOT_BYTES},
-    Index, IndexMeta, IndexStar, FORMAT_VERSION,
+    sorted::{DirectoryBuilder, Entry, SortedPatterns, Source, MAX_STARS},
+    Index, IndexMeta, IndexStar, Patterns, FORMAT_VERSION, SORTED_FORMAT_VERSION,
 };
 
 const MAGIC: &[u8; 8] = b"FAYDEIDX";
+/// Size in bytes of a star record in formats 2 and 3. Each record holds a unit vector (3 × `f64`),
+/// a magnitude (`f32`), a catalog number (`u64`), and a pattern flag (`u8`).
+const STAR_BYTES: usize = 37;
+const STAR_TAG: &[u8; 4] = b"STAR";
+const ENTRIES_TAG: &[u8; 4] = b"PENT";
+const DIRECTORY_TAG: &[u8; 4] = b"PKEY";
 const CHUNK: usize = 1 << 16;
 const FILE_BUFFER: usize = 1 << 20;
 
@@ -50,6 +64,13 @@ impl std::error::Error for IndexFileError {
     }
 }
 
+/// Computes the FNV-1a hash of `bytes`.
+pub(crate) fn fnv(bytes: &[u8]) -> u64 {
+    let mut h = Fnv::new();
+    h.update(bytes);
+    h.0
+}
+
 struct Fnv(u64);
 
 impl Fnv {
@@ -66,7 +87,11 @@ impl Fnv {
     }
 }
 
-fn emit<E>(index: &Index, mut sink: impl FnMut(&[u8]) -> Result<(), E>) -> Result<(), E> {
+fn emit<E>(
+    index: &Index,
+    table: &PatternTable,
+    mut sink: impl FnMut(&[u8]) -> Result<(), E>,
+) -> Result<(), E> {
     let meta = serde_json::to_vec(&index.meta).expect("metadata serializes");
     let mut b: Vec<u8> = Vec::with_capacity(CHUNK + 64);
     b.extend_from_slice(MAGIC);
@@ -75,19 +100,14 @@ fn emit<E>(index: &Index, mut sink: impl FnMut(&[u8]) -> Result<(), E>) -> Resul
     b.extend(&meta);
     b.extend((index.stars.len() as u64).to_le_bytes());
     for s in &index.stars {
-        for c in s.vec {
-            b.extend(c.to_le_bytes());
-        }
-        b.extend(s.mag.to_le_bytes());
-        b.extend(s.id.to_le_bytes());
-        b.push(u8::from(s.pattern));
+        b.extend(encode_star(s));
         if b.len() >= CHUNK {
             sink(&b)?;
             b.clear();
         }
     }
-    b.extend((index.table.slot_count() as u64).to_le_bytes());
-    for s in index.table.slots() {
+    b.extend((table.slot_count() as u64).to_le_bytes());
+    for s in table.slots() {
         for id in s.stars {
             b.extend(id.to_le_bytes());
         }
@@ -101,9 +121,34 @@ fn emit<E>(index: &Index, mut sink: impl FnMut(&[u8]) -> Result<(), E>) -> Resul
     sink(&b)
 }
 
+fn encode_star(s: &IndexStar) -> [u8; STAR_BYTES] {
+    let mut b = [0u8; STAR_BYTES];
+    for (i, c) in s.vec.iter().enumerate() {
+        b[8 * i..8 * i + 8].copy_from_slice(&c.to_le_bytes());
+    }
+    b[24..28].copy_from_slice(&s.mag.to_le_bytes());
+    b[28..36].copy_from_slice(&s.id.to_le_bytes());
+    b[36] = u8::from(s.pattern);
+    b
+}
+
+fn decode_star(b: &[u8; STAR_BYTES]) -> IndexStar {
+    let f = |i: usize| f64::from_le_bytes(b[i..i + 8].try_into().expect("8 bytes"));
+    IndexStar {
+        vec: [f(0), f(8), f(16)],
+        mag: f32::from_le_bytes(b[24..28].try_into().expect("4 bytes")),
+        id: u64::from_le_bytes(b[28..36].try_into().expect("8 bytes")),
+        pattern: b[36] & 1 == 1,
+    }
+}
+
+/// Returns the content hash, computing it from format 2 bytes for an in-memory pattern table.
 pub(crate) fn content_hash(index: &Index) -> u64 {
+    let Patterns::Table(table) = &index.patterns else {
+        return index.content_hash;
+    };
     let mut h = Fnv::new();
-    let hashed: Result<(), std::convert::Infallible> = emit(index, |bytes| {
+    let hashed: Result<(), std::convert::Infallible> = emit(index, table, |bytes| {
         h.update(bytes);
         Ok(())
     });
@@ -111,6 +156,234 @@ pub(crate) fn content_hash(index: &Index) -> u64 {
         Ok(()) => h.0,
         Err(never) => match never {},
     }
+}
+
+/// Buffers small writes and tracks the current byte offset.
+struct Out<S> {
+    sink: S,
+    pos: u64,
+    buf: Vec<u8>,
+}
+
+impl<E, S: FnMut(&[u8]) -> Result<(), E>> Out<S> {
+    fn put(&mut self, bytes: &[u8]) -> Result<(), E> {
+        self.buf.extend_from_slice(bytes);
+        self.pos += bytes.len() as u64;
+        if self.buf.len() >= CHUNK {
+            (self.sink)(&self.buf)?;
+            self.buf.clear();
+        }
+        Ok(())
+    }
+
+    /// Pads the output with zeros to the next 8-byte boundary.
+    fn align(&mut self) -> Result<(), E> {
+        let pad = (8 - self.pos % 8) % 8;
+        self.put(&[0u8; 8][..pad as usize])
+    }
+
+    fn flush(&mut self) -> Result<(), E> {
+        (self.sink)(&self.buf)?;
+        self.buf.clear();
+        Ok(())
+    }
+}
+
+/// Writes the format 3 contents up to the final hash. Supply `meta.pattern_count` entries in
+/// store order.
+pub(crate) fn emit3<E>(
+    meta: &IndexMeta,
+    stars: &[IndexStar],
+    entries: impl Iterator<Item = Result<Entry, E>>,
+    sink: impl FnMut(&[u8]) -> Result<(), E>,
+    invalid: impl Fn(String) -> E,
+) -> Result<(), E> {
+    if stars.len() > MAX_STARS {
+        return Err(invalid(format!(
+            "{} stars; format {SORTED_FORMAT_VERSION} holds at most {MAX_STARS}",
+            stars.len()
+        )));
+    }
+    let meta_json = serde_json::to_vec(meta).expect("metadata serializes");
+    let mut out = Out {
+        sink,
+        pos: 0,
+        buf: Vec::with_capacity(CHUNK + 64),
+    };
+    out.put(MAGIC)?;
+    out.put(&SORTED_FORMAT_VERSION.to_le_bytes())?;
+    out.put(&(meta_json.len() as u32).to_le_bytes())?;
+    out.put(&meta_json)?;
+    let mut sections: Vec<(&[u8; 4], u64, u64)> = Vec::new();
+
+    out.align()?;
+    let at = out.pos;
+    out.put(&(stars.len() as u64).to_le_bytes())?;
+    for s in stars {
+        out.put(&encode_star(s))?;
+    }
+    sections.push((STAR_TAG, at, out.pos - at));
+
+    out.align()?;
+    let at = out.pos;
+    let mut directory = DirectoryBuilder::default();
+    for e in entries {
+        let e = e?;
+        if e.stars.iter().any(|&s| s as usize >= stars.len()) {
+            return Err(invalid(
+                "pattern refers to a star outside the star table".into(),
+            ));
+        }
+        directory.push(&e).map_err(&invalid)?;
+        out.put(&e.encode())?;
+    }
+    sections.push((ENTRIES_TAG, at, out.pos - at));
+    let count = (out.pos - at) / crate::sorted::ENTRY_BYTES as u64;
+    if count != meta.pattern_count as u64 {
+        return Err(invalid(format!(
+            "{count} patterns written, the metadata says {}",
+            meta.pattern_count
+        )));
+    }
+
+    out.align()?;
+    let at = out.pos;
+    out.put(&directory.finish())?;
+    sections.push((DIRECTORY_TAG, at, out.pos - at));
+
+    out.align()?;
+    let table_at = out.pos;
+    out.put(&(sections.len() as u32).to_le_bytes())?;
+    out.put(&0u32.to_le_bytes())?;
+    for (tag, at, len) in sections {
+        out.put(tag)?;
+        out.put(&0u32.to_le_bytes())?;
+        out.put(&at.to_le_bytes())?;
+        out.put(&len.to_le_bytes())?;
+    }
+    out.put(&table_at.to_le_bytes())?;
+    out.flush()
+}
+
+/// Format 3 metadata, decoded stars, and byte ranges for the patterns and their directory.
+struct Layout3 {
+    meta: IndexMeta,
+    stars: Vec<IndexStar>,
+    entries: std::ops::Range<usize>,
+    directory: std::ops::Range<usize>,
+}
+
+/// Reads the format 3 header, section table, and stars from `b`. Supply the complete file,
+/// including its hash. The caller handles hash verification.
+fn parse3(b: &[u8]) -> Result<Layout3, String> {
+    let truncated = || "truncated".to_string();
+    if b.len() < 16 + 16 {
+        return Err(truncated());
+    }
+    let u32_at = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().expect("4 bytes"));
+    let u64_at = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().expect("8 bytes"));
+    let meta_len = u32_at(12) as usize;
+    let meta_end = 16usize.checked_add(meta_len).ok_or_else(truncated)?;
+    let content = b.len() - 8;
+    let table_at = usize::try_from(u64_at(content - 8)).map_err(|_| truncated())?;
+    if meta_end > table_at || table_at.checked_add(8).is_none_or(|e| e > content - 8) {
+        return Err("section table outside the file".into());
+    }
+    let meta: IndexMeta =
+        serde_json::from_slice(&b[16..meta_end]).map_err(|e| format!("metadata: {e}"))?;
+    let count = u32_at(table_at) as usize;
+    if Some(content - 8)
+        != count
+            .checked_mul(24)
+            .and_then(|n| n.checked_add(table_at + 8))
+    {
+        return Err("section table has the wrong length".into());
+    }
+    let find = |tag: &[u8; 4]| -> Result<std::ops::Range<usize>, String> {
+        let mut found = None;
+        for i in 0..count {
+            let at = table_at + 8 + 24 * i;
+            if &b[at..at + 4] != tag {
+                continue;
+            }
+            let start = usize::try_from(u64_at(at + 8)).map_err(|_| truncated())?;
+            let len = usize::try_from(u64_at(at + 16)).map_err(|_| truncated())?;
+            let end = start.checked_add(len).ok_or_else(truncated)?;
+            if start < meta_end || end > table_at {
+                return Err("a section lies outside the file's sections".into());
+            }
+            if found.replace(start..end).is_some() {
+                return Err("a section appears twice".into());
+            }
+        }
+        found.ok_or_else(|| format!("no {} section", String::from_utf8_lossy(tag)))
+    };
+    let star_section = find(STAR_TAG)?;
+    let entries = find(ENTRIES_TAG)?;
+    let directory = find(DIRECTORY_TAG)?;
+    if star_section.len() < 8 {
+        return Err(truncated());
+    }
+    let n = usize::try_from(u64_at(star_section.start)).map_err(|_| truncated())?;
+    let records = &b[star_section.start + 8..star_section.end];
+    if Some(records.len()) != n.checked_mul(STAR_BYTES) {
+        return Err("star table has the wrong length".into());
+    }
+    let stars: Vec<IndexStar> = records
+        .chunks_exact(STAR_BYTES)
+        .map(|r| decode_star(r.try_into().expect("STAR_BYTES bytes")))
+        .collect();
+    let pattern_count = entries.len() / crate::sorted::ENTRY_BYTES;
+    if meta.format_version != SORTED_FORMAT_VERSION
+        || n != meta.star_count
+        || pattern_count != meta.pattern_count
+        || meta.table_size != meta.pattern_count
+    {
+        return Err("counts disagree with metadata".into());
+    }
+    if n > MAX_STARS {
+        return Err(format!(
+            "{n} stars; format {SORTED_FORMAT_VERSION} holds at most {MAX_STARS}"
+        ));
+    }
+    if !(2..=crate::pattern::MAX_BINS).contains(&meta.bins) {
+        return Err(format!(
+            "bins = {} outside 2..={}",
+            meta.bins,
+            crate::pattern::MAX_BINS
+        ));
+    }
+    Ok(Layout3 {
+        meta,
+        stars,
+        entries,
+        directory,
+    })
+}
+
+/// Opens a format 3 index from `source`. When the caller has verified the hash and set `checked`,
+/// also validates the pattern entries and their directory.
+fn index3(source: Source, checked: bool) -> Result<Index, String> {
+    let b = source.bytes();
+    let stored = u64::from_le_bytes(b[b.len() - 8..].try_into().expect("8 bytes"));
+    let layout = parse3(b)?;
+    let patterns = SortedPatterns::new(source, layout.entries, layout.directory)?;
+    if checked {
+        patterns.check(layout.stars.len())?;
+    }
+    Ok(Index {
+        meta: layout.meta,
+        stars: layout.stars,
+        patterns: Patterns::Sorted(patterns),
+        content_hash: stored,
+        tree: Default::default(),
+    })
+}
+
+/// Returns the format version if `head` contains the index signature and version field.
+fn version_of(head: &[u8]) -> Option<u32> {
+    (head.len() >= 12 && &head[..8] == MAGIC)
+        .then(|| u32::from_le_bytes(head[8..12].try_into().expect("4 bytes")))
 }
 
 enum ParseError {
@@ -239,33 +512,27 @@ fn parse<R: Read>(r: &mut Input<R>, content_hash: u64) -> Result<Index, ParseErr
     Ok(Index {
         meta,
         stars,
-        table,
+        patterns: Patterns::Table(table),
         content_hash,
         tree: Default::default(),
     })
 }
 
 impl Index {
+    /// Writes pattern tables in format 2 and sorted patterns in format 3.
     pub fn write(&self, path: impl AsRef<Path>) -> Result<(), IndexFileError> {
-        let path = path.as_ref();
-        let (file, tmp) = fayde_core::fsutil::create_temp_beside(path)
-            .map_err(|e| IndexFileError::Io(path.into(), e))?;
-        let write = || -> std::io::Result<()> {
-            let mut w = BufWriter::with_capacity(FILE_BUFFER, file);
-            let mut h = Fnv::new();
-            emit(self, |bytes| {
-                h.update(bytes);
-                w.write_all(bytes)
-            })?;
-            w.write_all(&h.0.to_le_bytes())?;
-            let file = w.into_inner().map_err(|e| e.into_error())?;
-            file.sync_all()?;
-            std::fs::rename(&tmp, path)
-        };
-        write().map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            IndexFileError::Io(path.into(), e)
-        })
+        match &self.patterns {
+            Patterns::Table(table) => write_file(path.as_ref(), |sink| emit(self, table, sink)),
+            Patterns::Sorted(sorted) => write_file(path.as_ref(), |sink| {
+                emit3(
+                    &self.meta,
+                    &self.stars,
+                    sorted.entries().map(Ok),
+                    sink,
+                    std::io::Error::other,
+                )
+            }),
+        }
     }
 
     pub fn read(path: impl AsRef<Path>) -> Result<Self, IndexFileError> {
@@ -273,6 +540,55 @@ impl Index {
         let io = |e| IndexFileError::Io(path.into(), e);
         let invalid = |s: &str| IndexFileError::Invalid(path.into(), s.into());
         let mut file = std::fs::File::open(path).map_err(io)?;
+        let mut head = [0u8; 12];
+        let got = file.read(&mut head).map_err(io)?;
+        if version_of(&head[..got]) == Some(SORTED_FORMAT_VERSION) {
+            drop(file);
+            let bytes = std::fs::read(path).map_err(io)?;
+            return Self::from_bytes(&bytes).map_err(|e| invalid(&e));
+        }
+        file.seek(SeekFrom::Start(0)).map_err(io)?;
+        Self::read_table(path, file)
+    }
+}
+
+/// Writes the bytes from `emit` to a temporary file beside `path`, appends their hash, and
+/// renames the file into place.
+pub(crate) fn write_file(
+    path: &Path,
+    emit: impl FnOnce(&mut dyn FnMut(&[u8]) -> std::io::Result<()>) -> std::io::Result<()>,
+) -> Result<(), IndexFileError> {
+    let (file, tmp) = fayde_core::fsutil::create_temp_beside(path)
+        .map_err(|e| IndexFileError::Io(path.into(), e))?;
+    let write = || -> std::io::Result<()> {
+        let mut w = BufWriter::with_capacity(FILE_BUFFER, file);
+        let mut h = Fnv::new();
+        emit(&mut |bytes: &[u8]| {
+            h.update(bytes);
+            w.write_all(bytes)
+        })?;
+        w.write_all(&h.0.to_le_bytes())?;
+        let file = w.into_inner().map_err(|e| e.into_error())?;
+        file.sync_all()?;
+        std::fs::rename(&tmp, path)
+    };
+    write().map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        match e
+            .get_ref()
+            .filter(|_| e.kind() == std::io::ErrorKind::Other)
+        {
+            Some(inner) => IndexFileError::Invalid(path.into(), inner.to_string()),
+            None => IndexFileError::Io(path.into(), e),
+        }
+    })
+}
+
+impl Index {
+    /// Reads a format 1 or 2 index from `file`, starting at the beginning.
+    fn read_table(path: &Path, mut file: std::fs::File) -> Result<Self, IndexFileError> {
+        let io = |e| IndexFileError::Io(path.into(), e);
+        let invalid = |s: &str| IndexFileError::Invalid(path.into(), s.into());
         let len = file.metadata().map_err(io)?.len();
         if len < 8 + 8 {
             return Err(invalid("not a Fayde index file"));
@@ -328,10 +644,16 @@ impl Index {
             r: BufReader::with_capacity(FILE_BUFFER, &file),
             left: content,
         };
-        let mut magic = [0u8; 8];
-        input.r.read_exact(&mut magic).map_err(io)?;
-        if &magic != MAGIC {
-            return Err(invalid("not a Fayde index file"));
+        let mut head = [0u8; 12];
+        input.r.read_exact(&mut head).map_err(io)?;
+        match version_of(&head) {
+            None => return Err(invalid("not a Fayde index file")),
+            Some(SORTED_FORMAT_VERSION) => {
+                drop(input);
+                let mapped = MappedFile::new(&file, len).map_err(io)?;
+                return index3(Source::Mapped(mapped), false).map_err(|e| invalid(&e));
+            }
+            Some(_) => {}
         }
         input.r.seek(SeekFrom::Start(0)).map_err(io)?;
         let head = parse_head(&mut input).map_err(|e| match e {
@@ -357,7 +679,7 @@ impl Index {
         let slots =
             SlotBytes::new(mapped, start, head.slot_count).ok_or_else(|| invalid("truncated"))?;
         Ok(Index {
-            table: PatternTable::mapped(slots, head.meta.pattern_count),
+            patterns: Patterns::Table(PatternTable::mapped(slots, head.meta.pattern_count)),
             meta: head.meta,
             stars: head.stars,
             content_hash: u64::from_le_bytes(tail),
@@ -369,7 +691,24 @@ impl Index {
     /// hash over the whole file, every slot's stars inside the star table, and the number of
     /// filled slots. An index read into memory or built was checked already, and passes.
     pub fn verify(&self) -> Result<(), String> {
-        let Some(slots) = self.table.mapped_bytes() else {
+        let table = match &self.patterns {
+            Patterns::Table(table) => table,
+            Patterns::Sorted(sorted) => {
+                let Some(file) = sorted.mapped_file() else {
+                    return Ok(());
+                };
+                let bytes = file.bytes();
+                let mut h = Fnv::new();
+                for chunk in bytes[..bytes.len() - 8].chunks(CHUNK) {
+                    h.update(chunk);
+                }
+                if h.0 != self.content_hash {
+                    return Err("content hash mismatch (corrupted or truncated)".into());
+                }
+                return sorted.check(self.stars.len());
+            }
+        };
+        let Some(slots) = table.mapped_bytes() else {
             return Ok(());
         };
         let bytes = slots.file().bytes();
@@ -383,7 +722,7 @@ impl Index {
         }
         let n = self.stars.len();
         let mut filled = 0usize;
-        for slot in self.table.slots() {
+        for slot in table.slots() {
             if slot.is_empty() {
                 continue;
             }
@@ -408,6 +747,9 @@ impl Index {
         h.update(content);
         if h.0 != stored {
             return Err("content hash mismatch (corrupted or truncated)".into());
+        }
+        if version_of(bytes) == Some(SORTED_FORMAT_VERSION) {
+            return index3(Source::Owned(bytes.into()), true);
         }
         let mut input = Input {
             r: content,
