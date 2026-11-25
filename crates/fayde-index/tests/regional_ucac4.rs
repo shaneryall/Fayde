@@ -27,6 +27,7 @@ fn regional_index(cat: &Ucac4Catalog) -> Index {
         stars_per_fov: 20.0,
         mag_limit: Some(15.0),
         epoch_year: 2025.0,
+        field_oversampling: 100.0,
         region: Some([CENTRE.0, CENTRE.1, REGION_DEG]),
         ..BuildParams::default()
     };

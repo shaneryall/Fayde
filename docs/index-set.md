@@ -25,8 +25,8 @@ in every index, widest first, before it tries the next pattern.
 
 The recommended tier set covers the whole sky at epoch 2025.0 for images whose diagonal is 0.71°
 to 5.7°, such as square images from 0.5° to 4° wide. It holds five tiers, from 0.707° to
-2.828°. You need the full UCAC4 catalog with all 900 zone files. Allow 36 GB of free
-memory and 35 GB of free disk space.
+2.828°, and takes 3.2 GB. You need the full UCAC4 catalog with all 900 zone files. Allow 4 GB
+of free memory and 4 GB of free disk space.
 
 To build the set in a folder named `allsky`, run:
 
@@ -44,25 +44,27 @@ If the build stops, run the same command again. It keeps each tier that the mani
 the same options.
 
 The table shows the results on a 32-core x86_64 Linux computer with 128 GB of memory. Peak
-memory use was 35.1 GB, during the 0.707° tier.
+memory use was 3.4 GB. While it builds the 0.707° tier, the folder also holds 1.8 GB of sorted
+runs beside the tier's file.
 
 | Tier | Stars | Patterns | File size | Build time |
 |---|---:|---:|---:|---:|
-| `tier-0.707.fidx` | 6,100,907 | 519,387,616 | 14.3 GB | 18 min 2 s |
-| `tier-1.000.fidx` | 1,572,824 | 259,900,180 | 7.09 GB | 7 min 57 s |
-| `tier-1.414.fidx` | 1,572,824 | 129,854,671 | 3.58 GB | 3 min 40 s |
-| `tier-2.000.fidx` | 393,216 | 64,972,607 | 1.78 GB | 1 min 39 s |
-| `tier-2.828.fidx` | 393,216 | 32,465,622 | 0.90 GB | 49 s |
-| All five | | 1,006,580,696 | 27.7 GB | 32 min 7 s |
+| `tier-0.707.fidx` | 6,100,907 | 52,525,100 | 1.68 GB | 1 min 25 s |
+| `tier-1.000.fidx` | 1,572,824 | 26,262,650 | 785 MB | 40 s |
+| `tier-1.414.fidx` | 1,572,824 | 13,131,400 | 430 MB | 30 s |
+| `tier-2.000.fidx` | 393,216 | 6,565,800 | 204 MB | 20 s |
+| `tier-2.828.fidx` | 393,216 | 3,283,000 | 114 MB | 17 s |
+| All five | | 101,767,950 | 3.21 GB | 3 min 12 s |
 
 For narrower images, lower the first `--fov` value, for example to `--fov 0.5:3`. Each tier
 takes about twice the disk space of the next wider tier.
 
-To use less disk space, build fewer patterns. A test used 171 real frames wider than 1° from
-public archives, with no pointing or scale. Fayde solved 162 of them with the recommended set.
-With the same tiers built with `--oversampling 30 --patterns-per-field 25`, which take 4.6 GB,
-it solved 153. With `--oversampling 10 --patterns-per-field 25`, which take 1.8 GB, it solved
-145. None of the solutions was wrong.
+In a test of 171 real frames wider than 1° from public archives, with no pointing or scale,
+Fayde solved 161 with the recommended set. If you build the same tiers with `--oversampling 100`,
+they take 27.7 GB, and Fayde solved 166. If you keep the default oversampling and build with
+`--patterns-per-field 25`, they take 1.8 GB, and Fayde solved 157. In each run, one more answer
+differs from the reference solution by 49 arcseconds, on a frame whose reference solution itself
+fits poorly.
 
 ## Build an index for wide fields
 
@@ -77,11 +79,18 @@ For other images, set `--fov` to their width in degrees. `--catalog` also takes 
 Tycho-2 `.fcat` file. To download or import Tycho-2, see
 [Choose and connect a star catalog](catalog.md#tycho-2).
 
-On an Apple M4 Max computer, this build with `--format 2` took 2.7 s and 0.5 GB of memory, and
-wrote a 101 MB file with 6,144 stars and 1.5 million patterns. Format 3, the default, holds the
-same patterns in a smaller file. With that index, Fayde solved a simulated 12.8° × 8.5° frame
-at 30 arcseconds per pixel on the first hypothesis, with no pointing, pixel scale, or WCS from
-the header.
+On an Apple M4 Max computer, this build took 2.7 s and 0.32 GB of memory, and wrote a 7.5 MB
+file with 6,144 stars and 181,948 patterns. With that index, Fayde solved all 30 simulated
+12.8° × 12.8° frames, at 30 arcseconds per pixel, with no pointing or scale and after at most
+6 hypotheses. It found no solution in 30 frames of random stars. To run the same test, which
+alternates frames simulated from the catalog with frames of random stars:
+
+```bash
+fayde bench --catalog Tycho2 --index tycho2-12.fidx --frames 60 --seed 7 --size 1536 --scale 30
+```
+
+In the report, `solved_correct` counts the simulated frames solved at their true position, and
+`random_solved` counts the frames of random stars that Fayde solved.
 
 ## Convert an index to format 3
 
@@ -154,7 +163,7 @@ from the index when the command started.
 | `allsky-1.3.fidx` | 2 | 0.18 s | 66 MB |
 
 On the 32-core x86_64 computer, opening the recommended tier set took 0.01 s and
-4 MB of memory. Opening a set also checks each tier's file length and the content hash
+4.5 MB of memory. Opening a set also checks each tier's file length and the content hash
 that the file states against the manifest.
 
 The file cache grows as solves read the table. In the first minute of a run of real frames with
@@ -163,7 +172,7 @@ pointing from the frame header and both format 2 indexes, the process read 14.1 
 held 0.25 GB of memory of its own.
 
 A solve without a pixel scale looks up patterns in every tier of a set. For the fastest solves,
-leave enough free memory to cache every index that you use: 27.7 GB for the recommended tier
+leave enough free memory to cache every index that you use: 3.2 GB for the recommended tier
 set. If memory is short, the operating system drops cached pages, and a later lookup that needs
 them reads them from disk again.
 
@@ -189,7 +198,7 @@ files aren't damaged and compare them with the expected hashes, follow these ste
    fayde index info allsky --verify
    ```
 
-   On the 32-core x86_64 computer, checking the recommended set took 41 s. If a file is
+   On the 32-core x86_64 computer, checking the recommended set took 6 s. If a file is
    damaged, the command prints an error. Otherwise the output includes `"verified": true`.
 
 2. Check that the output lists the five tiers in the following table, each with the same
@@ -201,11 +210,11 @@ recommended set with the command on this page produces these hashes:
 
 | Tier | `content_hash` |
 |---|---|
-| `tier-0.707.fidx` | `84751042ea750fb9` |
-| `tier-1.000.fidx` | `7d108dc8019d7456` |
-| `tier-1.414.fidx` | `9c21dfa682e3518b` |
-| `tier-2.000.fidx` | `13a070bb5e69d977` |
-| `tier-2.828.fidx` | `8fd5c923106dce50` |
+| `tier-0.707.fidx` | `7d1eef539752f764` |
+| `tier-1.000.fidx` | `cd6815fb5ab6cc5b` |
+| `tier-1.414.fidx` | `f82d24f02123ad7a` |
+| `tier-2.000.fidx` | `b3dd83a69cde1b12` |
+| `tier-2.828.fidx` | `189dd0772527fd26` |
 
 To check a single index, give its file to `fayde index info --verify`. On the Arm computer,
 checking `allsky-1.0.fidx` took 19 s in format 3 and 43 s in format 2. Checking
@@ -217,9 +226,6 @@ format 3 hashes:
 |---|---|---|
 | `allsky-1.0.fidx` | `1ddf14fa50ad59dd` | `7d108dc8019d7456` |
 | `allsky-1.3.fidx` | `4ad74722223054e1` | `3edd0db38254c3c1` |
-
-Converted to format 3, `allsky-1.0.fidx` is the same index as the recommended set's
-`tier-1.000.fidx`, with the same hash.
 
 If a release changes the bytes, the release notes describe the change and this page lists the
 corresponding hashes.

@@ -310,7 +310,7 @@ const INDEX_BUILD_HELP: &str = "fayde index build --catalog <path> --fov <deg> -
   --pattern-stars-per-fov <n>     brightest of those used in patterns default 20
   --stars-per-field <n>           stars per lattice field            default 12
   --patterns-per-field <n>        patterns per lattice field         default 50
-  --oversampling <x>              lattice fields covering each sky point  default 100
+  --oversampling <x>              lattice fields covering each sky point  default 10
   --min-edge <deg>                shortest pattern edge              default 0.05
   --region <ra,dec,r>             regional index (degrees)           default all sky
   --format <2|3>                  pattern index file format          default 3

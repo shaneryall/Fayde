@@ -50,6 +50,7 @@ fn synthetic_params(max_error: f64) -> BuildParams {
         min_edge_deg: 0.04,
         stars_per_fov: 40.0,
         pattern_max_error: max_error,
+        field_oversampling: 100.0,
         region: Some([45.0, 10.0, 2.0]),
         ..BuildParams::default()
     }

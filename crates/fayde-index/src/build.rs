@@ -56,7 +56,7 @@ impl Default for BuildParams {
             stars_per_field: 12,
             pattern_stars_per_fov: 20.0,
             patterns_per_field: 50,
-            field_oversampling: 100.0,
+            field_oversampling: 10.0,
             pattern_max_error: 0.005,
             mag_limit: None,
             epoch_year: 2025.0,

@@ -4,7 +4,7 @@
 //! Pixel positions are zero-based: pixel centers fall on integers and the frame spans −0.5 to width
 //! − 0.5. Pointing and roll priors and trail angles are in radians, the scale prior is in
 //! arcseconds per pixel, and input errors are 1σ. The default policy seeds the pattern search from
-//! the 16 best-ranked sources, breadth-first (Fayde's own choice; see docs/references.md).
+//! the 32 best-ranked sources, breadth-first (Fayde's own choice; see docs/references.md).
 
 use fayde_core::Portable;
 use std::time::Duration;
@@ -121,7 +121,7 @@ impl Default for Policy {
             distractor: 0.25,
             epoch: None,
             max_sip_order: 3,
-            pattern_sources: 16,
+            pattern_sources: 32,
             search_outside_pointing: false,
             relax_priors_on_failure: false,
         }

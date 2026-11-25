@@ -77,6 +77,7 @@ fn synthetic_regional_index_bytes_are_pinned() {
         fov_deg: 1.0,
         min_edge_deg: 0.04,
         stars_per_fov: 40.0,
+        field_oversampling: 100.0,
         region: Some([45.0, 10.0, 2.0]),
         ..BuildParams::default()
     };
@@ -145,6 +146,7 @@ fn regional_ucac4_index_bytes_are_pinned() {
         stars_per_fov: 20.0,
         mag_limit: Some(15.0),
         epoch_year: 2025.0,
+        field_oversampling: 100.0,
         region: Some([150.0, 2.0, 0.38]),
         ..BuildParams::default()
     };

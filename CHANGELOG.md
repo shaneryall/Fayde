@@ -43,7 +43,7 @@ because the index files and their hashes date from 0.1.0.
   from LO to HI degrees that is a whole power of √2 degrees, with a manifest (`index-set.json`).
   Run again, it keeps each tier that the manifest lists with the same options. `fayde solve
   --index FOLDER` and Python's `Solver(indexes=[FOLDER])` load every tier. `docs/index-set.md`
-  recommends an all-sky set from 0.707° to 2.828° (27.7 GB) in place of `allsky-1.0.fidx` and
+  recommends an all-sky set from 0.707° to 2.828° (3.2 GB) in place of `allsky-1.0.fidx` and
   `allsky-1.3.fidx`. For Rust users, `fayde_index::set` is new.
 - Several indexes are searched together. With a pixel scale, the index whose field of view is
   nearest in ratio to the image diagonal divided by √2 goes first, instead of the one nearest the
@@ -51,6 +51,13 @@ because the index files and their hashes date from 0.1.0.
   of one index after another, widest first. On 400 real frames with no pointing or scale and a
   set of five indexes, the median search for a solved frame took 6.1 ms instead of 65 ms, and 389
   frames solved instead of 384.
+- Smaller pattern indexes. `fayde index build` defaults to `--oversampling 10` instead of 100,
+  and a blind search forms patterns from the 32 best-ranked sources instead of 16. The
+  recommended all-sky set takes 3.2 GB and builds in about 3 minutes with 3.4 GB of memory;
+  built with `--oversampling 100`, it takes 27.7 GB and 32 minutes with 35 GB. On 171 real
+  frames wider than 1°, the default set solved 161, and the set built with `--oversampling 100`
+  solved 166. A build without `--oversampling` gives new content hashes; indexes built before
+  keep working.
 
 ## 0.7.0 (2026-12-05)
 

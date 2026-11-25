@@ -414,14 +414,31 @@ Each scale band is built offline from a `Catalog` and stored in one `.fidx` file
   million patterns in 14.3 GB. With a pointing and a tight scale prior, the search therefore
   starts with pair seeds built at solve time (§5.3), and the stored pattern index serves as a
   fallback as well as for loose priors and blind solving.
-- The default density, oversampling 100 with 50 patterns per field, solves the most frames that
-  are deep or sit near the edge of an index's band. On 171 frames wider than 1° from public
-  survey archives, solved blind against tiers from 0.707° to 2.828°, it solved 162 with a
-  27.7 GB set. With 25 patterns per field, oversampling 100 solved 160 (14.2 GB), 30
-  solved 153 (4.6 GB) and 10 solved 145 (1.8 GB). No solution was wrong, and
-  the median search before a solution was about 40 ms at every density. On 400 real frames
-  tracking satellites against an index whose band middle matched their diagonal, every density
-  from oversampling 10 with 25 patterns per field upward solved 388 or 389.
+- The default density is oversampling 10 with 50 patterns per field, and a blind search forms
+  patterns from the 32 best-ranked image sources (§5.3). Lower oversampling builds fewer lattice
+  fields, so fewer of the sky's patterns are stored, and a deeper image search tries more of the
+  frame's, so the two trade disk for search time. On 171 frames wider than 1° from public survey
+  archives, solved blind against tiers from 0.707° to 2.828°, the table counts solutions that
+  agree with the reference (none disagreed except the one noted below it):
+
+  | Oversampling × patterns per field | Set size | 16 sources | 32 sources |
+  |---|---:|---:|---:|
+  | 100 × 50 | 27.7 GB | 162 | 166 |
+  | 100 × 25 | 14.2 GB | 160 | – |
+  | 30 × 25 | 4.6 GB | 153 | – |
+  | 10 × 50 | 3.21 GB | – | 161 |
+  | 3 × 100 | 2.11 GB | – | 158 |
+  | 5 × 50 | 1.84 GB | – | 157 |
+  | 10 × 25 | 1.84 GB | 145 | 157 |
+
+  At 10 × 25, 24 sources solved 153 and 48 solved 157. Of the 35 ZTF frames, the deepest,
+  Fayde solved 33 at 10 × 50 and 29 at both 10 × 25 and 5 × 50.
+  The median search before a solution stays about 40 ms; a frame that fails ends after about 8 s
+  instead of 2 s. At 24 sources or more, one more answer differs from the reference solution by
+  49″, on a frame whose reference fit is itself poor (34.5 px RMS, survey median 1.84 px) and
+  that astrometry.net does not solve; it is not counted as solved. On 400 real frames tracking
+  satellites, the 10 × 50 set with 32 sources solved 388 blind and 390 with the scale alone,
+  none wrong.
 - The index has two tiers. The first all-sky benchmark solved 89/100 frames blind with no wrong
   solutions, but every failure was a dense field whose true patterns were absent from the table
   (0 of 126–1001 true 4-star sets of the frame's top index stars). There were about 40 index
