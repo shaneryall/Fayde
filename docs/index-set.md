@@ -9,9 +9,10 @@ instrument profile, you need only the catalog.
 [Download data for solving](data.md). Build indexes yourself for another catalog, such as UCAC4
 or Tycho-2, or for other image sizes.
 
-An index works only with the catalog that it was built from. Build it with the same `--catalog`
-that you solve with. If you switch catalogs, for example from UCAC4 to Tycho-2, build new
-indexes.
+An index works only with a catalog of the same name and data release as the one it was built
+from, such as Gaia DR3 at any magnitude limit, or the same UCAC4. If you switch catalogs, for
+example from UCAC4 to Tycho-2, build new indexes. A catalog imported without `--release` pairs
+only with the indexes built from that file.
 
 An index finds patterns best in images whose diagonal is about 1 to 2 times the field of view
 that it was built for. To cover a range of image sizes, build a tier set: one index, or tier, for

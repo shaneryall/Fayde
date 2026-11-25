@@ -335,21 +335,15 @@ fn solves_the_next_frame_of_a_pass_from_the_previous_one() {
     ];
     let (r, status, err) = fayde(&b_args);
     assert!(status.success(), "{err}");
-    assert_eq!(r["solved"], false);
-    assert!(
-        r["reason"]
-            .as_str()
-            .unwrap()
-            .starts_with("nothing to search"),
-        "{r}"
-    );
+    assert_eq!(r["solved"], false, "{r}");
 
     let previous = ["--previous-wcs", a_wcs.to_str().unwrap()];
     let (r, status, err) = fayde(&[&b_args[..], &previous].concat());
     assert!(status.success(), "{err}");
     assert_eq!(r["solved"], false, "{r}");
-    assert_eq!(r["search"][0]["stage"], "previous frame");
-    assert_eq!(r["search"][0]["outcome"], "exhausted");
+    let last = r["search"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["stage"], "previous frame");
+    assert_eq!(last["outcome"], "exhausted");
 
     let header = ["--previous-header", a.to_str().unwrap()];
     let (r, status, err) = fayde(&[&b_args[..], &previous, &header].concat());

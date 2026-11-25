@@ -18,6 +18,7 @@ pub mod memory;
 pub mod open;
 pub mod propagate;
 pub mod table;
+pub mod tiles;
 pub mod tycho2;
 pub mod ucac4;
 
@@ -108,6 +109,18 @@ pub trait Catalog {
     }
 
     fn scan(&self, query: &StarQuery, visit: &mut dyn FnMut(Star)) -> Result<(), CatalogError>;
+
+    /// Whether the catalogue holds every star a cone of `radius` radians around `centre` needs at
+    /// `epoch`. A catalogue in tiles lacks the bands that weren't downloaded; others hold what
+    /// they hold, and a strict cone reports what is missing.
+    fn covers(&self, _centre: SkyPos, _radius: f64, _epoch: Epoch) -> bool {
+        true
+    }
+
+    /// The faintest magnitude the catalogue was cut at, when it records one.
+    fn mag_limit(&self) -> Option<f32> {
+        None
+    }
 }
 
 impl<C: Catalog + ?Sized> Catalog for Box<C> {
@@ -136,6 +149,112 @@ impl<C: Catalog + ?Sized> Catalog for Box<C> {
 
     fn scan(&self, query: &StarQuery, visit: &mut dyn FnMut(Star)) -> Result<(), CatalogError> {
         (**self).scan(query, visit)
+    }
+
+    fn covers(&self, centre: SkyPos, radius: f64, epoch: Epoch) -> bool {
+        (**self).covers(centre, radius, epoch)
+    }
+
+    fn mag_limit(&self) -> Option<f32> {
+        (**self).mag_limit()
+    }
+}
+
+impl<C: Catalog + ?Sized> Catalog for &C {
+    fn id(&self) -> CatalogId {
+        (**self).id()
+    }
+
+    fn cone(
+        &self,
+        centre: SkyPos,
+        radius: f64,
+        query: &StarQuery,
+    ) -> Result<Vec<Star>, CatalogError> {
+        (**self).cone(centre, radius, query)
+    }
+
+    fn cone_brightest(
+        &self,
+        centre: SkyPos,
+        radius: f64,
+        query: &StarQuery,
+        n: usize,
+    ) -> Result<Vec<Star>, CatalogError> {
+        (**self).cone_brightest(centre, radius, query, n)
+    }
+
+    fn scan(&self, query: &StarQuery, visit: &mut dyn FnMut(Star)) -> Result<(), CatalogError> {
+        (**self).scan(query, visit)
+    }
+
+    fn covers(&self, centre: SkyPos, radius: f64, epoch: Epoch) -> bool {
+        (**self).covers(centre, radius, epoch)
+    }
+
+    fn mag_limit(&self) -> Option<f32> {
+        (**self).mag_limit()
+    }
+}
+
+/// A deeper catalogue where it holds a cone, and a catalogue of the same release everywhere
+/// else, such as Gaia DR3 to G = 17 in the downloaded bands and to G = 15 over the whole sky.
+/// Each cone is answered by one of the two, so a search that strays outside the deeper
+/// catalogue's bands still finds stars. Fayde choice.
+pub struct Fallback<'a> {
+    pub deep: &'a dyn Catalog,
+    pub main: &'a dyn Catalog,
+}
+
+impl Fallback<'_> {
+    fn pick(&self, centre: SkyPos, radius: f64, query: &StarQuery) -> &dyn Catalog {
+        if self
+            .deep
+            .covers(centre, radius, query.epoch.unwrap_or(Epoch::J2000))
+        {
+            self.deep
+        } else {
+            self.main
+        }
+    }
+}
+
+impl Catalog for Fallback<'_> {
+    fn id(&self) -> CatalogId {
+        self.deep.id()
+    }
+
+    fn cone(
+        &self,
+        centre: SkyPos,
+        radius: f64,
+        query: &StarQuery,
+    ) -> Result<Vec<Star>, CatalogError> {
+        self.pick(centre, radius, query).cone(centre, radius, query)
+    }
+
+    fn cone_brightest(
+        &self,
+        centre: SkyPos,
+        radius: f64,
+        query: &StarQuery,
+        n: usize,
+    ) -> Result<Vec<Star>, CatalogError> {
+        self.pick(centre, radius, query)
+            .cone_brightest(centre, radius, query, n)
+    }
+
+    /// The whole sky comes from the main catalogue.
+    fn scan(&self, query: &StarQuery, visit: &mut dyn FnMut(Star)) -> Result<(), CatalogError> {
+        self.main.scan(query, visit)
+    }
+
+    fn covers(&self, centre: SkyPos, radius: f64, epoch: Epoch) -> bool {
+        self.deep.covers(centre, radius, epoch) || self.main.covers(centre, radius, epoch)
+    }
+
+    fn mag_limit(&self) -> Option<f32> {
+        self.deep.mag_limit()
     }
 }
 

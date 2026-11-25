@@ -87,7 +87,7 @@ impl PreparedImage {
         let solve = |attempt: &ImageAttempt, tested| {
             solve_auto_after(
                 &attempt.built.request,
-                solver.catalog(),
+                &*solver.catalog_for(&attempt.built),
                 &solver.indexes,
                 tested,
             )
@@ -175,7 +175,12 @@ impl ImageAttempt {
         solver: &Solver,
         outcome: Result<Outcome, fayde_solve::SolveError>,
     ) -> (Built, Report) {
-        let report = solver.outcome(outcome, &self.built, true);
+        let report = solver.outcome(
+            &*solver.catalog_for(&self.built),
+            outcome,
+            &self.built,
+            true,
+        );
         self.with_report(report)
     }
 

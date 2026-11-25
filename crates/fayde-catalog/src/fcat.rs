@@ -33,7 +33,7 @@ pub const VERSION: u32 = 2;
 pub const ZONES: usize = 900;
 pub const RA_BINS: usize = 360;
 pub const CELLS: usize = ZONES * RA_BINS;
-const ZONE_DEG: f64 = 0.2;
+pub(crate) const ZONE_DEG: f64 = 0.2;
 const BIN_DEG: f64 = 1.0;
 /// Bytes per star record.
 pub const RECORD_BYTES: usize = 16;
@@ -729,6 +729,24 @@ impl FcatCatalog {
         &self.manifest
     }
 
+    /// The record numbers, first and end, of the cells in zones `lo` up to `hi`: one span, since
+    /// cells are stored zone by zone.
+    pub(crate) fn zone_span(&self, lo: usize, hi: usize) -> (u64, u64) {
+        (
+            self.offsets[lo.min(ZONES) * RA_BINS],
+            self.offsets[hi.min(ZONES) * RA_BINS],
+        )
+    }
+
+    /// The records of `span`, decoded, with their identifiers and proper motions.
+    pub(crate) fn records(&self, span: (u64, u64)) -> Result<Vec<Record>, CatalogError> {
+        let mut f = self.file()?;
+        let mut bufs = Buffers::default();
+        let mut out = Vec::with_capacity((span.1 - span.0) as usize);
+        self.each_record(&mut f, span, &mut bufs, &mut |r| out.push(r))?;
+        Ok(out)
+    }
+
     /// Reads every byte after the cell table and checks the manifest's fingerprint, so a damaged
     /// or altered file is found before use. Opening checks only the file's length and layout.
     pub fn verify(&self) -> Result<(), CatalogError> {
@@ -875,10 +893,19 @@ impl FcatCatalog {
 }
 
 impl Catalog for FcatCatalog {
+    /// The catalogue's name and its data release from the manifest, such as `Gaia DR3` and
+    /// `DR3`, so that files of one release cut to other depths or split into tiles share an
+    /// identity and the pattern indexes built from any of them. A file imported without a release
+    /// gives its fingerprint instead, so it pairs only with indexes built from itself.
     fn id(&self) -> CatalogId {
+        let release = if self.manifest.release.is_empty() {
+            self.manifest.fingerprint.clone()
+        } else {
+            self.manifest.release.clone()
+        };
         CatalogId {
             name: self.manifest.name.clone(),
-            release: self.manifest.fingerprint.clone(),
+            release,
             location: self.path.display().to_string(),
         }
     }
@@ -917,6 +944,10 @@ impl Catalog for FcatCatalog {
             })?;
         }
         Ok(out)
+    }
+
+    fn mag_limit(&self) -> Option<f32> {
+        self.manifest.mag_limit
     }
 
     fn scan(&self, query: &StarQuery, visit: &mut dyn FnMut(Star)) -> Result<(), CatalogError> {

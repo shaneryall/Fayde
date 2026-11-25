@@ -153,11 +153,13 @@ const USAGE: &str = "usage:
   fayde bench --catalog <path> --index <file> [--frames <n>] [--seed <n>] [--size <px>] [--scale <arcsec/px>]
               [--image-mag <m>] [--deadline <s>] [--pattern-sources <n>]
   fayde data [--dir <folder>]
-  fayde data download [<pack>] [--fov <lo>:<hi>] [--dir <folder>] [--mirror <url>] [--verify]
+  fayde data download [<pack>] [--fov <lo>:<hi>] [--around <ra,dec,r>] [--dir <folder>] [--mirror <url>] [--verify]
   fayde data pack --catalog <file.fcat> --index <set folder> -o <folder> [--name <name>] [--default]
+  fayde data pack --catalog <tile folder> -o <folder> [--name <name>]
   fayde catalog download (tycho2 | ucac4) <directory> [--mirror <url>]
   fayde catalog check <path>
   fayde catalog import (<table.csv> | <Tycho-2 directory>) -o <stars.fcat> [--ra <col>] [--dec <col>] [--mag <col>] [--epoch <year>]
+  fayde catalog split <stars.fcat> -o <folder> [--band <deg>]
   --catalog <path> is a UCAC4 or Tycho-2 directory, an .fcat file, or a CSV star table (see
   docs/catalog.md); `fayde catalog download tycho2 Tycho2` gets one, and
   `fayde catalog check <path>` says whether a catalogue is ready. It may be left out
@@ -188,8 +190,10 @@ Inputs
                            table (docs/catalog.md); --ucac4 is an older name. Default:
                            FAYDE_CATALOG, else the data folder's catalogue (fayde data)
   --index <a.fidx | set>   pattern index, or a tier set's folder; repeat for several (solve
-                           only; needed without a pointing and tight scale). Default: the
-                           tier sets in the data folder built from the catalogue
+                           only; needed without a pointing or a previous frame's WCS, or
+                           when patterns built at solve time don't serve the image: see
+                           docs/usage.md). Default: the tier sets in the data folder built
+                           from the catalogue
   --no-index               solve with the catalogue alone, without the data folder's sets
   --header <frame.fits>    frame header: pointing, scale, epoch, size, binning
   --instrument <json>      instrument profile (scale, parity, roll rule, binning rule,

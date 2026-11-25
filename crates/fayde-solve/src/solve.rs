@@ -14,12 +14,12 @@ use fayde_core::Portable;
 use std::{f64::consts::PI, time::Instant};
 
 use fayde_catalog::{Catalog, Star, StarQuery};
-use fayde_core::{PixelPos, SkyPos, UnitVector};
+use fayde_core::{Epoch, PixelPos, SkyPos, UnitVector};
 use fayde_index::{
-    image_shape,
+    build_from_catalog, image_shape,
     kdtree::{chord, KdTree},
     pattern::angle,
-    Index, Region,
+    BuildParams, Index, Region,
 };
 use fayde_wcs::{gnomonic, gnomonic_inverse, Parity, TanWcs, Wcs};
 
@@ -31,8 +31,8 @@ use crate::{
     grid::Grid,
     refset::RefSet,
     request::{
-        Match, Outcome, Priors, ScalePrior, Solution, SolveError, SolveMethod, SolveRequest,
-        StageTrace, Verification,
+        Match, Outcome, PointingPrior, Priors, ScalePrior, Solution, SolveError, SolveMethod,
+        SolveRequest, StageTrace, Verification,
     },
     verify::{assess, assess_leave_one_out, Assessment, RefStar, TestSource},
 };
@@ -975,6 +975,120 @@ enum Stage {
         region: Option<(SkyPos, f64)>,
         outside: bool,
     },
+    /// Patterns built from the catalog around the pointing at solve time, one tier per field.
+    CatalogPatterns {
+        fovs: Vec<f64>,
+        centre: SkyPos,
+        radius: f64,
+    },
+}
+
+/// The narrowest and widest tier fields (degrees) that patterns built from the catalog at solve
+/// time use: the 2^(k/2)° series from 0.125° to 2.83°, for frames whose diagonal is 0.125° to
+/// 5.7°. A tier of a 1° region builds in about 40 ms from Gaia DR3 to G = 15, catalogue read
+/// included. Fayde choice.
+const CATALOG_TIER_MIN_DEG: f64 = 0.125;
+const CATALOG_TIER_MAX_DEG: f64 = 2.83;
+
+/// The shortest pattern edge of a tier built at solve time, as a share of its field, as for a
+/// tier set (`fayde index build --fov lo:hi`).
+const CATALOG_TIER_MIN_EDGE: f64 = 0.04;
+
+/// Stars per field of view kept by a tier built at solve time, and those of them that form
+/// patterns: the options of the recommended all-sky tier set (docs/index-set.md).
+const CATALOG_TIER_STARS_PER_FOV: f64 = 23.7;
+
+/// The widest region, as its radius over the tier field, that a tier is built for at solve time;
+/// a narrower tier for a wider pointing radius is left out, since its cost grows with the square
+/// of that ratio. Of 71 narrow public frames with a pointing radius of 1° or 1.5° and no scale,
+/// 12 solved only from five tiers of 0.125° to 0.5° (ratios up to 13) built from Gaia DR3 to
+/// G = 17, in 2.5 to 3.4 s per frame with every stage. Fayde choice.
+const CATALOG_TIER_MAX_REACH: f64 = 16.0;
+
+/// The tier fields to build from the catalog for a frame with pointing `pt`: those whose band
+/// (frame diagonals of 1 to 2 times the field) can hold the frame's diagonal at a scale the
+/// matcher accepts, or every field from [`CATALOG_TIER_MIN_DEG`] to [`CATALOG_TIER_MAX_DEG`]
+/// without a scale, less the fields that a loaded index already serves around the pointing and
+/// those too narrow for the pointing radius ([`CATALOG_TIER_MAX_REACH`]).
+fn catalog_tier_fovs(ctx: &Ctx<'_>, indexes: &[Index], pt: PointingPrior) -> Vec<f64> {
+    let (lo, hi) = if ctx.s_hi.is_finite() {
+        let diag_px = 2.0 * ctx.half_diag_px();
+        (
+            diag_px * ctx.s_lo / 3600.0 / 2.0,
+            diag_px * ctx.s_hi / 3600.0,
+        )
+    } else {
+        (CATALOG_TIER_MIN_DEG, CATALOG_TIER_MAX_DEG)
+    };
+    let radius_deg = pt.max_radius.to_degrees();
+    let served = |fov: f64| {
+        indexes.iter().any(|i| {
+            let p = &i.meta().params;
+            let near = (p.fov_deg / fov).pln().abs() < 0.05;
+            let covers = match p.region {
+                None => true,
+                Some([ra, dec, r]) => SkyPos::from_degrees(ra, dec)
+                    .is_some_and(|c| c.separation(pt.centre) + pt.max_radius <= r.to_radians()),
+            };
+            near && covers
+        })
+    };
+    fayde_index::set::tier_fovs(lo.max(CATALOG_TIER_MIN_DEG), hi.min(CATALOG_TIER_MAX_DEG))
+        .into_iter()
+        .filter(|&f| !served(f) && (radius_deg + f) / f <= CATALOG_TIER_MAX_REACH)
+        .collect()
+}
+
+/// The tiers that [`catalog_indexes`] built, the first error of a tier it couldn't build or that
+/// held no patterns, and whether the budget ran out while it built them.
+struct CatalogTiers {
+    built: Vec<Index>,
+    failed: Option<(f64, String)>,
+    out_of_budget: bool,
+}
+
+/// Builds the tiers `fovs` from the catalog around `centre`, out to `radius` plus the field, at
+/// the epoch that verification uses (J2000 for an undated frame). A tier the catalog can't
+/// supply, such as one with too few stars or one that needs a part of the catalog that isn't
+/// there, or one with no patterns, is left out, and the first such error comes back with the
+/// tiers. The budget is checked before and after each tier.
+fn catalog_indexes(ctx: &Ctx<'_>, fovs: &[f64], centre: SkyPos, radius: f64) -> CatalogTiers {
+    let (ra, dec) = centre.to_degrees();
+    let defaults = BuildParams::default();
+    let epoch_year = ctx.query.epoch.unwrap_or(Epoch::J2000).year();
+    let mut tiers = CatalogTiers {
+        built: Vec::new(),
+        failed: None,
+        out_of_budget: false,
+    };
+    for &fov in fovs {
+        if ctx.out_of_budget() {
+            tiers.out_of_budget = true;
+            break;
+        }
+        let params = BuildParams {
+            fov_deg: fov,
+            min_edge_deg: CATALOG_TIER_MIN_EDGE * fov,
+            stars_per_fov: CATALOG_TIER_STARS_PER_FOV,
+            pattern_stars_per_fov: CATALOG_TIER_STARS_PER_FOV,
+            epoch_year,
+            region: Some([ra, dec, radius.to_degrees() + fov]),
+            ..defaults.clone()
+        };
+        match build_from_catalog(ctx.catalog, &params) {
+            Ok(index) if index.meta().pattern_count > 0 => tiers.built.push(index),
+            Ok(_) => {
+                tiers
+                    .failed
+                    .get_or_insert_with(|| (fov, "too few stars for a pattern".into()));
+            }
+            Err(e) => {
+                tiers.failed.get_or_insert_with(|| (fov, e.to_string()));
+            }
+        }
+    }
+    tiers.out_of_budget |= ctx.out_of_budget();
+    tiers
 }
 
 /// Frame diagonal over index field at the middle of an index's band. An index finds patterns in
@@ -1050,6 +1164,14 @@ fn plan(ctx: &Ctx<'_>, indexes: &[Index]) -> Vec<Stage> {
                         outside: false,
                     });
                 }
+            }
+            let fovs = catalog_tier_fovs(ctx, indexes, pt);
+            if !fovs.is_empty() {
+                stages.push(Stage::CatalogPatterns {
+                    fovs,
+                    centre: pt.centre,
+                    radius: pt.max_radius,
+                });
             }
             if ctx.req.policy.search_outside_pointing {
                 for indexes in groups(&order) {
@@ -1313,9 +1435,11 @@ fn solve_auto_once(
     let nothing = match (stages.is_empty(), indexes.is_empty()) {
         (false, _) => None,
         (true, false) => Some("no index covers the pointing prior"),
-        (true, true) => Some(
-            "nothing to search: without both a pointing and a tight scale prior, a pattern index is needed",
+        (true, true) if req.priors.pointing.is_some() => Some(
+            "nothing to search: no pattern index was given, and the frame's size or the pointing \
+             radius is outside what patterns built from the catalog at solve time serve",
         ),
+        (true, true) => Some("nothing to search: without a pointing, a pattern index is needed"),
     };
     if let (Some(reason), None) = (nothing, &req.previous) {
         return Ok(ctx.abstain(reason));
@@ -1326,6 +1450,7 @@ fn solve_auto_once(
     if req.previous.is_some() {
         stages.push(Stage::Previous);
     }
+    let mut not_built: Option<String> = None;
     for stage in stages {
         let (t0, h0) = (Instant::now(), ctx.tested);
         let (label, result) = match stage {
@@ -1361,6 +1486,34 @@ fn solve_auto_once(
                 let chosen: Vec<&Index> = chosen.iter().map(|&i| &indexes[i]).collect();
                 (label, pattern_hash(&mut ctx, &chosen, region)?)
             }
+            Stage::CatalogPatterns {
+                fovs,
+                centre,
+                radius,
+            } => {
+                let tiers = catalog_indexes(&ctx, &fovs, centre, radius);
+                let lo = fovs.first().copied().unwrap_or(0.0);
+                let hi = fovs.last().copied().unwrap_or(0.0);
+                let mut label = format!(
+                    "catalog patterns {} of {} tiers {lo:.2}–{hi:.2}° r<{:.2}°",
+                    tiers.built.len(),
+                    fovs.len(),
+                    radius.to_degrees()
+                );
+                if let Some((fov, e)) = &tiers.failed {
+                    label.push_str(&format!(" (the {fov:.2}° tier was not built: {e})"));
+                    not_built.get_or_insert_with(|| format!("the {fov:.2}° tier: {e}"));
+                }
+                let chosen: Vec<&Index> = tiers.built.iter().collect();
+                let result = if tiers.out_of_budget {
+                    Some(Stop::Budget)
+                } else if chosen.is_empty() {
+                    None
+                } else {
+                    pattern_hash(&mut ctx, &chosen, Some((centre, radius)))?
+                };
+                (label, result)
+            }
         };
         let (outcome, budget_reason) = match &result {
             Some(Stop::Solved(_)) => ("solved", None),
@@ -1391,7 +1544,13 @@ fn solve_auto_once(
         Some(reason) => ctx.abstain(&format!(
             "the previous frame's WCS did not pass verification; {reason}"
         )),
-        None => ctx.abstain("no hypothesis passed verification"),
+        None => match not_built {
+            Some(e) => ctx.abstain(&format!(
+                "no hypothesis passed verification; patterns from the catalog around the pointing \
+                 were not built for every field size, {e}"
+            )),
+            None => ctx.abstain("no hypothesis passed verification"),
+        },
     })
 }
 

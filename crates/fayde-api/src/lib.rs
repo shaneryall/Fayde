@@ -14,7 +14,7 @@
 
 use std::{f64::consts::PI, time::Duration};
 
-use fayde_catalog::Catalog;
+use fayde_catalog::{Catalog, Fallback};
 use fayde_core::{Epoch, PixelConvention, PixelPos, Portable, SkyPos};
 use fayde_detect::FrameMode;
 use fayde_fits::{header_priors, parse_parity, InstrumentProfile};
@@ -387,8 +387,16 @@ fn check_index_catalog(
     ))
 }
 
+/// Frames whose diagonal is at most this many degrees, or of unknown size, use a deeper catalogue
+/// from the data folder when it holds their search region. On 71 public frames with diagonals
+/// below 0.71°, Gaia DR3 to G = 15 solved 55 with the header's pointing and scale and Gaia to
+/// G = 17 solved 66; on 171 frames wider than 1°, G = 15 solved 159 and UCAC4 161. Fayde choice.
+const DEEP_BELOW_DEG: f64 = 1.0;
+
 pub struct Solver {
     catalog: Box<dyn Catalog + Send + Sync>,
+    /// Deeper catalogues from the data folder, deepest first, that narrow frames use.
+    deep: Vec<Box<dyn Catalog + Send + Sync>>,
     indexes: Vec<Index>,
     index_paths: Vec<String>,
 }
@@ -415,6 +423,9 @@ impl Solver {
 
     /// [`Solver::open`], and when `index_paths` is empty and `data_indexes` is true, the tier
     /// sets in the data folder that were built from this catalogue ([`data::tier_sets_for`]).
+    /// When `data_indexes` is true or the catalogue lies in the data folder, the folder's deeper
+    /// catalogues of the same name and release open too, for narrow frames
+    /// ([`data::deeper_catalogs`]).
     pub fn open_with_data(
         catalog_path: &str,
         index_paths: &[String],
@@ -435,6 +446,25 @@ impl Solver {
                     .map(|p| p.to_string_lossy().into_owned())
                     .collect()
             }
+            _ => Vec::new(),
+        };
+        let main_path = std::path::PathBuf::from(absolute(catalog_path)?);
+        let in_folder = |dir: &std::path::Path| {
+            let parent = main_path
+                .parent()
+                .and_then(|p| std::fs::canonicalize(p).ok());
+            parent.is_some() && parent == std::fs::canonicalize(dir).ok()
+        };
+        let deep = match data::data_dir() {
+            Some(dir) if data_indexes || in_folder(&dir.path) => data::deeper_catalogs(
+                &dir.path,
+                std::path::Path::new(&absolute(catalog_path)?),
+                &catalog.id(),
+                catalog.mag_limit(),
+            )
+            .into_iter()
+            .filter_map(|p| fayde_catalog::open(p).ok())
+            .collect(),
             _ => Vec::new(),
         };
         let index_paths = if index_paths.is_empty() {
@@ -467,6 +497,7 @@ impl Solver {
         }
         Ok(Self {
             catalog,
+            deep,
             indexes,
             index_paths,
         })
@@ -474,6 +505,39 @@ impl Solver {
 
     pub fn catalog(&self) -> &dyn Catalog {
         &*self.catalog
+    }
+
+    /// The catalogue that a solve of `b` uses. When the frame has a pointing and its diagonal is
+    /// at most [`DEEP_BELOW_DEG`] or unknown, the deepest of the data folder's deeper catalogues
+    /// that holds the pointing's hard radius plus the frame's diagonal at the widest scale the
+    /// prior allows, with the main catalogue answering any search outside that catalogue's
+    /// bands ([`Fallback`]); the main catalogue otherwise. That region holds the cone of the
+    /// whole prior that a search reads once it has read a few small ones, so every read within
+    /// the pointing sees the same catalogue.
+    pub(crate) fn catalog_for(&self, b: &Built) -> Box<dyn Catalog + '_> {
+        let req = &b.request;
+        let main: &dyn Catalog = &*self.catalog;
+        let Some(p) = req.priors.pointing else {
+            return Box::new(main);
+        };
+        let (w, h) = (f64::from(req.frame.width), f64::from(req.frame.height));
+        let diag_deg = |arcsec_per_px: f64| w.phypot(h) * arcsec_per_px / 3600.0;
+        let scale = req.priors.scale;
+        if scale.is_some_and(|s| diag_deg(s.arcsec_per_px) > DEEP_BELOW_DEG) {
+            return Box::new(main);
+        }
+        let widest = scale.map_or(DEEP_BELOW_DEG, |s| {
+            diag_deg(s.arcsec_per_px + 3.0 * s.sigma)
+        });
+        let reach = p.max_radius + widest.to_radians();
+        let epoch = req.policy.epoch.unwrap_or(Epoch::J2000);
+        match self.deep.iter().find(|c| c.covers(p.centre, reach, epoch)) {
+            Some(deep) => Box::new(Fallback {
+                deep: &**deep,
+                main,
+            }),
+            None => Box::new(main),
+        }
     }
 
     pub fn run(&self, b: &Built, operation: &Operation) -> Report {
@@ -485,13 +549,14 @@ impl Solver {
     }
 
     pub fn solve(&self, b: &Built) -> Report {
-        let out = solve_auto(&b.request, &*self.catalog, &self.indexes);
-        self.outcome(out, b, true)
+        let catalog = self.catalog_for(b);
+        let out = solve_auto(&b.request, &*catalog, &self.indexes);
+        self.outcome(&*catalog, out, b, true)
     }
 
     pub fn refit(&self, b: &Built, wcs: &Wcs) -> Report {
         let out = refine_wcs(&b.request, &*self.catalog, wcs);
-        self.outcome(out, b, false)
+        self.outcome(&*self.catalog, out, b, false)
     }
 
     pub fn verify(&self, b: &Built, wcs: &Wcs) -> Report {
@@ -509,7 +574,7 @@ impl Solver {
                 "pairs": pairs_json(&v.matches, req),
                 "priors": b.priors,
             }),
-            Err(e) => return self.failed(&e.to_string(), b, false),
+            Err(e) => return self.failed(&*self.catalog, &e.to_string(), b, false),
         };
         json["identity"] = self.identity(req.policy.epoch, false);
         Report {
@@ -609,7 +674,7 @@ impl Solver {
         }
     }
 
-    fn failed(&self, reason: &str, b: &Built, with_indexes: bool) -> Report {
+    fn failed(&self, catalog: &dyn Catalog, reason: &str, b: &Built, with_indexes: bool) -> Report {
         Report {
             json: with_warnings(
                 json!({
@@ -617,7 +682,7 @@ impl Solver {
                     "error": true,
                     "reason": reason,
                     "priors": b.priors,
-                    "identity": self.identity(b.request.policy.epoch, with_indexes),
+                    "identity": self.identity_of(catalog, b.request.policy.epoch, with_indexes),
                 }),
                 b,
             ),
@@ -628,6 +693,7 @@ impl Solver {
 
     fn outcome(
         &self,
+        catalog: &dyn Catalog,
         out: Result<Outcome, fayde_solve::SolveError>,
         b: &Built,
         with_indexes: bool,
@@ -635,7 +701,7 @@ impl Solver {
         let req = &b.request;
         let out = match out {
             Ok(o) => o,
-            Err(e) => return self.failed(&e.to_string(), b, with_indexes),
+            Err(e) => return self.failed(catalog, &e.to_string(), b, with_indexes),
         };
         let (mut json, solution) = match out {
             Outcome::Solved(sol) => {
@@ -688,7 +754,7 @@ impl Solver {
                 None,
             ),
         };
-        json["identity"] = self.identity(req.policy.epoch, with_indexes);
+        json["identity"] = self.identity_of(catalog, req.policy.epoch, with_indexes);
         Report {
             json: with_warnings(json, b),
             solution,
@@ -697,7 +763,16 @@ impl Solver {
     }
 
     fn identity(&self, epoch: Option<Epoch>, with_indexes: bool) -> Value {
-        let id = self.catalog.id();
+        self.identity_of(&*self.catalog, epoch, with_indexes)
+    }
+
+    fn identity_of(
+        &self,
+        catalog: &dyn Catalog,
+        epoch: Option<Epoch>,
+        with_indexes: bool,
+    ) -> Value {
+        let id = catalog.id();
         let n = if with_indexes { self.indexes.len() } else { 0 };
         json!({
             "fayde": {"version": env!("CARGO_PKG_VERSION"), "commit": commit()},

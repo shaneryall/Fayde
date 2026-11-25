@@ -58,6 +58,59 @@ degrees.
 For example, for 1° square images, whose diagonal is 1.4°, `--fov 0.7:1.5` keeps the 0.707°,
 1°, and 1.414° tiers.
 
+## Download data for narrow images
+
+Some images narrower than about 0.7° in diagonal hold too few stars to magnitude G = 15 to
+solve. The
+`gaia-dr3-g17` pack holds Gaia DR3 stars to G = 17 in 36 tiles, one for each band of 5° in
+declination, 3.9 GB in all. You can download the bands around your targets, or all of
+them. The same license applies, and the download prints it.
+
+To download the bands around a target, run:
+
+```bash
+fayde data download gaia-dr3-g17 --around RA,DEC,RADIUS
+```
+
+Replace `RA` and `DEC` with the target's right ascension and declination, and `RADIUS` with the
+angular radius around the target that your frames cover, all in degrees. The command downloads
+the bands of declination that the region touches, with 0.5° to spare at each edge. To add the
+bands around another target, run the command again with that target. To download every band,
+leave out `--around`.
+
+When the data folder holds these tiles and `gaia-dr3-g15.fcat`, a frame with a pointing whose
+diagonal is at most 1°, or whose scale isn't known, uses the tiles if they hold the region
+around the pointing. Other frames use `gaia-dr3-g15.fcat`, and so does any search that reaches
+beyond the bands you downloaded. The solve report's `identity.catalog.location` names the
+catalog chosen for the frame: the tiles, even when a search beyond their bands read
+`gaia-dr3-g15.fcat`. When the tiles are the only catalog in the data folder, a search that
+needs a band you haven't downloaded fails with the `fayde data download` command that fetches
+it.
+
+Frames with a pointing don't need pattern indexes of their own when their diagonal, at the
+scale you give, is 0.125° to 5.7°. During the solve, Fayde builds patterns from the catalog
+around the pointing for the field sizes from 0.125° to 2.83° that no loaded index serves, when
+the pointing radius is at most 15 times the field. A frame for which no such field size remains
+needs a pattern index. Frames without a pointing need pattern indexes for their size, which you
+build from the deep catalog, or the WCS of an earlier frame of the same pass. For more
+information, see [Build pattern indexes](index-set.md) and
+[Solve the next frame of a pass](usage.md#solve-the-next-frame-of-a-pass).
+
+A test used 71 real frames from public archives with diagonals of 0.22° to 0.63°, and a data
+folder that held both packs. The table shows how many of the frames Fayde solved with each set
+of inputs. Of the solutions that had a reference solution to check against, none was wrong; 3
+or 4 solutions in each of the first two rows had none.
+
+| Given on the command line | Solved |
+|---|---:|
+| The pointing and pixel scale | 66 |
+| The pointing only | 63 |
+| Nothing | 3 |
+
+With the pointing only, 12 of the 63 frames solved from the patterns built during the solve,
+in 2.5 to 3.4 s each; 10 of them had a reference solution, and all 10 were right. With the
+pointing only and `gaia-dr3-g15.fcat` alone, 51 frames solved.
+
 ## The Gaia DR3 license
 
 ESA distributes Gaia data under the
@@ -117,11 +170,13 @@ set `FAYDE_DATA` to `FOLDER`. The command prints the line that sets it.
 Fayde chooses the catalog and the pattern indexes separately:
 
 - The catalog is the one that `--catalog` names, else the one that `FAYDE_CATALOG` names, else
-  the catalog in the data folder. When the data folder holds several catalogs, Fayde uses the one
-  that `fayde data download` installed last.
+  the catalog in the data folder. When the data folder holds several catalogs, Fayde uses the
+  catalog of the pack with tier sets that `fayde data download` installed last, and a narrow
+  frame can use a deeper one, as
+  [Download data for narrow images](#download-data-for-narrow-images) describes.
 - The pattern indexes are the ones that `--index` names. Without `--index`, `fayde solve` uses
-  every tier set in the data folder that was built from the catalog it uses. A tier set serves
-  only the catalog file whose fingerprint it records.
+  every tier set in the data folder that was built from a catalog of the same name and data
+  release, such as Gaia DR3.
 
 To solve an image with the downloaded data, run:
 
@@ -167,8 +222,8 @@ fayde index build --catalog gaia-dr3-g15.fcat --fov 0.7:3 --stars-per-fov 23.7 -
 ```
 
 On a 32-core x86_64 Linux computer, the tier set took 2 min 46 s to build and used 3.0 GB of
-memory at its peak. A catalog that you import yourself has its own fingerprint unless its stars
-and options match exactly, so build tier sets from the catalog file that you solve with.
+memory at its peak. A tier set serves every catalog with the name and release it records, so
+import with the same `--name` and `--release` to pair your own catalog with downloaded tiers.
 
 ## Serve the data from your own computer
 
@@ -185,7 +240,8 @@ Replace the following:
 - `CATALOG.fcat`: the catalog file.
 - `TIER_SET`: the folder of the tier set built from that catalog, which holds `index-set.json`.
 - `RELEASE`: the folder to write. It receives `fayde-data.json` and every file of the pack.
-- `NAME`: a name for the pack, such as `gaia-dr3-g15`, of letters, digits, `.`, `_`, and `-`.
+- `NAME`: a name for the pack, such as `gaia-dr3-g15`, of at most 64 ASCII letters, digits,
+  `.`, `_`, and `-`, starting with a letter or digit.
 
 The command checks every file in full first. Serve the `RELEASE` folder from a web server, or
 share it as a folder. On each computer that needs the data, run:

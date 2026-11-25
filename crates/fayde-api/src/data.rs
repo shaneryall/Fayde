@@ -5,7 +5,8 @@
 //! application data: `~/Library/Application Support/fayde` on macOS, `%LOCALAPPDATA%\fayde` on
 //! Windows, and `$XDG_DATA_HOME/fayde` or `~/.local/share/fayde` elsewhere (the XDG Base
 //! Directory Specification). It holds `.fcat` catalog files and tier-set folders side by side;
-//! a tier set serves a catalog when its manifest names that catalog and its fingerprint.
+//! a tier set serves a catalog when its manifest names that catalog and its data release (for
+//! a file imported without a release, its fingerprint).
 //! `installed.json` names what `fayde data download` installed last, which a solve uses when the
 //! folder holds more than one catalog.
 
@@ -90,26 +91,29 @@ pub fn data_dir() -> Option<DataDir> {
     })
 }
 
-/// The `.fcat` catalog files directly in `dir`, by name.
+/// The catalogs directly in `dir`, by name: `.fcat` files and folders of tiles.
 pub fn catalogs(dir: &Path) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "fcat"))
+        .filter(|p| {
+            (p.is_file() && p.extension().is_some_and(|x| x == "fcat"))
+                || fayde_catalog::tiles::is_tile_set(p)
+        })
         .collect();
     out.sort();
     out
 }
 
 /// The catalog a solve uses from `dir`: the installed pack's catalog, else the folder's only
-/// `.fcat` file. `Ok(None)` when it holds none, and an error naming them when it holds several
+/// catalog. `Ok(None)` when it holds none, and an error naming them when it holds several
 /// and no pack names one, since a solve can't choose among them.
 pub fn default_catalog(dir: &Path) -> Result<Option<PathBuf>, String> {
     if let Some(i) = installed(dir) {
         let p = dir.join(&i.catalog);
-        if p.is_file() {
+        if p.is_file() || fayde_catalog::tiles::is_tile_set(&p) {
             return Ok(Some(p));
         }
     }
@@ -130,6 +134,38 @@ pub fn default_catalog(dir: &Path) -> Result<Option<PathBuf>, String> {
     }
 }
 
+/// The catalogs in `dir` other than `main` that share its name and release and were cut at a
+/// fainter magnitude, deepest first: the deep tiles that serve narrow frames beside the default
+/// catalog. A main catalog that records no magnitude limit may hold every star of the release,
+/// so none is deeper.
+pub fn deeper_catalogs(
+    dir: &Path,
+    main: &Path,
+    id: &CatalogId,
+    limit: Option<f32>,
+) -> Vec<PathBuf> {
+    let Some(limit) = limit else {
+        return Vec::new();
+    };
+    let same = |p: &Path| match (std::fs::canonicalize(p), std::fs::canonicalize(main)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    let mut found: Vec<(f32, PathBuf)> = catalogs(dir)
+        .into_iter()
+        .filter(|p| !same(p))
+        .filter_map(|p| {
+            let c = fayde_catalog::open(&p).ok()?;
+            let other = c.id();
+            let deeper = c.mag_limit()? > limit;
+            (other.name.eq_ignore_ascii_case(&id.name) && other.release == id.release && deeper)
+                .then(|| (c.mag_limit().unwrap_or(0.0), p))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    found.into_iter().map(|(_, p)| p).collect()
+}
+
 /// The tier sets directly in `dir`, with their manifests, by folder name.
 pub fn tier_sets(dir: &Path) -> Vec<(PathBuf, SetManifest)> {
     let mut out: Vec<(PathBuf, SetManifest)> = std::fs::read_dir(dir)
@@ -144,9 +180,11 @@ pub fn tier_sets(dir: &Path) -> Vec<(PathBuf, SetManifest)> {
     out
 }
 
-/// The tier sets in `dir` built from `catalog`: same name and the same release, which for an
-/// `.fcat` file is its fingerprint. A set or catalog that states no release matches nothing, so
-/// a solve never picks indexes for a catalog it can't tell apart; `--index` still takes them.
+/// The tier sets in `dir` built from `catalog`: the same name and data release, so that sets
+/// built from one release serve its files of any depth and its tiles. An `.fcat` file imported
+/// without a release gives its fingerprint as its release, so it pairs only with sets built from
+/// itself. A set or catalog that states no release matches nothing, so a solve never picks
+/// indexes for a catalog it can't tell apart; `--index` still takes them.
 pub fn tier_sets_for(dir: &Path, catalog: &CatalogId) -> Vec<PathBuf> {
     tier_sets(dir)
         .into_iter()
@@ -232,6 +270,50 @@ mod tests {
         assert!(tier_sets_for(&d, &id("Tycho-2", "")).is_empty());
         assert!(tier_sets_for(&d, &id("Tycho-2", "2000")).is_empty());
         assert_eq!(tier_sets(&d).len(), 4);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_deeper_catalog_needs_the_same_release_and_a_recorded_limit() {
+        use fayde_catalog::fcat::{write, Record, WriteMeta};
+        let d = scratch("deeper");
+        let star = Record {
+            id: 1,
+            ra_deg: 10.0,
+            dec_deg: 5.0,
+            pm_mas_yr: [0.0, 0.0],
+            mag: 9.0,
+            pos_err_mas: [1.0, 1.0],
+            pm_err_mas_yr: 1.0,
+        };
+        let file = |name: &str, release: &str, limit: Option<f32>| {
+            let meta = WriteMeta {
+                name: "Sky".into(),
+                release: release.into(),
+                source: String::new(),
+                columns: String::new(),
+                band: fayde_catalog::Band::GaiaG,
+                epoch: 2016.0,
+                mag_limit: limit,
+                store_ids: true,
+                created_by: String::new(),
+                credit: String::new(),
+                license: String::new(),
+            };
+            write(d.join(name), vec![star], &meta).unwrap();
+            d.join(name)
+        };
+        let main = file("main.fcat", "R1", Some(15.0));
+        let deep = file("deep.fcat", "R1", Some(17.0));
+        file("deeper-other.fcat", "R2", Some(19.0));
+        file("shallow.fcat", "R1", Some(13.0));
+        let id = CatalogId {
+            name: "Sky".into(),
+            release: "R1".into(),
+            location: String::new(),
+        };
+        assert_eq!(deeper_catalogs(&d, &main, &id, Some(15.0)), [deep]);
+        assert!(deeper_catalogs(&d, &main, &id, None).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

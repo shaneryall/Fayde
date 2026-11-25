@@ -140,15 +140,17 @@ fn indexes_that_cannot_cover_the_pointing_are_skipped() {
         max_radius: 0.5f64.to_radians(),
     });
     match solve_auto(&f.request, &cat, &idx).unwrap() {
-        Outcome::Abstained {
-            search,
-            hypotheses_tested,
-            reason,
-            ..
-        } => {
-            assert!(search.is_empty(), "{search:?}");
-            assert_eq!(reason, "no index covers the pointing prior");
-            assert_eq!(hypotheses_tested, 0);
+        Outcome::Abstained { search, .. } => {
+            assert!(
+                search.iter().all(|s| !s.stage.starts_with("pattern hash")),
+                "{search:?}"
+            );
+            assert!(
+                search
+                    .iter()
+                    .all(|s| s.stage.starts_with("catalog patterns")),
+                "{search:?}"
+            );
         }
         Outcome::Solved(_) => panic!("solved far outside the index region"),
     }

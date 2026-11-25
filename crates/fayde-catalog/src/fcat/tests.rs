@@ -79,6 +79,14 @@ fn round_trip_and_cones_match_brute_force() {
     let cat = FcatCatalog::open(&path).unwrap();
     assert_eq!(cat.manifest(), &m);
     assert_eq!(cat.id().release, m.fingerprint);
+    let named = temp("grid-named");
+    let with_release = WriteMeta {
+        release: "DR3".into(),
+        ..meta()
+    };
+    write(&named, recs[..100].to_vec(), &with_release).unwrap();
+    assert_eq!(FcatCatalog::open(&named).unwrap().id().release, "DR3");
+    std::fs::remove_file(&named).unwrap();
     let mut n = 0;
     cat.scan(&StarQuery::default(), &mut |_| n += 1).unwrap();
     assert_eq!(n, recs.len());

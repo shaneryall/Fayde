@@ -71,6 +71,35 @@ because the index files and their hashes date from 0.1.0.
   mirror. For Rust users, `fayde_api::data`, `Solver::open_with_data` and
   `FcatCatalog::verify` are new; in Python, `fayde.data_dir()` is new and `Solver`'s `indexes`
   defaults to `None`.
+- Narrow images. A frame with a pointing and a diagonal of 0.125° to 5.7° needs no pattern
+  index for its size: after the pair seeds and the loaded indexes, the solve builds patterns from
+  the catalog around the pointing for the field sizes from 0.125° to 2.83° that no loaded index
+  serves, when the pointing radius is at most 15 times the field. The data release adds
+  `gaia-dr3-g17`, Gaia DR3 to G = 17 in 36 tiles of 5° of declination (3.9 GB);
+  `fayde data download gaia-dr3-g17 --around RA,DEC,RADIUS` fetches the bands around a target.
+  A frame with a pointing whose diagonal is at most 1°, or of unknown size, uses that deeper
+  catalog when it holds the region around the pointing, and the default catalog answers any
+  search beyond the downloaded bands. On 71 public frames with diagonals of 0.22° to 0.63°,
+  Fayde solved 66 with the pointing and scale, against 55 with G = 15 alone, and 63 with the
+  pointing only; none of the solutions that had a reference was wrong. For Rust users, `Catalog`
+  gains `covers` and `mag_limit`, and `fayde_catalog::Fallback` is new.
+- `fayde catalog split FILE.fcat -o FOLDER` writes a catalog as tiles, one `.fcat` file per band
+  of declination, with a manifest (`catalog-set.json`), and `--catalog` takes the folder. A
+  search reads only the bands it touches. A cone search that needs a missing band fails, naming
+  the command that downloads it for tiles from a data pack, and a search of the whole sky needs
+  every band. Tiles keep every star's identifier. `fayde data pack` packs such a folder for a
+  release. For Rust users, `fayde_catalog::tiles` is new.
+- Breaking change for pattern indexes built from `.fcat` files. An `.fcat` file's identity is its
+  name and data release, such as Gaia DR3, instead of its fingerprint, so indexes built from one
+  file serve the same release at another magnitude limit or in tiles. Rebuild indexes built from
+  an `.fcat` file that has a release; a file imported without `--release` still pairs by its
+  fingerprint.
+- A regional pattern index (`fayde index build --region`) builds about 30 times faster with
+  about a fortieth of the memory, and the same patterns: a 1° region of a 0.177° tier from Gaia
+  DR3 to G = 15 took 0.04 s and 9 MB instead of 1.38 s and 400 MB.
+- `fayde data download` refuses a data release whose pack or file names aren't portable names,
+  whose text holds control characters, or that gives two packs one name, before it prints any of
+  them.
 
 ## 0.7.0 (2026-12-05)
 

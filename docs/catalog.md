@@ -5,8 +5,9 @@ include a catalog, so you download one and tell Fayde where it is with `--catalo
 
 The quickest start is `fayde data download`, which fetches Gaia DR3 stars and the pattern
 indexes built from them into Fayde's data folder, where `fayde solve` and the other commands
-that take `--catalog` find them without it. For more information, see [Download data for solving](data.md). This page covers
-the other catalogs, and Gaia tables that you download yourself.
+that take `--catalog` find them without it. For more information, see
+[Download data for solving](data.md). This page covers the other catalogs, and Gaia tables that
+you download yourself.
 
 To connect a catalog, follow these steps:
 
@@ -67,9 +68,11 @@ A catalog suits an image when it has about 100 stars in the image's area. `fayde
 prints the narrowest image width that a catalog suits.
 
 > [!NOTE]
-> A [pattern index](index-set.md) works only with the catalog that it was built from. If you
-> change catalogs, build new indexes with `--catalog` set to the new catalog. Fayde reports an
-> error when an index and the catalog don't match.
+> A [pattern index](index-set.md) works only with the catalog that it was built from: the same
+> catalog name and data release, at any magnitude limit or in tiles. An `.fcat` file imported
+> without `--release` pairs only with indexes built from that file or from tiles split from it.
+> If you change to another catalog or release, build new indexes with `--catalog` set to it.
+> Fayde reports an error when an index and the catalog don't match.
 
 ## UCAC4
 
@@ -317,6 +320,18 @@ license when the file has values for them.
 Without an epoch column, Fayde assumes epoch 2016.0 for a Gaia table and J2000 for any other
 table. For Gaia DR2, give `--epoch 2015.5`.
 
+### Split a large catalog into tiles
+
+To share a large `.fcat` file in parts, or to keep only the parts of the sky you need, split it
+into tiles, one file for each band of declination:
+
+```bash
+fayde catalog split gaia.fcat -o gaia-tiles
+```
+
+Pass the folder to `--catalog`. A search reads only the bands it touches. For the format of the
+folder and its manifest, see [Catalogs in tiles](fcat.md#catalogs-in-tiles).
+
 ### Credit Gaia DR3
 
 ESA distributes Gaia data under the
@@ -337,9 +352,12 @@ If you publish work that uses Gaia DR3 data, include the acknowledgment that ESA
 ESA also asks you to cite these papers:
 
 - Gaia Collaboration, Prusti et al. 2016, *A&A* 595, A1.
-  [Gaia mission paper, DOI 10.1051/0004-6361/201629272](https://doi.org/10.1051/0004-6361/201629272).
+  [Gaia mission paper, DOI 10.1051/0004-6361/201629272][gaia-mission].
 - Gaia Collaboration, Vallenari et al. 2023, *A&A* 674, A1.
-  [Gaia DR3 summary paper, DOI 10.1051/0004-6361/202243940](https://doi.org/10.1051/0004-6361/202243940).
+  [Gaia DR3 summary paper, DOI 10.1051/0004-6361/202243940][gaia-dr3].
+
+[gaia-mission]: https://doi.org/10.1051/0004-6361/201629272
+[gaia-dr3]: https://doi.org/10.1051/0004-6361/202243940
 
 To store the credit and license in a Gaia catalog you share, include them when you import it:
 

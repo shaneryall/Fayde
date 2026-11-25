@@ -13,6 +13,7 @@ fayde-fits = { path = "../crates/fayde-fits" }
 fayde-wcs = { path = "../crates/fayde-wcs" }
 fayde-index = { path = "../crates/fayde-index" }
 fayde-catalog = { path = "../crates/fayde-catalog" }
+fayde-core = { path = "../crates/fayde-core" }
 
 # Its own workspace, so the fuzz targets stay out of the published crates.
 [workspace]
@@ -56,6 +57,13 @@ bench = false
 [[bin]]
 name = "fcat"
 path = "fuzz_targets/fcat.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tile_manifest"
+path = "fuzz_targets/tile_manifest.rs"
 test = false
 doc = false
 bench = false

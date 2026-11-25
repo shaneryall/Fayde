@@ -275,16 +275,34 @@ impl Selector {
 
 pub const BUILDER: &str = "fayde-index 0.1.0";
 
+/// The `n` field centres of the Fibonacci lattice (González 2010, *Math. Geosci.* 42, 49), in
+/// order of decreasing z.
 pub fn lattice(n: usize) -> Vec<[f64; 3]> {
+    (0..n).map(|i| lattice_point(i, n)).collect()
+}
+
+/// Point `i` of the `n`-point Fibonacci lattice: z falls evenly from 1 to −1 with `i`, and the
+/// azimuth turns by the golden angle.
+fn lattice_point(i: usize, n: usize) -> [f64; 3] {
     let golden_turn = (3.0 - 5f64.sqrt()) / 2.0;
-    (0..n)
-        .map(|i| {
-            let z = 1.0 - 2.0 * (i as f64 + 0.5) / n as f64;
-            let s = (1.0 - z * z).sqrt();
-            let phi = std::f64::consts::TAU * (golden_turn * i as f64).fract();
-            [s * phi.pcos(), s * phi.psin(), z]
-        })
-        .collect()
+    let z = 1.0 - 2.0 * (i as f64 + 0.5) / n as f64;
+    let s = (1.0 - z * z).sqrt();
+    let phi = std::f64::consts::TAU * (golden_turn * i as f64).fract();
+    [s * phi.pcos(), s * phi.psin(), z]
+}
+
+/// The lattice indices whose point can lie within `radius` of the unit vector `centre`: those
+/// whose z falls between the cap's lowest and highest z, widened by one point on each side so
+/// that rounding never drops one. Points outside the cap still need the exact test.
+fn lattice_band(n: usize, centre: &[f64; 3], radius: f64) -> std::ops::Range<usize> {
+    let dec = centre[2].clamp(-1.0, 1.0).pasin();
+    let half_pi = std::f64::consts::FRAC_PI_2;
+    let z_hi = (dec + radius).min(half_pi).psin();
+    let z_lo = (dec - radius).max(-half_pi).psin();
+    let at = |z: f64| (1.0 - z) * n as f64 / 2.0 - 0.5;
+    let first = (at(z_hi).floor() - 1.0).max(0.0) as usize;
+    let end = ((at(z_lo).ceil() + 2.0).max(0.0) as usize).min(n);
+    first.min(end)..end
 }
 
 pub fn build(
@@ -557,13 +575,18 @@ fn generate(
     let mut patterns = PatternLog::default();
     let bins = bins_for(params.pattern_max_error);
     let step = (n_fields / 100).max(1);
-    for (fi, centre) in lattice(n_fields).into_iter().enumerate() {
+    let band = match region {
+        Some((c, r)) => lattice_band(n_fields, &c, r + field_r),
+        None => 0..n_fields,
+    };
+    for fi in band {
         if fi % step == 0 {
             progress(&format!(
                 "fields {fi}/{n_fields}, {} patterns",
                 patterns.len()
             ));
         }
+        let centre = lattice_point(fi, n_fields);
         if !in_region(&centre, field_r) {
             continue;
         }
@@ -632,6 +655,31 @@ fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lattice_band_holds_every_point_of_its_cap() {
+        for (n, dec, r) in [
+            (1_000, 0.0, 5.0),
+            (100_000, 2.0, 1.0),
+            (2_000_000, -89.5, 2.0),
+            (2_000_000, 89.9, 0.3),
+            (50_000, -30.0, 40.0),
+            (7, 10.0, 180.0),
+        ] {
+            let c = SkyPos::from_degrees(77.0, dec).unwrap().to_unit_vector().0;
+            let r = f64::to_radians(r);
+            let band = lattice_band(n, &c, r);
+            let inside = (0..n)
+                .filter(|&i| angle(&lattice_point(i, n), &c) <= r)
+                .collect::<Vec<_>>();
+            assert!(!inside.is_empty(), "{n} {dec} {r}");
+            assert!(
+                inside.iter().all(|i| band.contains(i)),
+                "{n} {dec} {r}: {band:?}"
+            );
+            assert_eq!(lattice(n)[n / 2], lattice_point(n / 2, n));
+        }
+    }
 
     fn star(id: u64, ra: f64, dec: f64, mag: f32) -> Star {
         Star {

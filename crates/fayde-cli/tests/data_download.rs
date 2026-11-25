@@ -68,9 +68,11 @@ fn stars() -> Vec<(f64, f64, f64)> {
         .collect()
 }
 
-/// The stars of a 1200 × 1200 frame at 3″ per pixel centred on RA 150°, Dec 2° (gnomonic
+/// The stars of a `size` × `size` frame at 3″ per pixel centred on RA 150°, Dec 2° (gnomonic
 /// projection, north up), brightest first.
-fn frame(stars: &[(f64, f64, f64)]) -> Vec<Source> {
+fn frame(stars: &[(f64, f64, f64)], size: u32) -> Vec<Source> {
+    let half = f64::from(size) / 2.0 + 0.5;
+    let edge = f64::from(size);
     let (a0, d0) = (150f64.to_radians(), 2f64.to_radians());
     let scale = (3.0f64 / 3600.0).to_radians();
     let mut out: Vec<(f64, Source)> = stars
@@ -80,8 +82,8 @@ fn frame(stars: &[(f64, f64, f64)]) -> Vec<Source> {
             let cosc = d0.psin() * d.psin() + d0.pcos() * d.pcos() * (a - a0).pcos();
             let xi = d.pcos() * (a - a0).psin() / cosc;
             let eta = (d0.pcos() * d.psin() - d0.psin() * d.pcos() * (a - a0).pcos()) / cosc;
-            let (x, y) = (600.5 - xi / scale, 600.5 + eta / scale);
-            let inside = (1.0..=1200.0).contains(&x) && (1.0..=1200.0).contains(&y);
+            let (x, y) = (half - xi / scale, half + eta / scale);
+            let inside = (1.0..=edge).contains(&x) && (1.0..=edge).contains(&y);
             inside.then(|| {
                 let mut s = Source::at(x - 1.0, y - 1.0);
                 s.flux = Some(10f64.ppowf(-0.4 * (mag - 8.0)) * 1e5);
@@ -124,6 +126,8 @@ fn a_pack_downloads_resumes_and_serves_solves_without_options() {
             &fcat,
             "--release",
             "T1",
+            "--mag-limit",
+            "15",
             "--license",
             "Test licence, no commercial use",
             "--credit",
@@ -244,7 +248,7 @@ fn a_pack_downloads_resumes_and_serves_solves_without_options() {
     assert!(out.contains("tier set test-pack-tiers"), "{out}");
 
     let sources = d.join("frame.sources.fits");
-    fayde_fits::write_sources(&sources, &frame(&stars), 1200, 1200).unwrap();
+    fayde_fits::write_sources(&sources, &frame(&stars, 1200), 1200, 1200).unwrap();
     let o = fayde(&data, &["solve", "--sources", &p(&sources)]);
     let report = text(&o.stdout);
     assert!(o.status.success(), "{}\n{report}", text(&o.stderr));
@@ -302,6 +306,98 @@ fn a_pack_downloads_resumes_and_serves_solves_without_options() {
         "{}",
         text(&o.stderr)
     );
+
+    let deep = p(&d.join("deep.fcat"));
+    let o = fayde(
+        &none,
+        &[
+            "catalog",
+            "import",
+            &csv,
+            "-o",
+            &deep,
+            "--release",
+            "T1",
+            "--name",
+            "stars",
+            "--mag-limit",
+            "16",
+            "--license",
+            "Test licence, no commercial use",
+            "--credit",
+            "Test credit",
+        ],
+    );
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let tiles = p(&d.join("stars-deep"));
+    let o = fayde(
+        &none,
+        &["catalog", "split", &deep, "-o", &tiles, "--band", "1"],
+    );
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let o = fayde(
+        &none,
+        &["data", "pack", "--catalog", &tiles, "-o", &p(&mirror)],
+    );
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let o = fayde(
+        &data,
+        &[
+            "data",
+            "download",
+            "stars-deep",
+            "--around",
+            "150,2,1.5",
+            "--mirror",
+            &url,
+        ],
+    );
+    let err = text(&o.stderr);
+    assert!(o.status.success(), "{err}");
+    assert!(
+        err.contains("Test licence") && err.contains("tiles"),
+        "{err}"
+    );
+    let o = fayde(&data, &["data"]);
+    assert!(
+        text(&o.stdout).contains("stars-deep/ in tiles"),
+        "{}",
+        text(&o.stdout)
+    );
+
+    let narrow = d.join("narrow.sources.fits");
+    fayde_fits::write_sources(&narrow, &frame(&stars, 400), 400, 400).unwrap();
+    let hint = ["--ra", "150", "--dec", "2", "--radius", "0.3"];
+    let mut args = vec![
+        "solve",
+        "--sources",
+        narrow.to_str().unwrap(),
+        "--scale",
+        "3",
+    ];
+    args.extend(hint);
+    let o = fayde(&data, &args);
+    let r: serde_json::Value = serde_json::from_str(&text(&o.stdout)).unwrap();
+    assert_eq!(r["solved"], true, "{r}");
+    let location = r["identity"]["catalog"]["location"].as_str().unwrap();
+    assert!(location.ends_with("stars-deep"), "{location}");
+    let mut args = vec!["solve", "--sources", narrow.to_str().unwrap(), "--no-index"];
+    args.extend(hint);
+    let o = fayde(&data, &args);
+    let r: serde_json::Value = serde_json::from_str(&text(&o.stdout)).unwrap();
+    let stages: Vec<&str> = r["search"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["stage"].as_str().unwrap())
+        .collect();
+    assert!(
+        stages.last().unwrap().starts_with("catalog patterns"),
+        "{stages:?}"
+    );
+    assert_eq!(r["solved"], true, "{stages:?}");
+    let location = r["identity"]["catalog"]["location"].as_str().unwrap();
+    assert!(location.ends_with("stars-deep"), "{location}");
 
     let o = fayde(&d.join("empty"), &["solve", "--sources", &p(&sources)]);
     assert!(!o.status.success());

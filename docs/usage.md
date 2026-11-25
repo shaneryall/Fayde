@@ -386,12 +386,21 @@ with no stripes, the fitted amplitude is near zero and the frame barely changes.
 
 When you know the pointing and have a precise pixel scale, Fayde needs only the catalog. In
 that case, add `--no-index`. Without it, Fayde searches the pattern indexes that you name or that
-the data folder holds, but only if it finds no solution around the pointing. This extra search delays the report when a frame has no solution. When the
-pointing or scale is uncertain or unknown, Fayde also needs a pattern index. `fayde data
-download` fetches a tier set of indexes with its catalog, and `fayde solve` uses it when you give
-no `--index`. To solve with the catalog alone, add `--no-index`. For more information, see
-[Download data for solving](data.md). To build indexes from another catalog, see
-[Build pattern indexes](index-set.md).
+the data folder holds, but only if it finds no solution around the pointing. This extra search
+delays the report when a frame has no solution.
+
+When you know the pointing but not a precise scale, Fayde builds patterns from the catalog
+around the pointing during the solve, for field sizes from 0.125° to 2.83°: frames whose
+diagonal is 0.125° to 5.7°. It builds only the sizes that no loaded index serves, and only when
+the pointing radius is at most 15 times the field. A frame with at least one such field size
+needs no pattern index, and this is how narrow frames solve.
+
+Without a pointing, Fayde needs a pattern index for the frame's size, or the WCS of an earlier
+frame of the same pass (see [Solve the next frame of a pass](#solve-the-next-frame-of-a-pass)).
+`fayde data download`
+fetches a tier set of indexes with its catalog, and `fayde solve` uses it when you give no
+`--index`. For more information, see [Download data for solving](data.md). To build indexes
+from another catalog, see [Build pattern indexes](index-set.md).
 
 To solve with a pattern index and ignore all priors, use `--index` and `--no-priors`:
 
@@ -408,8 +417,8 @@ When you solve the frames of one pass in time order, a solved frame can help sol
 one. Between two frames, a telescope that tracks a target moves the field by about the change
 in its header pointing, and the roll changes little. Fayde can carry the WCS of a solved frame
 to the next frame and try it when the search finds nothing. Use this mode when the next frame
-has too few stars for the search, or when Fayde can't search, for example without a pixel scale
-or a pattern index.
+has too few stars for the search, or when Fayde can't search, for example when the frame has no
+pointing and no pattern index serves its size.
 
 To solve a frame from an earlier frame of the same pass, follow these steps:
 

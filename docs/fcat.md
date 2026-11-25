@@ -145,6 +145,56 @@ The stars of cell `k` are the records from `table[k]` up to, but not including, 
 Equal entries mean an empty cell. To find the stars near a position, Fayde reads the cells near
 it, with a margin for proper motion.
 
+## Catalogs in tiles
+
+A large catalog can be a folder of `.fcat` files, one for each band of declination, with a
+manifest named `catalog-set.json`. To write one, run:
+
+```bash
+fayde catalog split FILE.fcat -o FOLDER --band DEGREES
+```
+
+Replace the following:
+
+- `FILE.fcat`: the catalog file to split.
+- `FOLDER`: the folder to write the tiles and the manifest to.
+- `DEGREES`: the height of each band, a multiple of 0.2° from 0.2° to 180°. Without `--band`,
+  bands are 5° high.
+
+Each tile is a complete `.fcat` file that holds the stars of its band's zones, in the same
+order, with the catalog's name, release, epoch, credit, and license. Each tile stores every
+star's identifier, even when the catalog file numbered its stars by record (`--no-ids`). To
+solve with the tiles, pass the folder to `--catalog`.
+
+Band `k` covers declinations from −90° + k × the band height. A tile's file is named
+`band-NN.fcat`, where `NN` is the band number with at least two digits: with the default 5°
+bands, `band-18.fcat` holds declinations 0° to 5°. A band without stars gets no file: the
+manifest lists it as empty. A search reads the bands that its cone touches, with a margin for
+the fastest proper motion in the catalog. A folder can hold only some bands. A cone search that
+needs a band the folder doesn't hold fails. For tiles from a data pack, the message gives the
+`fayde data download --around` command that fetches the band; add `--mirror` if you downloaded
+from another mirror. For a folder you split yourself, it says to copy the band's file or split
+again. A search of the whole sky needs every band.
+
+The manifest is a JSON object with the following fields:
+
+| Field | Content |
+|---|---|
+| `version` | 1, the layout that this page describes |
+| `name`, `release` | The catalog's name and data release, the same in every tile |
+| `source_fingerprint` | The fingerprint of the file that the tiles were split from, which stands for the release when the file has none |
+| `epoch` | The epoch of the positions, as a Julian year |
+| `mag_limit` | The magnitude limit of the catalog, or `null` |
+| `band_deg` | The height of each band in degrees |
+| `max_pm_mas_yr` | The fastest proper motion in the whole catalog, in mas/yr |
+| `pack` | The name of the data pack the tiles came from, or an empty string |
+| `credit`, `license` | The catalog's credit line and license |
+| `tiles` | The bands in the folder, in increasing order: each with `band`, `file`, `stars`, `bytes`, and `fingerprint` |
+| `empty` | The bands that hold no stars, in increasing order; left out when there are none |
+
+Opening the folder checks each listed file's length. Opening a tile checks that its fingerprint,
+name, and release match the manifest.
+
 ## Compatibility
 
 Fayde reads format version 2, the format that this page describes. It refuses a file of another
@@ -156,9 +206,13 @@ the table again.
 The format version changes when files of the earlier version need to be read differently. A
 release that changes the format version is a breaking release.
 
-A pattern index records the fingerprint of the `.fcat` catalog you build it from. Fayde rejects
-the catalog if its fingerprint and the one recorded in the index differ. If you import a catalog
-again and its fingerprint changes, [rebuild its pattern indexes](index-set.md).
+A pattern index records the name and release of the catalog you build it from. A file imported
+with `--release` gives that release, so the indexes built from it also serve the same catalog
+at another magnitude limit or in tiles. A file imported without a release gives its fingerprint
+instead, so its indexes serve that file and tiles split from it alone. Fayde rejects a catalog
+whose name or release differs from the one recorded in an index, unless the index records no
+release and you name it with `--index`. If you import a catalog again without a release and
+its fingerprint changes, [rebuild its pattern indexes](index-set.md).
 
 For release and compatibility rules, see
 [Versioning](versioning.md).

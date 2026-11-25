@@ -12,6 +12,7 @@ use crate::{num, options, out};
 pub(crate) const HELP: &str = "fayde catalog download (tycho2 | ucac4) <directory> [--mirror <url>]
 fayde catalog check <path>
 fayde catalog import (<table.csv> | <Tycho-2 directory>) -o <stars.fcat> [options]
+fayde catalog split <stars.fcat> -o <folder> [--band <deg>]
 
 download  Downloads Tycho-2 (170 MB; 528 MB on disk) or UCAC4 (8.9 GB) into <directory> with
           curl, checks every file, and reports as check does. Run it again to resume an
@@ -47,6 +48,15 @@ import    Turns a star table (CSV, TSV, or semicolon- or bar-separated text, as 
   --no-ids               number stars by their place in the file instead of keeping their
                          identifiers: 8 bytes less per star, but solve reports then give
                          those numbers, not the catalogue's identifiers
+
+split     Writes the .fcat file as tiles, one .fcat file per band of declination, in <folder>
+          with a manifest (catalog-set.json). --catalog takes the folder; it reads only the
+          bands that a search touches, and a folder that lacks a band names the command that
+          fetches it. Each tile keeps every star's identifier, even from a file imported with
+          --no-ids, and a band without stars is listed as empty instead of written. For a
+          large catalogue given out in parts.
+  --band <deg>           height of each band, a multiple of 0.2   default 5
+                         from 0.2 to 180
 
 Supported catalogues and how to get them: docs/catalog.md.";
 
@@ -265,6 +275,11 @@ fn import(args: &[&str]) -> Result<(), String> {
                 "{input} is already an .fcat file: give it to --catalog"
             ))
         }
+        Ok((Format::Tiles, _)) => {
+            return Err(format!(
+                "{input} is already a catalogue in tiles: give the folder to --catalog"
+            ))
+        }
         Ok((Format::Table, _)) => {}
         Err(e) if path.is_dir() => return Err(e.to_string()),
         Err(_) => {}
@@ -442,12 +457,43 @@ fn import_tycho2(
     out(&lines.join("\n"))
 }
 
+/// The default height of a tile's band, in degrees: Gaia DR3 to G = 17 then gives 36 files of
+/// about 100 MB, each far below a release host's 2 GB limit. Fayde choice.
+const DEFAULT_BAND_DEG: f64 = 5.0;
+
+fn split(args: &[&str]) -> Result<(), String> {
+    let usage = "usage: fayde catalog split <stars.fcat> -o <folder> [--band <deg>]";
+    let (input, rest) = match args.split_first() {
+        Some((first, rest)) if !first.starts_with('-') => (*first, rest),
+        _ => return Err(usage.into()),
+    };
+    let o = options(rest, &["o", "output", "band"], &[])?;
+    let output = o.get("o").or_else(|| o.get("output")).ok_or(usage)?;
+    let band: f64 = num(&o, "band")?.unwrap_or(DEFAULT_BAND_DEG);
+    let m = fayde_catalog::tiles::split(Path::new(input), band, Path::new(output))
+        .map_err(|e| e.to_string())?;
+    let stars: u64 = m.tiles.iter().map(|t| t.stars).sum();
+    let bytes: u64 = m.tiles.iter().map(|t| t.bytes).sum();
+    let empty = match m.empty.len() {
+        0 => String::new(),
+        n => format!(" ({n} bands hold no stars)"),
+    };
+    out(&format!(
+        "Wrote {} tiles of {}° in {output}{empty}: {stars} stars, {} bytes. Give the folder as \
+         --catalog.",
+        m.tiles.len(),
+        m.band_deg,
+        bytes
+    ))
+}
+
 pub(crate) fn run(args: &[&str]) -> Result<(), String> {
     match args {
         ["download", rest @ ..] => crate::download::run(rest),
         ["check", path] => check(path),
         ["check", ..] => Err("usage: fayde catalog check <path>".into()),
         ["import", rest @ ..] => import(rest),
+        ["split", rest @ ..] => split(rest),
         _ => Err(HELP.into()),
     }
 }

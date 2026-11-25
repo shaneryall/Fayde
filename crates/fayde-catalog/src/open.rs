@@ -23,6 +23,8 @@ pub enum Format {
     Ucac4,
     Tycho2,
     Fcat,
+    /// A folder of `.fcat` tiles with a `catalog-set.json` manifest ([`crate::tiles`]).
+    Tiles,
     Table,
 }
 
@@ -32,6 +34,7 @@ impl Format {
             Self::Ucac4 => "UCAC4",
             Self::Tycho2 => "Tycho-2",
             Self::Fcat => "Fayde catalogue file (.fcat)",
+            Self::Tiles => "Fayde catalogue in tiles (catalog-set.json)",
             Self::Table => "star table",
         }
     }
@@ -135,6 +138,9 @@ pub fn detect(path: &Path) -> Result<(Format, PathBuf), CatalogError> {
         return not_found(format!("{} does not exist", path.display()));
     }
     if path.is_dir() {
+        if crate::tiles::is_tile_set(path) {
+            return Ok((Format::Tiles, path.into()));
+        }
         if is_ucac4(path) {
             return Ok((Format::Ucac4, path.into()));
         }
@@ -216,6 +222,7 @@ pub fn open(path: impl AsRef<Path>) -> Result<Box<dyn Catalog + Send + Sync>, Ca
         Format::Ucac4 => Box::new(Ucac4Catalog::open(at)?),
         Format::Tycho2 => Box::new(tycho2::open(at)?),
         Format::Fcat => Box::new(FcatCatalog::open(at)?),
+        Format::Tiles => Box::new(crate::tiles::TileCatalog::open(at)?),
         Format::Table => Box::new(table::open(at, &table::Columns::default())?),
     })
 }
@@ -501,6 +508,87 @@ fn inspect_fcat(path: &Path, i: &mut Inspection) {
     }
 }
 
+/// The declinations, in degrees, that the bands of a tile set hold, as runs of adjacent bands.
+fn held_runs(m: &crate::tiles::TileManifest) -> Vec<(f64, f64)> {
+    let mut runs: Vec<(f64, f64)> = Vec::new();
+    let mut held: Vec<u32> = m
+        .tiles
+        .iter()
+        .map(|t| t.band)
+        .chain(m.empty.iter().copied())
+        .collect();
+    held.sort_unstable();
+    for band in held {
+        let (lo, hi) = m.band_range(band);
+        match runs.last_mut() {
+            Some(run) if (run.1 - lo).abs() < 1e-9 => run.1 = hi,
+            _ => runs.push((lo, hi)),
+        }
+    }
+    runs
+}
+
+fn inspect_tiles(path: &Path, i: &mut Inspection) {
+    let c = match crate::tiles::TileCatalog::open(path) {
+        Ok(c) => c,
+        Err(e) => {
+            i.problems.push(e.to_string());
+            return;
+        }
+    };
+    if let Err(e) = c.check() {
+        i.problems.push(e.to_string());
+        return;
+    }
+    let m = c.manifest();
+    i.fact("name", m.name.clone());
+    if !m.release.is_empty() {
+        i.fact("release", m.release.clone());
+    }
+    let stars: u64 = m.tiles.iter().map(|t| t.stars).sum();
+    i.fact("stars", stars.to_string());
+    if let Some(l) = m.mag_limit {
+        i.fact("magnitude limit", format!("{l}"));
+    }
+    i.fact("epoch", format!("{}", m.epoch));
+    i.fact(
+        "tiles",
+        format!(
+            "{} of {} bands of {}° in declination",
+            m.tiles.len() + m.empty.len(),
+            m.bands(),
+            m.band_deg
+        ),
+    );
+    let sky: f64 = held_runs(m)
+        .iter()
+        .map(|(lo, hi)| (hi.to_radians().psin() - lo.to_radians().psin()) / 2.0)
+        .sum();
+    i.fact("sky covered", format!("{:.1}%", 100.0 * sky));
+    if !m.credit.is_empty() {
+        i.fact("credit", m.credit.clone());
+    }
+    if !m.license.is_empty() {
+        i.fact("license", m.license.clone());
+    }
+    if ((m.tiles.len() + m.empty.len()) as u32) < m.bands() {
+        let runs: Vec<String> = held_runs(m)
+            .iter()
+            .map(|(lo, hi)| format!("{lo}° to {hi}°"))
+            .collect();
+        i.notes.push(format!(
+            "These tiles hold declinations {}: images elsewhere need the other bands, which \
+             fayde data download --around RA,DEC,RADIUS fetches.",
+            runs.join(", ")
+        ));
+    }
+    i.min_field_deg = min_field_deg(stars as f64, sky.max(1e-6));
+    i.ready = stars > 0;
+    if stars == 0 {
+        i.problems.push("the tile set holds no stars".into());
+    }
+}
+
 fn inspect_table(path: &Path, i: &mut Inspection) {
     let mut n = 0u64;
     let mut cells = std::collections::HashSet::new();
@@ -627,6 +715,7 @@ pub fn inspect(path: &Path) -> Inspection {
         Format::Ucac4 => inspect_ucac4(&at, &mut i),
         Format::Tycho2 => inspect_tycho2(&at, &mut i),
         Format::Fcat => inspect_fcat(&at, &mut i),
+        Format::Tiles => inspect_tiles(&at, &mut i),
         Format::Table => inspect_table(&at, &mut i),
     }
     i

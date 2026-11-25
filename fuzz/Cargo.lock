@@ -28,21 +28,23 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "fayde-catalog"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "fayde-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
 name = "fayde-core"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "fayde-fits"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "fayde-core",
  "fayde-solve",
@@ -56,6 +58,7 @@ name = "fayde-fuzz"
 version = "0.0.0"
 dependencies = [
  "fayde-catalog",
+ "fayde-core",
  "fayde-fits",
  "fayde-index",
  "fayde-wcs",
@@ -64,17 +67,18 @@ dependencies = [
 
 [[package]]
 name = "fayde-index"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "fayde-catalog",
  "fayde-core",
+ "memmap2",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "fayde-solve"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "fayde-catalog",
  "fayde-core",
@@ -84,7 +88,7 @@ dependencies = [
 
 [[package]]
 name = "fayde-wcs"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "fayde-core",
 ]
@@ -149,6 +153,15 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "memmap2"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "proc-macro2"

@@ -381,6 +381,13 @@ UCAC4 reader:
 Test vectors come from an independent UCAC4 reader
 (`crates/fayde-catalog/tests/reader_oracle.rs`).
 
+A catalog can also be a folder of `.fcat` tiles, one per band of declination (5° by default),
+with a manifest (`docs/fcat.md`). A cone reads the bands its declinations touch, padded by the
+fastest proper motion in the catalog; a strict query that needs a band the folder lacks fails
+with the download command. Bands keep the zones of an `.fcat` file whole, so splitting copies
+records in order. Gaia DR3 to G = 17 (157.7 million stars) splits into 36 tiles of 5 to 246 MB,
+3.9 GB in all, against 3.8 GB as one file, and solves the same frames as the single file.
+
 ### 5.2 Index (`fayde-index`)
 
 Each scale band is built offline from a `Catalog` and stored in one `.fidx` file:
@@ -495,8 +502,8 @@ executed plan (`search`: stage, hypotheses, seconds).
 
 | Metadata | Stages |
 |---|---|
-| Pointing + tight scale (σ/scale ≤ 3%) | Pair seeds within 3σ of the pointing, when 3σ is at most half the hard radius → pair seeds in the whole prior cone → pattern hash in an inner ring (2σ) → pattern hash to the hard radius |
-| Pointing, loose or no scale | Pattern hash, inner ring → hard radius (scale-pruned when a scale prior exists) |
+| Pointing + tight scale (σ/scale ≤ 3%) | Pair seeds within 3σ of the pointing, when 3σ is at most half the hard radius → pair seeds in the whole prior cone → pattern hash in an inner ring (2σ) → pattern hash to the hard radius → patterns built from the catalog |
+| Pointing, loose or no scale | Pattern hash, inner ring → hard radius (scale-pruned when a scale prior exists) → patterns built from the catalog |
 | Scale only | Pattern hash over the whole index, scale-pruned |
 | Nothing | Blind: pattern hash over every index band |
 | `search_outside_pointing` (opt-in) | After the above, pattern hash outside the pointing limit; the solution is flagged `prior_violated` |
@@ -523,6 +530,33 @@ rather than searched: a scale prior that implies a field wider than a hemisphere
 placeholders such as `CDELT = 1`) is an input error, and `fayde-fits` drops such header scales
 with a warning. With a previous frame's predicted WCS, a sequence stage (§5.6) goes last,
 also when the plan is otherwise empty.
+
+The stage of patterns built from the catalog runs only with a pointing, after the stages above
+have searched it. It builds, from the catalog cone around the pointing at the epoch that
+verification uses (J2000 for an undated frame), one tier for each field 2^(k/2)° from 0.125°
+to 2.83° whose band (frame diagonals of 1 to 2 times the field) can hold the frame's diagonal
+at a scale the matcher accepts, or every such tier without a scale prior. It leaves out the
+tiers that a loaded index already serves there, and those narrower than a fifteenth of the
+pointing's hard radius, whose cost grows with the square of that ratio. The tiers use the
+recommended set's settings (23.7 stars per field, oversampling 10, 50 patterns per field,
+shortest edge 4% of the field), and the search treats them as one tier set. The budget is
+checked before each tier. A regional build computes only the lattice centres in the z band that
+the region's cap spans, so a tier of a 1° region builds from Gaia DR3 to G = 15 in about
+0.04 s. A narrow frame with a pointing therefore needs no prebuilt index: on 71 public frames
+with diagonals of 0.22° to 0.63°, a pointing and no scale option, 12 of the 63 frames that
+solved did so in this stage, in 2.5 to 3.4 s each; the 10 of them with a reference solution
+were all right.
+
+The catalog for a solve is chosen per frame. When the data folder holds a deeper catalog of the
+same name and release, such as Gaia DR3 to G = 17 in tiles beside the G = 15 file, a frame with
+a pointing whose diagonal is at most 1°, or unknown, uses the deeper one if it holds the
+pointing's hard radius plus the frame's diagonal at the widest scale the prior allows: the cone
+of the whole prior that the search reads once it has read a few small cones, so every read
+within the pointing sees the same catalog. A cone beyond the deeper catalog's bands, such as one
+of the outside-pointing search, reads the main catalog instead (`Fallback`). The main catalog must record a magnitude limit; one that doesn't may
+hold every star of the release. On the same 71 frames with the header's pointing and scale,
+G = 15 solved 55 and G = 17 solved 66; frames wider than 1° solved as often with G = 15 as
+with UCAC4.
 
 ### 5.3 Matchers (`fayde-solve`)
 
