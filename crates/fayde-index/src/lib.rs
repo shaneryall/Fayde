@@ -17,6 +17,7 @@ pub mod kdtree;
 mod map;
 pub mod pattern;
 pub mod region;
+pub mod set;
 mod sorted;
 mod stars;
 

@@ -8,11 +8,61 @@ An index works only with the catalog that it was built from. Build it with the s
 that you solve with. If you switch catalogs, for example from UCAC4 to Tycho-2, build new
 indexes.
 
-An index covers fields near its target field of view. Fayde chooses among the indexes you
-provide. To cover a wider range of scales, follow these steps:
+An index finds patterns best in images whose diagonal is about 1 to 2 times the field of view
+that it was built for. To cover a range of image sizes, build a tier set: one index, or tier, for
+each field of view in the range that is a whole power of √2 degrees, such as 0.707°, 1°, 1.414°,
+and 2°. The tiers are files in one folder, with a manifest named `index-set.json`. To solve with
+a tier set, pass the folder to `fayde solve` with `--index`. To use several indexes or tier sets,
+add `--index` once for each.
 
-1. Build an index for each field of view.
-2. Pass each index to `fayde solve` with a separate `--index` option.
+When the pixel scale is known, Fayde first searches the index whose field of view is closest in
+ratio to the image diagonal divided by √2. Without a scale, it looks up each pattern of the image
+in every index, widest first, before it tries the next pattern.
+
+<a id="build-the-recommended-indexes-for-fields-of-about-1"></a>
+<a id="build-the-recommended-all-sky-indexes"></a>
+## Build the recommended all-sky tier set
+
+The recommended tier set covers the whole sky at epoch 2025.0 for images whose diagonal is 0.71°
+to 5.7°, such as square images from 0.5° to 4° wide. It holds five tiers, from 0.707° to
+2.828°. You need the full UCAC4 catalog with all 900 zone files. Allow 36 GB of free
+memory and 35 GB of free disk space.
+
+To build the set in a folder named `allsky`, run:
+
+```bash
+fayde index build --catalog UCAC4_DIR --fov 0.7:3 --stars-per-fov 23.7 --pattern-stars-per-fov 23.7 --mag-limit 15.5 --epoch 2025 -o allsky
+```
+
+Replace `UCAC4_DIR` with the path to the UCAC4 directory, which contains `u4b`.
+
+`--fov 0.7:3` selects the tiers whose field of view lies from 0.7° to 3°. No pattern in a tier
+has an edge shorter than 4% of the tier's field of view. The build writes each tier in format 3:
+it sorts batches of patterns in memory, writes each sorted batch (a run) beside the tier's file,
+and merges the runs into the file. It then removes the runs and adds the tier to the manifest.
+If the build stops, run the same command again. It keeps each tier that the manifest lists with
+the same options.
+
+The table shows the results on a 32-core x86_64 Linux computer with 128 GB of memory. Peak
+memory use was 35.1 GB, during the 0.707° tier.
+
+| Tier | Stars | Patterns | File size | Build time |
+|---|---:|---:|---:|---:|
+| `tier-0.707.fidx` | 6,100,907 | 519,387,616 | 14.3 GB | 18 min 2 s |
+| `tier-1.000.fidx` | 1,572,824 | 259,900,180 | 7.09 GB | 7 min 57 s |
+| `tier-1.414.fidx` | 1,572,824 | 129,854,671 | 3.58 GB | 3 min 40 s |
+| `tier-2.000.fidx` | 393,216 | 64,972,607 | 1.78 GB | 1 min 39 s |
+| `tier-2.828.fidx` | 393,216 | 32,465,622 | 0.90 GB | 49 s |
+| All five | | 1,006,580,696 | 27.7 GB | 32 min 7 s |
+
+For narrower images, lower the first `--fov` value, for example to `--fov 0.5:3`. Each tier
+takes about twice the disk space of the next wider tier.
+
+To use less disk space, build fewer patterns. A test used 171 real frames wider than 1° from
+public archives, with no pointing or scale. Fayde solved 162 of them with the recommended set.
+With the same tiers built with `--oversampling 30 --patterns-per-field 25`, which take 4.6 GB,
+it solved 153. With `--oversampling 10 --patterns-per-field 25`, which take 1.8 GB, it solved
+145. None of the solutions was wrong.
 
 ## Build an index for wide fields
 
@@ -33,49 +83,14 @@ same patterns in a smaller file. With that index, Fayde solved a simulated 12.8�
 at 30 arcseconds per pixel on the first hypothesis, with no pointing, pixel scale, or WCS from
 the header.
 
-<a id="build-the-recommended-indexes-for-fields-of-about-1"></a>
-## Build the recommended all-sky indexes
-
-The two recommended indexes cover the whole sky at epoch 2025.0, for fields of about 1° and somewhat
-wider. You need the full UCAC4 catalog with all 900 zone files. For the default format, allow
-18 GB of free memory and 15 GB of free disk space, and build the indexes one at a time, in the
-order shown. With `--format 2`, allow 23 GB of free memory.
-
-Replace `UCAC4_DIR` with the path to the UCAC4 directory, which contains `u4b`. To cover both field
-sizes, build both indexes:
-
-1. Build the index for fields of about 1°:
-
-   ```bash
-   fayde index build --catalog UCAC4_DIR --fov 1.0 --stars-per-fov 23.7 --pattern-stars-per-fov 23.7 --mag-limit 15.5 --min-edge 0.04 --epoch 2025 -o allsky-1.0.fidx
-   ```
-
-2. Build the index for fields somewhat wider than 1°:
-
-   ```bash
-   fayde index build --catalog UCAC4_DIR --fov 1.3 --stars-per-fov 40 --pattern-stars-per-fov 20 --stars-per-field 12 --mag-limit 15.5 --min-edge 0.05 --epoch 2025 -o allsky-1.3.fidx
-   ```
-
-By default, the build writes format 3. Like [index conversion](#convert-an-index-to-format-3),
-it sorts batches of patterns in memory, writes each sorted batch (a run) beside the output, and
-merges the runs into the index. It then removes the runs. The table shows the results on the
-20-core 64-bit Arm Linux computer described in [Plan for memory](#plan-for-memory).
-
-| Index | Stars | Patterns | File size | Build time | Peak memory |
-|---|---:|---:|---:|---:|---:|
-| `allsky-1.0.fidx` | 1,572,824 | 259,900,180 | 6.05 GB | 11 min 15 s | 17.5 GB |
-| `allsky-1.3.fidx` | 1,572,824 | 153,951,343 | 3.62 GB | 6 min 29 s | 8.8 GB |
-
-On a 32-core x86_64 Linux computer, version 0.1.0 built `allsky-1.0.fidx` in format 2 in
-30 min 26 s. The file occupied 17.2 GB and peak memory use was 22.7 GB. On the same computer,
-`allsky-1.3.fidx` took 21 min 50 s to build, occupied 10.2 GB, and used 13.6 GB of memory at peak.
-
 ## Convert an index to format 3
 
-You can keep using a format 2 index. For a smaller file and faster lookups, convert it to
-format 3. Format 3 sorts patterns by shape and preserves the stars, patterns, and lookup
-results. The recommended indexes take about a third as much disk space in format 3. To build an
-index for a version of Fayde that can only read the older format, use `--format 2`.
+Earlier versions of Fayde build format 2 indexes. You can keep using a format 2 index. For a
+smaller file and faster lookups, convert it to format 3. Format 3 sorts patterns by shape and
+preserves the stars, patterns, and lookup results. The all-sky indexes `allsky-1.0.fidx` and
+`allsky-1.3.fidx` take about 40% as much disk space in format 3. To build an index for a
+version of Fayde that can only read the older format, build it with one `--fov` value and
+`--format 2`. A tier set is always format 3.
 
 To convert `allsky-1.0.fidx`, write the format 3 index to a separate file:
 
@@ -85,19 +100,20 @@ fayde index convert allsky-1.0.fidx -o allsky-1.0-format3.fidx
 
 Conversion leaves the input file intact. It sorts about 33.5 million patterns at a time, a run
 of about 1.3 GB of entries in memory, and writes each sorted run beside the output. Converting
-`allsky-1.0.fidx` took 1.45 GB of memory of its own. Fayde also maps the input, so the operating
-system caches as much of it as free memory allows.
+`allsky-1.0.fidx` took 1.45 GB of memory of its own. Fayde also maps the input, so the
+operating system caches as much of it as free memory allows.
 
-For `allsky-1.0.fidx`, allow 15 GB of free space on the output disk. The 8.1 GB of run files
-stay beside the 6.05 GB output until the merge finishes. Fayde then removes the run directory.
+For `allsky-1.0.fidx`, allow 17 GB of free space on the output disk. The
+9.1 GB of run files stay beside the 7.09 GB output until the merge finishes. Fayde
+then removes the run directory.
 
 The table shows conversion and lookup times on the 20-core 64-bit Arm Linux computer described in
 [Plan for memory](#plan-for-memory).
 
 | Index | Format 2 file | Format 3 file | Conversion time | Lookup, format 2 | Lookup, format 3 |
 |---|---:|---:|---:|---:|---:|
-| `allsky-1.0.fidx` | 17.2 GB | 6.05 GB | 2 min 20 s | 18.4 ms | 3.2 ms |
-| `allsky-1.3.fidx` | 10.2 GB | 3.62 GB | 1 min 18 s | 11.7 ms | 1.7 ms |
+| `allsky-1.0.fidx` | 17.2 GB | 7.09 GB | 2 min 22 s | 17.9 ms | 3.0 ms |
+| `allsky-1.3.fidx` | 10.2 GB | 4.23 GB | 1 min 19 s | 10.6 ms | 1.8 ms |
 
 Each lookup time is the mean of 3,000 pattern lookups from 146 source lists of real frames. The
 benchmark used one core and no pixel scale. The first run read both files into the file cache.
@@ -111,13 +127,11 @@ reach that radius, found by a binary search on the cell order within each shape 
 lookup tests its usual candidates. Both keep the patterns whose four stars lie within the radius,
 so they return the same matches.
 
-In a separate timing run, a radius of 2 degrees around each frame's header pointing reduced the
-mean time for 3,000 format 3 lookups from 2.7 ms to 0.083 ms in `allsky-1.0.fidx` and from 1.7 ms
-to 0.073 ms in `allsky-1.3.fidx`. For all 54,936 lookups, filtering the unrestricted matches to
-the region gave the same results as a lookup with that region. In 150 solves of real frames using
-the header pointing, no scale prior, and both all-sky indexes, the mean time spent in the
-pattern-hash stages fell from 2.58 s to 0.56 s per frame. Every frame gave the same result as
-before.
+In a separate timing run of 3,000 format 3 lookups, a radius of 2 degrees around each frame's
+header pointing reduced the mean time per lookup from 2.7 ms to 0.084 ms in `allsky-1.0.fidx`
+and from 1.9 ms to 0.075 ms in `allsky-1.3.fidx`. For all 54,936 lookups,
+filtering the unrestricted matches to the region gave the same results as a lookup with that
+region.
 
 ## Plan for memory
 
@@ -135,21 +149,23 @@ from the index when the command started.
 | Index | Format | Open time | Memory after opening |
 |---|---:|---:|---:|
 | `allsky-1.0.fidx` | 3 | 0.01 s | 3 MB |
-| `allsky-1.3.fidx` | 3 | 0.01 s | 3 MB |
+| `allsky-1.3.fidx` | 3 | 0.02 s | 3 MB |
 | `allsky-1.0.fidx` | 2 | 0.17 s | 66 MB |
 | `allsky-1.3.fidx` | 2 | 0.18 s | 66 MB |
 
+On the 32-core x86_64 computer, opening the recommended tier set took 0.01 s and
+4 MB of memory. Opening a set also checks each tier's file length and the content hash
+that the file states against the manifest.
+
 The file cache grows as solves read the table. In the first minute of a run of real frames with
-pointing from the frame header and both indexes, the process read 14.1 GB of the 27.4 GB in the
-two files. Two such runs at the same time shared those pages, and each process held 0.25 GB of
-memory of its own.
+pointing from the frame header and both format 2 indexes, the process read 14.1 GB of the
+27.4 GB in the two files. Two such runs at the same time shared those pages, and each process
+held 0.25 GB of memory of its own.
 
-The cache measurements above used format 2. The two format 3 files occupy 9.67 GB together.
-For individual file sizes, see [Convert an index to format 3](#convert-an-index-to-format-3).
-
-For the fastest solves, leave enough free memory to cache every index that you use. If memory is
-short, the operating system drops cached pages, and a later lookup that needs them reads them
-from disk again.
+A solve without a pixel scale looks up patterns in every tier of a set. For the fastest solves,
+leave enough free memory to cache every index that you use: 27.7 GB for the recommended tier
+set. If memory is short, the operating system drops cached pages, and a later lookup that needs
+them reads them from disk again.
 
 To replace an index that a running process uses, write the new file under another name and
 rename it over the old one, as `fayde index build -o` does. If another program truncates the
@@ -161,40 +177,52 @@ a bus error.
 Each index has a content hash, a 64-bit checksum that covers its stars, patterns, and build
 options. Fayde uses the hash to identify the index that produced a solution. The hash isn't a
 cryptographic signature. Fayde records each index's hash in the
-`identity.indexes[].content_hash` field of the solve report.
+`identity.indexes[].content_hash` field of the solve report, and a tier set's manifest lists the
+hash of each tier.
 
-Opening an index doesn't check the hash, because that reads the whole file. To check that a file
-isn't damaged and compare it with the expected hash, follow these steps:
+Opening an index doesn't compute the hash, because that reads the whole file. To check that the
+files aren't damaged and compare them with the expected hashes, follow these steps:
 
-1. Read the whole file and check its hash:
+1. Read every tier of the set and check its hash:
 
    ```bash
-   fayde index info allsky-1.0.fidx --verify
+   fayde index info allsky --verify
    ```
 
-   On the computer described in [Plan for memory](#plan-for-memory), checking `allsky-1.0.fidx`
-   took 19 s in format 3 and 43 s in format 2. Checking `allsky-1.3.fidx` took 10 s in format 3
-   and 26 s in format 2.
-   If the file is damaged, the command prints an error. Otherwise the output includes
-   `"verified": true`.
+   On the 32-core x86_64 computer, checking the recommended set took 41 s. If a file is
+   damaged, the command prints an error. Otherwise the output includes `"verified": true`.
 
-2. Compare the `content_hash` field in the output with the following table.
+2. Check that the output lists the five tiers in the following table, each with the same
+   `content_hash`.
 
-An index's bytes and hash don't depend on the platform or build profile. Fayde uses
-`fayde_core::Portable` for all its math. Builds from the full UCAC4 catalog with the commands
-on this page produce the hashes in the format 3 column. Use the format 2 column if you built the
-indexes with `--format 2`.
+An index's bytes and hash don't depend on the platform or build profile. Fayde computes
+elementary functions with `fayde_core::Portable`, not the platform's math library. Building the
+recommended set with the command on this page produces these hashes:
+
+| Tier | `content_hash` |
+|---|---|
+| `tier-0.707.fidx` | `84751042ea750fb9` |
+| `tier-1.000.fidx` | `7d108dc8019d7456` |
+| `tier-1.414.fidx` | `9c21dfa682e3518b` |
+| `tier-2.000.fidx` | `13a070bb5e69d977` |
+| `tier-2.828.fidx` | `8fd5c923106dce50` |
+
+To check a single index, give its file to `fayde index info --verify`. On the Arm computer,
+checking `allsky-1.0.fidx` took 19 s in format 3 and 43 s in format 2. Checking
+`allsky-1.3.fidx` took 11 s in format 3 and 26 s in format 2. The format 2 indexes from
+version 0.1.0 have these hashes, and converting them with `fayde index convert` gives the
+format 3 hashes:
 
 | Index | `content_hash`, format 2 | `content_hash`, format 3 |
 |---|---|---|
-| `allsky-1.0.fidx` | `1ddf14fa50ad59dd` | `3a1a198423ddba7e` |
-| `allsky-1.3.fidx` | `4ad74722223054e1` | `a36feeb37d7d19b7` |
+| `allsky-1.0.fidx` | `1ddf14fa50ad59dd` | `7d108dc8019d7456` |
+| `allsky-1.3.fidx` | `4ad74722223054e1` | `3edd0db38254c3c1` |
 
-Converting either format 2 index with `fayde index convert` produces the same bytes as building it
-directly in format 3.
+Converted to format 3, `allsky-1.0.fidx` is the same index as the recommended set's
+`tier-1.000.fidx`, with the same hash.
 
-The format 2 hashes match those from version 0.1.0. If a release changes the bytes, the release
-notes describe the change and this page lists the corresponding hashes.
+If a release changes the bytes, the release notes describe the change and this page lists the
+corresponding hashes.
 
 Continuous integration skips the recommended all-sky builds because of their memory and time
 requirements.
@@ -202,17 +230,18 @@ requirements.
 ## Index build options
 
 To list every option and its default value, run `fayde index build --help`. The table describes
-the options used in the recommended commands, and `--region`:
+the pattern options used on this page, and `--region`:
 
 | Option | Meaning |
 |---|---|
-| `--fov` | The field of view that the index is built for, in degrees |
+| `--fov` | The field of view that the index is built for, in degrees. `--fov LO:HI` builds a tier set with the tiers from `LO` to `HI` degrees |
+| `-o` | The index file to write, or for a tier set, its folder |
 | `--stars-per-fov` | The number of stars kept per field of view, selected uniformly over HEALPix cells |
 | `--pattern-stars-per-fov` | The number of those stars, taken brightest first, that form patterns |
-| `--stars-per-field` | The number of stars per lattice field from which patterns are formed |
 | `--mag-limit` | The faintest magnitude considered |
-| `--min-edge` | The shortest pattern edge, in degrees. Below it, centroid errors dominate |
 | `--epoch` | The epoch that the star positions are propagated to, as a Julian year |
+| `--oversampling` | The mean number of lattice fields that cover each point of the sky |
+| `--patterns-per-field` | The largest number of patterns formed in each lattice field |
 | `--region RA,DEC,RADIUS` | Builds a regional index instead of an all-sky index, with `RA`, `DEC`, and `RADIUS` in degrees. A regional build takes minutes, which makes it useful for tests |
 
 For more information about the algorithms, see [References](references.md).

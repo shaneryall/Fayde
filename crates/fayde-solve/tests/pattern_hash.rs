@@ -195,7 +195,11 @@ fn blind_multi_band_solves_different_scales() {
         let nearest = idx
             .iter()
             .min_by(|a, b| {
-                let d = |i: &Index| (i.meta().params.fov_deg / diag).pln().abs();
+                let d = |i: &Index| {
+                    (i.meta().params.fov_deg * std::f64::consts::SQRT_2 / diag)
+                        .pln()
+                        .abs()
+                };
                 d(a).total_cmp(&d(b))
             })
             .unwrap();

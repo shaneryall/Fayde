@@ -18,7 +18,7 @@ use fayde_catalog::Catalog;
 use fayde_core::{Epoch, PixelConvention, PixelPos, Portable, SkyPos};
 use fayde_detect::FrameMode;
 use fayde_fits::{header_priors, parse_parity, InstrumentProfile};
-use fayde_index::Index;
+use fayde_index::{set::SetManifest, Index};
 use fayde_solve::{
     refine_wcs, solve_auto, stars_at, verify_wcs, AtOptions, Frame, Match, Outcome, PointingPrior,
     Policy, Priors, RollPrior, ScalePrior, Solution, SolveRequest, Source, StageTrace, Trail,
@@ -406,7 +406,8 @@ pub enum Operation {
 
 impl Solver {
     /// Open the catalogue at `catalog_path` (any format [`fayde_catalog::open()`] reads) and the
-    /// pattern indexes, which must have been built from that catalogue.
+    /// pattern indexes, which must have been built from that catalogue. A folder that holds a tier
+    /// set (`fayde index build --fov <lo>:<hi>`) gives each of its tiers.
     pub fn open(catalog_path: &str, index_paths: &[String]) -> Result<Self, String> {
         let absolute = |p: &str| {
             std::path::absolute(p)
@@ -416,14 +417,25 @@ impl Solver {
         let catalog = fayde_catalog::open(absolute(catalog_path)?).map_err(|e| {
             format!("catalogue: {e}. For details, run: fayde catalog check \"{catalog_path}\"")
         })?;
-        let index_paths: Vec<String> = index_paths
-            .iter()
-            .map(|p| absolute(p))
-            .collect::<Result<_, _>>()?;
-        let indexes = index_paths
-            .iter()
-            .map(|p| Index::open(p).map_err(|e| format!("{p}: {e}")))
-            .collect::<Result<_, _>>()?;
+        let mut paths = Vec::new();
+        let mut indexes = Vec::new();
+        for p in index_paths {
+            let p = absolute(p)?;
+            let path = std::path::Path::new(&p);
+            if path.is_dir() {
+                let manifest = SetManifest::read(path).map_err(|e| {
+                    format!("{e}. A folder given as an index must hold a tier set (fayde index build --fov <lo>:<hi>)")
+                })?;
+                for (tier, index) in manifest.open(path).map_err(|e| e.to_string())? {
+                    paths.push(tier.to_string_lossy().into_owned());
+                    indexes.push(index);
+                }
+            } else {
+                indexes.push(Index::open(&p).map_err(|e| format!("{p}: {e}"))?);
+                paths.push(p);
+            }
+        }
+        let index_paths = paths;
         let id = catalog.id();
         for (path, index) in index_paths.iter().zip(&indexes) {
             check_index_catalog(path, index, &id)?;

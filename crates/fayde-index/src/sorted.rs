@@ -1,6 +1,6 @@
 //! Format 3 stores patterns in order of shape key, sky cell, and star numbers.
 //!
-//! Each little-endian entry occupies [`ENTRY_BYTES`] bytes. It starts with four 24-bit star
+//! Each little-endian entry occupies [`ENTRY_BYTES`] bytes. It starts with four 32-bit star
 //! numbers, then one byte for each of the five edge ratios: where the ratio falls within its key
 //! bin, in 256 steps ([`residual`]). Next come the first star's nested HEALPix cell at nside
 //! [`CELL_NSIDE`] and the largest edge as an `f32`. The directory lists distinct keys in
@@ -30,11 +30,12 @@ use crate::{
 };
 
 /// Size of one encoded entry in bytes.
-pub(crate) const ENTRY_BYTES: usize = 23;
+pub(crate) const ENTRY_BYTES: usize = 27;
 /// HEALPix resolution for the first star's cell (12,288 cells about 1.8° across).
 pub(crate) const CELL_NSIDE: u32 = 32;
-/// Maximum number of stars addressable with 24-bit star numbers.
-pub(crate) const MAX_STARS: usize = 1 << 24;
+/// Maximum number of stars addressable with 32-bit star numbers. Narrow tiers need more than
+/// 2^24: an all-sky tier at 0.354° holds 17.6 million stars.
+pub(crate) const MAX_STARS: usize = u32::MAX as usize;
 /// Directory header size in bytes. The fields are the key count (`u64`), cell nside (`u32`),
 /// and entry size in bytes (`u32`).
 pub(crate) const DIRECTORY_HEAD: usize = 16;
@@ -75,22 +76,23 @@ impl Entry {
     pub(crate) fn encode(&self) -> [u8; ENTRY_BYTES] {
         let mut b = [0u8; ENTRY_BYTES];
         for (i, s) in self.stars.iter().enumerate() {
-            b[3 * i..3 * i + 3].copy_from_slice(&s.to_le_bytes()[..3]);
+            b[4 * i..4 * i + 4].copy_from_slice(&s.to_le_bytes());
         }
-        b[12..17].copy_from_slice(&self.resid);
-        b[17..19].copy_from_slice(&self.cell.to_le_bytes());
-        b[19..23].copy_from_slice(&self.largest.to_le_bytes());
+        b[16..21].copy_from_slice(&self.resid);
+        b[21..23].copy_from_slice(&self.cell.to_le_bytes());
+        b[23..27].copy_from_slice(&self.largest.to_le_bytes());
         b
     }
 
     pub(crate) fn decode(b: &[u8; ENTRY_BYTES], key: u64) -> Self {
-        let star = |i: usize| u32::from_le_bytes([b[3 * i], b[3 * i + 1], b[3 * i + 2], 0]);
+        let star =
+            |i: usize| u32::from_le_bytes([b[4 * i], b[4 * i + 1], b[4 * i + 2], b[4 * i + 3]]);
         Self {
             key,
-            cell: u16::from_le_bytes([b[17], b[18]]),
+            cell: u16::from_le_bytes([b[21], b[22]]),
             stars: [star(0), star(1), star(2), star(3)],
-            resid: [b[12], b[13], b[14], b[15], b[16]],
-            largest: f32::from_le_bytes([b[19], b[20], b[21], b[22]]),
+            resid: [b[16], b[17], b[18], b[19], b[20]],
+            largest: f32::from_le_bytes([b[23], b[24], b[25], b[26]]),
         }
     }
 }
@@ -357,7 +359,7 @@ impl SortedPatterns {
     /// Returns the cell number of the first star in entry `j`.
     fn cell_at(&self, j: usize) -> u16 {
         let b = self.entry_bytes(j);
-        u16::from_le_bytes([b[17], b[18]])
+        u16::from_le_bytes([b[21], b[22]])
     }
 
     /// Searches `within` for the first entry with a cell number of at least `cell`.
@@ -416,7 +418,7 @@ impl SortedPatterns {
             }
             let b = self.entry_bytes(j);
             let far = (0..5).any(|k| {
-                let low = (base[k] + f64::from(b[12 + k]) / 256.0) / v.bins;
+                let low = (base[k] + f64::from(b[16 + k]) / 256.0) / v.bins;
                 (low - v.shape.ratios[k]).abs() > v.reach
             });
             if far {
@@ -498,7 +500,7 @@ impl DirectoryBuilder {
         }
         if e.stars.iter().any(|&s| s as usize >= MAX_STARS) {
             return Err(format!(
-                "a star number does not fit in 24 bits ({MAX_STARS} stars)"
+                "a star number does not fit in 32 bits ({MAX_STARS} stars)"
             ));
         }
         if self.keys.last() != Some(&e.key) {

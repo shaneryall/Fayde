@@ -9,7 +9,9 @@
 use std::{collections::HashMap, time::Instant};
 
 use fayde_index::{
-    build_from_catalog_with_progress, build_sorted_from_catalog, BuildParams, Index,
+    build_from_catalog_with_progress, build_sorted_from_catalog,
+    set::{self, SetManifest},
+    BuildParams, Index,
 };
 
 mod bench;
@@ -119,10 +121,10 @@ const USAGE: &str = "usage:
                     [--stars-per-field <n>] [--pattern-stars-per-fov <n>] [--min-edge <deg>]
                     [--region <ra,dec,r>] [--format <2|3>]
   fayde index convert <file> -o <file>
-  fayde index info <file> [--verify]
+  fayde index info (<file> | <folder>) [--verify]
   fayde detect --image <frame.fits> [-o <frame.sources.fits>] [detection options]
   fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> [request options]
-               [--index <a.fidx>]... [--previous-wcs <prev.wcs> [--previous-header <prev.fits>]]
+               [--index <a.fidx | set>]... [--previous-wcs <prev.wcs> [--previous-header <prev.fits>]]
                [-o <out.wcs>]
   fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> --wcs <in.wcs> [request options]
   fayde verify --catalog <path> --wcs <in.wcs> (--at <x,y>... | --at-sky <ra,dec>... | --at-sources <file>)
@@ -157,7 +159,7 @@ const USAGE: &str = "usage:
   Each command lists its options and defaults with --help.";
 
 const REQUEST_HELP: &str =
-    "fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> [options] [--index <a.fidx>]...
+    "fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> [options] [--index <a.fidx | set>]...
              [--previous-wcs <prev.wcs> [--previous-header <prev.fits>]] [-o <out.wcs>]
 fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> --wcs <in.wcs> [options]
 fayde verify --catalog <path> --wcs <in.wcs> (--at <x,y> | --at-sky <ra,dec> | --at-sources <file>)...
@@ -178,8 +180,8 @@ Inputs
                            SIGMA or SIGMA_PX, P_STAR, TRUNCATED; --xyls is an older name
   --catalog <path>         star catalogue: UCAC4 or Tycho-2 directory, .fcat file, or CSV
                            table (docs/catalog.md); --ucac4 is an older name
-  --index <a.fidx>         pattern index; repeat for several (solve only; needed without a
-                           pointing and tight scale)
+  --index <a.fidx | set>   pattern index, or a tier set's folder; repeat for several (solve
+                           only; needed without a pointing and tight scale)
   --header <frame.fits>    frame header: pointing, scale, epoch, size, binning
   --instrument <json>      instrument profile (scale, parity, roll rule, binning rule,
                            pointing uncertainty); fayde calibrate writes one
@@ -294,8 +296,14 @@ reads the frame's header from the image unless --header is given.
                               X, Y, FLUX, SIGMA, P_STAR, TRUNCATED); name it after the frame";
 
 const INDEX_BUILD_HELP: &str = "fayde index build --catalog <path> --fov <deg> -o <file> [options]
+       fayde index build --catalog <path> --fov <lo>:<hi> -o <folder> [options]
 
   --fov <deg>                     field of view the index serves (required)
+  --fov <lo>:<hi>                 a tier set: one index for each field 2^(k/2) degrees from lo
+                                  to hi, in <folder> with a manifest; give the folder as --index.
+                                  A tier serves frames whose diagonal is 1 to 2 times its field.
+                                  Each tier's shortest edge is 4% of its field. Tiers already
+                                  built with the same options are kept
   --epoch <year>                  star positions propagated to       default 2025
   --mag-limit <m>                 faintest magnitude                 default none
   --stars-per-fov <n>             stars kept per field of view       default 20
@@ -310,7 +318,8 @@ const INDEX_BUILD_HELP: &str = "fayde index build --catalog <path> --fov <deg> -
 
 An index works only with the catalogue it was built from: give the same --catalog when solving.
 Recommended set, sizes and memory: docs/index-set.md. `fayde index info <file>` prints the
-content hash that the file states; with --verify, it reads the whole file and checks it.";
+content hash that the file states, and for a folder, the set's manifest; with --verify, it
+reads every file and checks it.";
 
 const INDEX_CONVERT_HELP: &str = "fayde index convert <file> -o <file>
 
@@ -453,8 +462,23 @@ fn index_build(args: &[&str]) -> Result<(), String> {
         .get("o")
         .or_else(|| o.get("output"))
         .ok_or("-o is required")?;
+    let fov = o.get("fov").ok_or("--fov is required")?;
+    let range = match fov.split_once(':') {
+        Some((lo, hi)) => {
+            let parse = |v: &str| {
+                v.trim()
+                    .parse::<f64>()
+                    .map_err(|_| format!("--fov: cannot parse '{fov}'"))
+            };
+            Some((parse(lo)?, parse(hi)?))
+        }
+        None => None,
+    };
     let mut p = BuildParams {
-        fov_deg: num(&o, "fov")?.ok_or("--fov is required")?,
+        fov_deg: match range {
+            Some((lo, _)) => lo,
+            None => num(&o, "fov")?.ok_or("--fov is required")?,
+        },
         ..BuildParams::default()
     };
     if let Some(v) = num(&o, "epoch")? {
@@ -489,13 +513,27 @@ fn index_build(args: &[&str]) -> Result<(), String> {
         };
         p.region = Some([ra, dec, rad]);
     }
-    p.validate().map_err(|e| e.to_string())?;
-    check_output_path(out)?;
     let format = match o.get("format").map(String::as_str) {
         None | Some("3") => 3,
         Some("2") => 2,
         Some(f) => return Err(format!("--format {f}: give 2 or 3")),
     };
+    if let Some((lo, hi)) = range {
+        if o.contains_key("min-edge") {
+            return Err(
+                "--min-edge takes one field of view; each tier of a set uses 4% of its field"
+                    .into(),
+            );
+        }
+        if format == 2 {
+            return Err("a tier set is built in format 3: leave out --format 2".into());
+        }
+        let tiers = tier_params(&p, lo, hi)?;
+        let cat = fayde_catalog::open(dir).map_err(|e| e.to_string())?;
+        return build_tier_set(&*cat, &tiers, std::path::Path::new(out));
+    }
+    p.validate().map_err(|e| e.to_string())?;
+    check_output_path(out)?;
     let cat = fayde_catalog::open(dir).map_err(|e| e.to_string())?;
     let t0 = Instant::now();
     let mut progress = |m: &str| eprintln!("[{:>7.1}s] {m}", t0.elapsed().as_secs_f64());
@@ -515,6 +553,93 @@ fn index_build(args: &[&str]) -> Result<(), String> {
     progress(&format!("writing {out}"));
     index.write(out).map_err(|e| e.to_string())?;
     print_info(&index, Some(t0.elapsed().as_secs_f64()), false)
+}
+
+/// The shortest pattern edge of each tier in a set, as a share of its field of view.
+const TIER_MIN_EDGE: f64 = 0.04;
+
+/// Build parameters for each tier field from `lo` to `hi` degrees: `template` with the tier's
+/// field and shortest edge.
+fn tier_params(template: &BuildParams, lo: f64, hi: f64) -> Result<Vec<BuildParams>, String> {
+    let fovs = set::tier_fovs(lo, hi);
+    if fovs.is_empty() {
+        return Err(format!(
+            "--fov {lo}:{hi}: no tier field (2^(k/2) degrees: ... 0.5, 0.707, 1, 1.414, 2 ...) \
+             lies in the range; widen it"
+        ));
+    }
+    fovs.into_iter()
+        .map(|f| {
+            let p = BuildParams {
+                fov_deg: f,
+                min_edge_deg: TIER_MIN_EDGE * f,
+                ..template.clone()
+            };
+            p.validate()
+                .map(|()| p)
+                .map_err(|e| format!("tier {f:.3}°: {e}"))
+        })
+        .collect()
+}
+
+/// Builds each tier of `tiers` into `dir` that isn't there already with the same parameters,
+/// and rewrites the manifest after each one, so an interrupted build resumes.
+fn build_tier_set(
+    cat: &dyn fayde_catalog::Catalog,
+    tiers: &[BuildParams],
+    dir: &std::path::Path,
+) -> Result<(), String> {
+    if dir.exists() && !dir.is_dir() {
+        return Err(format!(
+            "{}: a tier set is a folder; give a folder name with -o",
+            dir.display()
+        ));
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let id = cat.id();
+    let mut manifest = if set::is_set(dir) {
+        let m = SetManifest::read(dir).map_err(|e| e.to_string())?;
+        if (m.catalog_name.as_str(), m.catalog_release.as_str())
+            != (id.name.as_str(), id.release.as_str())
+        {
+            return Err(format!(
+                "{}: the set holds tiers from catalog {} {}, not {} {}: use another folder",
+                dir.display(),
+                m.catalog_name,
+                m.catalog_release,
+                id.name,
+                id.release
+            ));
+        }
+        m
+    } else {
+        SetManifest::new(&id.name, &id.release)
+    };
+    let t0 = Instant::now();
+    let mut progress = |m: &str| eprintln!("[{:>7.1}s] {m}", t0.elapsed().as_secs_f64());
+    for p in tiers {
+        let file = set::tier_file_name(p.fov_deg);
+        let path = dir.join(&file);
+        let built = manifest
+            .tiers
+            .iter()
+            .find(|t| t.file == file)
+            .and_then(|t| manifest.open_tier(dir, t).ok())
+            .is_some_and(|index| index.meta().params == *p);
+        if built {
+            progress(&format!("{file}: already built with these options"));
+            continue;
+        }
+        progress(&format!("building {file}"));
+        let index = build_sorted_from_catalog(cat, p, &path, CONVERT_RUN_PATTERNS, &mut progress)
+            .map_err(|e| e.to_string())?;
+        let bytes = std::fs::metadata(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .len();
+        manifest.put(&file, &index, bytes);
+        manifest.write(dir).map_err(|e| e.to_string())?;
+    }
+    out(&serde_json::to_string_pretty(&manifest).expect("json"))
 }
 
 fn index_convert(args: &[&str]) -> Result<(), String> {
@@ -541,6 +666,22 @@ fn index_convert(args: &[&str]) -> Result<(), String> {
 }
 
 fn index_info(file: &str, verify: bool) -> Result<(), String> {
+    let path = std::path::Path::new(file);
+    if set::is_set(path) {
+        let manifest = SetManifest::read(path).map_err(|e| e.to_string())?;
+        for (tier, index) in manifest.open(path).map_err(|e| e.to_string())? {
+            if verify {
+                index
+                    .verify()
+                    .map_err(|e| format!("{}: {e}", tier.display()))?;
+            }
+        }
+        let mut info = serde_json::json!({ "set": manifest });
+        if verify {
+            info["verified"] = true.into();
+        }
+        return out(&serde_json::to_string_pretty(&info).expect("json"));
+    }
     let index = Index::open(file).map_err(|e| e.to_string())?;
     if verify {
         index.verify().map_err(|e| format!("{file}: {e}"))?;
@@ -555,7 +696,7 @@ fn print_info(index: &Index, build_seconds: Option<f64>, verified: bool) -> Resu
         "content_hash": format!("{:016x}", index.content_hash()),
         "file_bytes_estimate": match index.sorted_patterns() {
             Some(sorted) => {
-                128 + m.star_count * (37 + 4) + m.pattern_count * 23 + sorted.key_count() * 16
+                128 + m.star_count * (37 + 4) + m.pattern_count * 27 + sorted.key_count() * 16
             }
             None => 32 + m.star_count * 36 + m.table_size * 22,
         },

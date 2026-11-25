@@ -315,7 +315,7 @@ fn damaged_sorted_files_are_refused_or_caught() {
 
     // With the hash made good again, the checks find what is wrong.
     let mut star_out = good.clone();
-    star_out[entries.start + 2] = 0xff; // the first star number's top byte
+    star_out[entries.start + 3] = 0xff; // the first star number's top byte
     let mut keys_out_of_order = good.clone();
     let first_key = directory.start + 16;
     keys_out_of_order[first_key..first_key + 8].copy_from_slice(&u64::MAX.to_le_bytes());
@@ -331,12 +331,12 @@ fn damaged_sorted_files_are_refused_or_caught() {
         .0;
     let mut order = good.clone();
     let (a, b) = (
-        entries.start + 23 * first_pair,
-        entries.start + 23 * (first_pair + 1),
+        entries.start + 27 * first_pair,
+        entries.start + 27 * (first_pair + 1),
     );
     let first: Vec<u8> = order[a..b].to_vec();
-    order.copy_within(b..b + 23, a);
-    order[b..b + 23].copy_from_slice(&first);
+    order.copy_within(b..b + 27, a);
+    order[b..b + 27].copy_from_slice(&first);
     // Swap the tree's first two positions, and point its middle one outside the star table.
     let mut tree_swapped = good.clone();
     let first_two: Vec<u8> = tree_swapped[tree.start..tree.start + 8].to_vec();

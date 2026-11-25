@@ -971,11 +971,17 @@ enum Stage {
         radius: f64,
     },
     Hash {
-        index: usize,
+        indexes: Vec<usize>,
         region: Option<(SkyPos, f64)>,
         outside: bool,
     },
 }
+
+/// Frame diagonal over index field at the middle of an index's band. An index finds patterns in
+/// frames whose diagonal is about 1 to 2 times its field (the upper end is the half-diagonal
+/// test in [`pattern_hash`]). Blind, 400 real frames whose diagonal was 0.9, 1.13, 1.41 and 1.8
+/// times the field of an index (at two densities) solved 68 to 80%, 95 to 97%, 97% and 93%.
+const BAND_CENTER: f64 = std::f64::consts::SQRT_2;
 
 fn plan(ctx: &Ctx<'_>, indexes: &[Index]) -> Vec<Stage> {
     let pr = &ctx.req.priors;
@@ -994,7 +1000,11 @@ fn plan(ctx: &Ctx<'_>, indexes: &[Index]) -> Vec<Stage> {
     match pr.scale {
         Some(sc) => {
             let diag_deg = 2.0 * ctx.half_diag_px() * sc.arcsec_per_px / 3600.0;
-            let d = |i: &usize| (indexes[*i].meta().params.fov_deg / diag_deg).pln().abs();
+            let d = |i: &usize| {
+                (indexes[*i].meta().params.fov_deg * BAND_CENTER / diag_deg)
+                    .pln()
+                    .abs()
+            };
             order.sort_by(|a, b| d(a).total_cmp(&d(b)).then(a.cmp(b)));
         }
         None => order.sort_by(|a, b| {
@@ -1006,6 +1016,14 @@ fn plan(ctx: &Ctx<'_>, indexes: &[Index]) -> Vec<Stage> {
                 .then(a.cmp(b))
         }),
     }
+    let known_scale = pr.scale.is_some();
+    let groups = |order: &[usize]| -> Vec<Vec<usize>> {
+        if known_scale || order.is_empty() {
+            order.iter().map(|&i| vec![i]).collect()
+        } else {
+            vec![order.to_vec()]
+        }
+    };
     let covers = |i: usize, centre: SkyPos, radius: f64| match indexes[i].meta().params.region {
         None => true,
         Some([ra, dec, r]) => SkyPos::from_degrees(ra, dec)
@@ -1020,18 +1038,23 @@ fn plan(ctx: &Ctx<'_>, indexes: &[Index]) -> Vec<Stage> {
                 vec![pt.max_radius]
             };
             for r in rings {
-                for &i in order.iter().filter(|&&i| covers(i, pt.centre, r)) {
+                let covering: Vec<usize> = order
+                    .iter()
+                    .copied()
+                    .filter(|&i| covers(i, pt.centre, r))
+                    .collect();
+                for indexes in groups(&covering) {
                     stages.push(Stage::Hash {
-                        index: i,
+                        indexes,
                         region: Some((pt.centre, r)),
                         outside: false,
                     });
                 }
             }
             if ctx.req.policy.search_outside_pointing {
-                for &i in &order {
+                for indexes in groups(&order) {
                     stages.push(Stage::Hash {
-                        index: i,
+                        indexes,
                         region: None,
                         outside: true,
                     });
@@ -1039,9 +1062,9 @@ fn plan(ctx: &Ctx<'_>, indexes: &[Index]) -> Vec<Stage> {
             }
         }
         None => {
-            for &i in &order {
+            for indexes in groups(&order) {
                 stages.push(Stage::Hash {
-                    index: i,
+                    indexes,
                     region: None,
                     outside: false,
                 });
@@ -1312,20 +1335,31 @@ fn solve_auto_once(
                 pair_seeds(&mut ctx, radius)?,
             ),
             Stage::Hash {
-                index,
+                indexes: chosen,
                 region,
                 outside,
             } => {
                 ctx.outside_pointing = outside;
-                let fov = indexes[index].meta().params.fov_deg;
+                let fovs: Vec<f64> = chosen
+                    .iter()
+                    .map(|&i| indexes[i].meta().params.fov_deg)
+                    .collect();
+                let lo = fovs.iter().copied().fold(f64::INFINITY, f64::min);
+                let hi = fovs.iter().copied().fold(0.0, f64::max);
+                let which = if fovs.len() == 1 {
+                    format!("{lo:.2}° index")
+                } else {
+                    format!("{} indexes {lo:.2}–{hi:.2}°", fovs.len())
+                };
                 let label = match (region, outside) {
                     (Some((_, r)), _) => {
-                        format!("pattern hash {fov:.2}° index r<{:.2}°", r.to_degrees())
+                        format!("pattern hash {which} r<{:.2}°", r.to_degrees())
                     }
-                    (None, true) => format!("pattern hash {fov:.2}° index outside pointing limit"),
-                    (None, false) => format!("pattern hash {fov:.2}° index all sky"),
+                    (None, true) => format!("pattern hash {which} outside pointing limit"),
+                    (None, false) => format!("pattern hash {which} all sky"),
                 };
-                (label, pattern_hash(&mut ctx, &indexes[index], region)?)
+                let chosen: Vec<&Index> = chosen.iter().map(|&i| &indexes[i]).collect();
+                (label, pattern_hash(&mut ctx, &chosen, region)?)
             }
         };
         let (outcome, budget_reason) = match &result {
@@ -1763,21 +1797,41 @@ fn pairs_from_mean(pairs: &[(f64, u32, u32)], mean: f64) -> impl Iterator<Item =
     })
 }
 
+/// One index in a pattern-hash stage, with what its lookups need.
+struct HashTier<'i> {
+    index: &'i Index,
+    stars: fayde_index::StarTable<'i>,
+    /// The index's field of view in radians.
+    fov: f64,
+    /// The pointing region widened by the index's field (see [`pattern_hash`]).
+    lookup_region: Option<Region>,
+}
+
+impl HashTier<'_> {
+    /// The unit vector of a matched star. Lookups return only patterns whose stars are in the
+    /// table.
+    fn star_vec(&self, s: u32) -> [f64; 3] {
+        self.stars
+            .vec(s as usize)
+            .expect("a match names stars in the table")
+    }
+}
+
+/// Looks up the shapes of four-source patterns in `indexes` and tests the hypotheses they give.
+/// Each pattern of the frame is looked up in every index before the next pattern, so when the
+/// scale is unknown, the index that fits the frame is reached from the brightest sources on.
+/// The per-match test requires every star to lie within `r + half_diag_px() * implied` of the
+/// pointing and rejects matches with `half_diag_px() * implied` above the index field, so a
+/// lookup region of `r` plus the index field holds every match the test keeps.
 fn pattern_hash(
     ctx: &mut Ctx<'_>,
-    index: &Index,
+    indexes: &[&Index],
     region: Option<(SkyPos, f64)>,
 ) -> Result<Option<Stop>, SolveError> {
     ctx.method = SolveMethod::PatternHash;
-    ctx.index_hash = Some(index.content_hash());
-    let istars = index.stars();
-    // Lookups return only patterns whose stars are in the table.
-    let star_vec = |s: u32| {
-        istars
-            .vec(s as usize)
-            .expect("a match names stars in the table")
-    };
-    let index_fov = index.meta().params.fov_deg.to_radians();
+    if let [only] = indexes {
+        ctx.index_hash = Some(only.content_hash());
+    }
     let as2rad = |a: f64| (a / 3600.0).to_radians();
     let shared = if ctx.outside_pointing {
         None
@@ -1785,10 +1839,18 @@ fn pattern_hash(
         ctx.prior_cone()
     };
     let region = region.map(|(c, r)| (c.to_unit_vector().0, r));
-    // The per-match test requires every star to lie within r + half_diag_px() * implied.
-    // It rejects matches with half_diag_px() * implied > index_fov, so the lookup radius
-    // r + index_fov includes every match the test keeps.
-    let lookup_region = region.map(|(c, r)| Region::new(UnitVector(c), r + index_fov));
+    let tiers: Vec<HashTier<'_>> = indexes
+        .iter()
+        .map(|&index| {
+            let fov = index.meta().params.fov_deg.to_radians();
+            HashTier {
+                index,
+                stars: index.stars(),
+                fov,
+                lookup_region: region.map(|(c, r)| Region::new(UnitVector(c), r + fov)),
+            }
+        })
+        .collect();
     let m = ctx.req.policy.pattern_sources.max(4).min(ctx.ranked.len());
     let mut cones: std::collections::HashMap<(u64, i32), std::rc::Rc<RefSet<'_>>> =
         std::collections::HashMap::new();
@@ -1817,101 +1879,109 @@ fn pattern_hash(
                             shape.largest * as2rad(ctx.s_hi),
                         )
                     });
-                    if range.is_some_and(|(lo, _)| lo > index_fov) {
-                        continue;
-                    }
-                    let Some(matches) =
-                        index.lookup_in(&shape, tol, range, lookup_region.as_ref(), || {
-                            ctx.past_deadline()
-                        })
-                    else {
-                        return Ok(Some(Stop::Budget));
-                    };
-                    for found in matches {
-                        if ctx.out_of_budget() {
-                            return Ok(Some(Stop::Budget));
-                        }
-                        let implied = found.largest / shape.largest;
-                        if implied.is_nan()
-                            || implied <= 0.0
-                            || ctx.half_diag_px() * implied > index_fov
-                        {
+                    for tier in &tiers {
+                        if range.is_some_and(|(lo, _)| lo > tier.fov) {
                             continue;
                         }
-                        if let Some((c, r)) = region {
-                            let reach = r + ctx.half_diag_px() * implied;
-                            if found.stars.iter().any(|&s| angle(&star_vec(s), &c) > reach) {
-                                continue;
-                            }
-                        }
-                        let skies = found.stars.map(|s| UnitVector(star_vec(s)).to_sky());
-                        for (_, seed) in pattern_seeds(&pts, &skies, tol, sig, ctx.crpix) {
+                        let Some(matches) = tier.index.lookup_in(
+                            &shape,
+                            tol,
+                            range,
+                            tier.lookup_region.as_ref(),
+                            || ctx.past_deadline(),
+                        ) else {
+                            return Ok(Some(Stop::Budget));
+                        };
+                        let star_vec = |s: u32| tier.star_vec(s);
+                        for found in matches {
                             if ctx.out_of_budget() {
                                 return Ok(Some(Stop::Budget));
                             }
-                            if !ctx.within_priors(&seed) {
-                                ctx.limit_seeds.set(ctx.limit_seeds.get() + 1);
+                            let implied = found.largest / shape.largest;
+                            if implied.is_nan()
+                                || implied <= 0.0
+                                || ctx.half_diag_px() * implied > tier.fov
+                            {
                                 continue;
                             }
-                            let index_tree = index.star_tree();
-                            if ctx.past_deadline() {
-                                return Ok(Some(Stop::Budget));
-                            }
-                            ctx.tested += 1;
-                            let used: Vec<usize> = ids.to_vec();
-                            let anchor = [
-                                pts.iter().map(|p| p[0]).sum::<f64>() / 4.0,
-                                pts.iter().map(|p| p[1]).sum::<f64>() / 4.0,
-                            ];
-                            if !ctx.prefilter(
-                                &seed,
-                                &used,
-                                anchor,
-                                |q, r| index_tree.any_within(q, r),
-                                1,
-                            ) {
-                                continue;
-                            }
-                            let local: std::rc::Rc<RefSet<'_>>;
-                            let set = match &shared {
-                                Some(s) => s,
-                                None => {
-                                    let field_r =
-                                        ctx.half_diag_px() * as2rad(seed.pixel_scale_arcsec());
-                                    let bucket = (field_r.pln() / std::f64::consts::SQRT_2.pln())
-                                        .ceil()
-                                        as i32;
-                                    let r_bucket = std::f64::consts::SQRT_2.ppowi(bucket);
-                                    let hp = fayde_index::healpix::Healpix::for_pixel_side(
-                                        r_bucket / 4.0,
-                                    );
-                                    let cell = hp.pixel(seed.crval().to_unit_vector());
-                                    local = match cones.get(&(cell, bucket)) {
-                                        Some(c) => c.clone(),
-                                        None => {
-                                            let centre = hp.centre(cell).to_sky();
-                                            let r = r_bucket * 1.05 + hp.pixel_side() * 0.75;
-                                            let c = match RefSet::from_cone(
-                                                ctx.catalog,
-                                                centre,
-                                                r,
-                                                &ctx.query,
-                                            ) {
-                                                Ok(set) => std::rc::Rc::new(set),
-                                                Err(SolveError::Catalog(
-                                                    fayde_catalog::CatalogError::InvalidQuery(_),
-                                                )) => continue,
-                                                Err(e) => return Err(e),
-                                            };
-                                            cones.insert((cell, bucket), c.clone());
-                                            c
-                                        }
-                                    };
-                                    &local
+                            if let Some((c, r)) = region {
+                                let reach = r + ctx.half_diag_px() * implied;
+                                if found.stars.iter().any(|&s| angle(&star_vec(s), &c) > reach) {
+                                    continue;
                                 }
-                            };
-                            if let Some(sol) = ctx.try_hypothesis(set, seed, &ids)? {
-                                return Ok(Some(Stop::Solved(sol)));
+                            }
+                            let skies = found.stars.map(|s| UnitVector(star_vec(s)).to_sky());
+                            for (_, seed) in pattern_seeds(&pts, &skies, tol, sig, ctx.crpix) {
+                                if ctx.out_of_budget() {
+                                    return Ok(Some(Stop::Budget));
+                                }
+                                if !ctx.within_priors(&seed) {
+                                    ctx.limit_seeds.set(ctx.limit_seeds.get() + 1);
+                                    continue;
+                                }
+                                let index_tree = tier.index.star_tree();
+                                if ctx.past_deadline() {
+                                    return Ok(Some(Stop::Budget));
+                                }
+                                ctx.tested += 1;
+                                let used: Vec<usize> = ids.to_vec();
+                                let anchor = [
+                                    pts.iter().map(|p| p[0]).sum::<f64>() / 4.0,
+                                    pts.iter().map(|p| p[1]).sum::<f64>() / 4.0,
+                                ];
+                                if !ctx.prefilter(
+                                    &seed,
+                                    &used,
+                                    anchor,
+                                    |q, r| index_tree.any_within(q, r),
+                                    1,
+                                ) {
+                                    continue;
+                                }
+                                let local: std::rc::Rc<RefSet<'_>>;
+                                let set = match &shared {
+                                    Some(s) => s,
+                                    None => {
+                                        let field_r =
+                                            ctx.half_diag_px() * as2rad(seed.pixel_scale_arcsec());
+                                        let bucket =
+                                            (field_r.pln() / std::f64::consts::SQRT_2.pln()).ceil()
+                                                as i32;
+                                        let r_bucket = std::f64::consts::SQRT_2.ppowi(bucket);
+                                        let hp = fayde_index::healpix::Healpix::for_pixel_side(
+                                            r_bucket / 4.0,
+                                        );
+                                        let cell = hp.pixel(seed.crval().to_unit_vector());
+                                        local = match cones.get(&(cell, bucket)) {
+                                            Some(c) => c.clone(),
+                                            None => {
+                                                let centre = hp.centre(cell).to_sky();
+                                                let r = r_bucket * 1.05 + hp.pixel_side() * 0.75;
+                                                let c = match RefSet::from_cone(
+                                                    ctx.catalog,
+                                                    centre,
+                                                    r,
+                                                    &ctx.query,
+                                                ) {
+                                                    Ok(set) => std::rc::Rc::new(set),
+                                                    Err(SolveError::Catalog(
+                                                        fayde_catalog::CatalogError::InvalidQuery(
+                                                            _,
+                                                        ),
+                                                    )) => continue,
+                                                    Err(e) => return Err(e),
+                                                };
+                                                cones.insert((cell, bucket), c.clone());
+                                                c
+                                            }
+                                        };
+                                        &local
+                                    }
+                                };
+                                ctx.index_hash = Some(tier.index.content_hash());
+                                if let Some(sol) = ctx.try_hypothesis(set, seed, &ids)? {
+                                    return Ok(Some(Stop::Solved(sol)));
+                                }
                             }
                         }
                     }

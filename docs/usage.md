@@ -386,7 +386,7 @@ When you know the pointing and have a precise pixel scale, Fayde needs only the 
 that case, omit `--index`. Fayde searches a pattern index only if it finds no solution around
 the pointing. This extra search delays the report when a frame has no solution. When the
 pointing or scale is uncertain or unknown, Fayde also needs a pattern index, which you build
-once from the catalog. To build the recommended indexes, see
+once from the catalog. To build the recommended tier set of indexes, see
 [Build pattern indexes](index-set.md).
 
 To solve with a pattern index and ignore all priors, use `--index` and `--no-priors`:
@@ -395,8 +395,8 @@ To solve with a pattern index and ignore all priors, use `--index` and `--no-pri
 fayde solve --image FRAME --catalog CATALOG --index INDEX --no-priors -o OUTPUT
 ```
 
-Replace `INDEX` with the path to a pattern index, for example `allsky-1.0.fidx`. To use
-several indexes, add `--index` once for each file.
+Replace `INDEX` with the path to a pattern index or to the folder of a tier set, for example
+`allsky`. To use several indexes or sets, add `--index` once for each.
 
 ### Solve the next frame of a pass
 

@@ -39,6 +39,18 @@ because the index files and their hashes date from 0.1.0.
   such as hot pixels, fixed the fit by themselves. Fayde now scores each match on its
   leave-one-out offset. On 400 real frames, the same frames solved at the same centers, with and
   without hints. Frames with only four stars and no roll prior solve less often.
+- Tier sets. `fayde index build --fov LO:HI -o FOLDER` builds one index for each field of view
+  from LO to HI degrees that is a whole power of √2 degrees, with a manifest (`index-set.json`).
+  Run again, it keeps each tier that the manifest lists with the same options. `fayde solve
+  --index FOLDER` and Python's `Solver(indexes=[FOLDER])` load every tier. `docs/index-set.md`
+  recommends an all-sky set from 0.707° to 2.828° (27.7 GB) in place of `allsky-1.0.fidx` and
+  `allsky-1.3.fidx`. For Rust users, `fayde_index::set` is new.
+- Several indexes are searched together. With a pixel scale, the index whose field of view is
+  nearest in ratio to the image diagonal divided by √2 goes first, instead of the one nearest the
+  diagonal. Without one, each image pattern is looked up in every index before the next, instead
+  of one index after another, widest first. On 400 real frames with no pointing or scale and a
+  set of five indexes, the median search for a solved frame took 6.1 ms instead of 65 ms, and 389
+  frames solved instead of 384.
 
 ## 0.7.0 (2026-12-05)
 

@@ -270,10 +270,11 @@ Sections 5, 6 and 9 describe what Fayde implements.
 3. The output is a real WCS (TAN, with SIP of order 2–3), plus RA, Dec, pixel scale and roll.
    Fayde fits each seed with an explicit parity and, when the parity is unknown, tries both and
    verifies each, so the parity is right, which tetra3 does not check.
-4. Several indexes for different field widths, like astrometry.net's series, are tried in order
-   of closeness to the frame's diagonal (the widest first when the scale is unknown). A pointing
-   hint rejects a matched pattern with a star farther from the pointing than the search radius
-   plus the frame's half-diagonal.
+4. Several indexes for different field widths, like astrometry.net's series, are searched
+   together (§5.3): with a scale, the index whose band fits the frame goes first; without one,
+   each pattern of the frame is looked up in every index. A pointing hint rejects a matched
+   pattern with a star farther from the pointing than the search radius plus the frame's
+   half-diagonal.
 5. Catalogs are pluggable, and proper motion is applied to every star. Each position moves along
    its proper motion on the sphere, which holds at the poles, and stars without proper motion are
    kept with a larger error: all three take shortcuts near the poles or drop such stars.
@@ -393,8 +394,10 @@ Each scale band is built offline from a `Catalog` and stored in one `.fidx` file
   `uniformize-catalog` approach. It keeps the density even, so the galactic plane does not swamp
   the hash table and the poles are not empty. The magnitude limit is optional
   (`--mag-limit`); stars without a magnitude are left out.
-- Each index is built for one field width (`--fov`). A solve can load several, tried in order of
-  closeness to the frame's diagonal (the widest first when the scale is unknown, §5.3);
+- Each index is built for one field width (`--fov`). A tier set holds one index for each field
+  of 2^(k/2) degrees, k an integer, in a range (`--fov <lo>:<hi>`), one file per tier, in a
+  folder with a manifest (`index-set.json`) that lists each file's length and content hash. A
+  solve can load several indexes or sets, searched as §5.3 describes;
   [`index-set.md`](../index-set.md) lists a recommended set.
 - The pattern hash table follows cedar-solve's design:
   - lattice fields with a fixed number of patterns per field, chosen brightest first in
@@ -407,10 +410,18 @@ Each scale band is built offline from a `Catalog` and stored in one `.fidx` file
 - Measured on a regional UCAC4 index at 0.4° FOV, 0 of 70 image 4-sets were in the index with 2×
   lattice oversampling; 30× found 11, 100× (cedar-solve's value) found 35, and the true match
   always ranked first. Patterns grow roughly linearly with oversampling (431 → 11,645 for the
-  region), so an all-sky index for a sub-degree FOV at 100× is large (rough estimate: tens of
-  millions of patterns, gigabytes). With a pointing and a tight scale prior, the search
-  therefore starts with pair seeds built at solve time (§5.3), and the stored pattern index
-  serves as a fallback as well as for loose priors and blind solving.
+  region), so an all-sky index for a sub-degree FOV at 100× is large: at 0.707° it holds 519
+  million patterns in 14.3 GB. With a pointing and a tight scale prior, the search therefore
+  starts with pair seeds built at solve time (§5.3), and the stored pattern index serves as a
+  fallback as well as for loose priors and blind solving.
+- The default density, oversampling 100 with 50 patterns per field, solves the most frames that
+  are deep or sit near the edge of an index's band. On 171 frames wider than 1° from public
+  survey archives, solved blind against tiers from 0.707° to 2.828°, it solved 162 with a
+  27.7 GB set. With 25 patterns per field, oversampling 100 solved 160 (14.2 GB), 30
+  solved 153 (4.6 GB) and 10 solved 145 (1.8 GB). No solution was wrong, and
+  the median search before a solution was about 40 ms at every density. On 400 real frames
+  tracking satellites against an index whose band middle matched their diagonal, every density
+  from oversampling 10 with 25 patterns per field upward solved 388 or 389.
 - The index has two tiers. The first all-sky benchmark solved 89/100 frames blind with no wrong
   solutions, but every failure was a dense field whose true patterns were absent from the table
   (0 of 126–1001 true 4-star sets of the frame's top index stars). There were about 40 index
@@ -516,8 +527,17 @@ also when the plan is otherwise empty.
   catalog pairs of matching separation. A source list dominated by false detections can use up
   the search budget before a seed finds real stars.
 - A blind solve does pattern-hash lookups across the indexes loaded, each built for one field
-  width (as astrometry.net's index series), the closest to the frame's diagonal first (the widest
-  when the scale is unknown), with hypotheses counted across all of them. astrometry.net's 4-D
+  width (as astrometry.net's index series), with hypotheses counted across all of them. An index
+  finds patterns in frames whose diagonal is about 1 to 2 times its field: the half-diagonal test
+  sets the upper end, and below it more and more of the index's patterns are larger than the
+  frame. With a scale, the index whose band middle (a diagonal √2 times its field) is nearest in
+  ratio to the frame's diagonal goes first. Without one, each pattern of the frame is looked up
+  in every index, widest first, before the next pattern, so the index that fits the frame is
+  reached from the first sources searched. On 400 real
+  frames tracking satellites, with no pointing or scale and a set of five indexes from 0.354° to
+  1.414°, this found solutions after a median of 6.1 ms of search (90th percentile 21 ms),
+  against 65 ms (846 ms) when each index was searched in turn, and solved 389 frames against
+  384, none of them wrong. astrometry.net's 4-D
   quad codes were considered and not adopted: the 5 edge ratios describe the same four-point
   shape, and the hash lookup already gives continuous-tolerance matching (`docs/references.md`,
   "Considered and not adopted").

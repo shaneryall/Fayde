@@ -26,12 +26,13 @@ an array, pass the frame's header with `header`. You can use Fayde without NumPy
 
 If you detect the stars yourself, pass their positions to `solve`. In this example, `x`, `y`,
 and `flux` are sequences of the source positions and fluxes from your detector, and `hdr` is
-the image header. The `indexes` and `instrument` arguments are optional. To solve the frame
-from these positions, check the WCS, fit the WCS again, and find catalog stars at the source
-positions, use these methods:
+the image header. The `indexes` and `instrument` arguments are optional. Each entry of
+`indexes` is the path to a pattern index file or to the folder of a tier set. To solve the
+frame from these positions, check the WCS, fit the WCS again, and find catalog stars at the
+source positions, use these methods:
 
 ```python
-solver = fayde.Solver("/path/to/catalog", indexes=["allsky-1.0.fidx"])
+solver = fayde.Solver("/path/to/catalog", indexes=["allsky"])
 report = solver.solve(x, y, flux=flux, header=hdr, instrument="profiles/example.json",
                       deadline=5.0)
 if report["solved"]:

@@ -93,9 +93,9 @@ fn synthetic_regional_index_bytes_are_pinned() {
     assert_eq!(
         fingerprint(&index.sorted().unwrap(), "regional-sorted"),
         Fingerprint {
-            content_hash: 5_630_102_768_291_814_604,
-            file_len: 3_247_016,
-            file_fnv: 1_811_949_443_097_826_461,
+            content_hash: 2_017_777_916_136_968_000,
+            file_len: 3_586_840,
+            file_fnv: 9_809_248_855_279_712_683,
         }
     );
 }
@@ -122,9 +122,9 @@ fn synthetic_all_sky_index_bytes_are_pinned() {
     assert_eq!(
         fingerprint(&index.sorted().unwrap(), "allsky-sorted"),
         Fingerprint {
-            content_hash: 17_203_449_626_816_207_739,
-            file_len: 137_232,
-            file_fnv: 5_231_993_652_506_682_881,
+            content_hash: 10_041_225_475_871_181_622,
+            file_len: 146_664,
+            file_fnv: 17_970_061_039_120_100_749,
         }
     );
 }
