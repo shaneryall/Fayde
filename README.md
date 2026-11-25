@@ -41,8 +41,10 @@ Fayde works as follows:
   the odds of the match against chance and the residuals of the fit.
 - When the header gives the date of the image, Fayde moves the catalog positions to that date by
   their proper motions.
-- With a pointing and a precise pixel scale from the header, Fayde needs only the catalog.
-  Without them, it uses pattern indexes, which `fayde data download` fetches with the catalog.
+- With a pointing and a precise pixel scale from the header, Fayde needs only the catalog. With
+  a pointing alone and the default 2° pointing radius, it builds patterns from the catalog during
+  the solve for images whose diagonal is about 0.18° to 5.7°. Without a pointing, it uses pattern
+  indexes, which `fayde data download` fetches with the catalog.
 - Fayde runs from the command line and from Python, prebuilt for Linux, macOS, and Windows. Its
   numerical results are the same on every platform, so you can repeat a solve anywhere.
 
@@ -59,14 +61,15 @@ Fayde has the following limits:
   It doesn't fit other distortion models, such as TPV or lookup tables.
 - A pattern index serves fields near the width it's built for, so blind solving needs indexes
   that cover the range of field widths that you solve.
-- Fields narrower than about 0.2° need a star table deeper than UCAC4, such as a Gaia download.
+- Images narrower than about 0.2° can hold too few UCAC4 stars to solve. A deeper catalog helps,
+  such as the Gaia DR3 stars to G = 17 that `fayde data download gaia-dr3-g17` fetches.
 
 ## Quick start
 
 > [!IMPORTANT]
-> Fayde needs a star catalog on your disk and, for images without a pointing and pixel scale,
-> pattern indexes. `fayde data download` fetches both: 4.1 GB of Gaia DR3 stars and indexes for
-> square images 0.5° to 4° wide. Gaia data are free for non-commercial use. For other catalogs,
+> Fayde needs a star catalog on your disk and, for images without a pointing, pattern indexes.
+> `fayde data download` fetches both: 4.1 GB of Gaia DR3 stars and indexes for square images
+> 0.5° to 4° wide. Gaia data are free for non-commercial use. For other catalogs,
 > see [Choose and connect a star catalog](docs/catalog.md).
 
 For more information about virtual environment setup, prebuilt binaries without Python,
@@ -131,8 +134,24 @@ To install Fayde and solve a frame, follow these steps:
    largest predicted 1σ position error on a 5 × 5 grid that covers the frame. For every field,
    see [Report and profile fields](docs/report-fields.md).
 
-An image whose size the downloaded indexes don't cover needs a pointing and pixel scale. If its
-header lacks them, [give them on the command line](docs/usage.md#specify-the-pointing-and-scale).
+If the downloaded indexes don't cover your image's size, give Fayde the pointing, and the pixel
+scale if you know it. If the header lacks them,
+[give them on the command line](docs/usage.md#specify-the-pointing-and-scale). For the image
+sizes that each kind of search serves, see
+[Solve without a pointing or scale](docs/usage.md#solve-without-a-pointing-or-scale).
+
+Some images with a diagonal below about 0.7° need more stars than the default catalog holds. To
+download Gaia DR3 stars to G = 17 in the bands of declination around a target, run:
+
+```bash
+fayde data download gaia-dr3-g17 --around RA,DEC,RADIUS
+```
+
+Replace `RA` and `DEC` with the target's right ascension and declination, and `RADIUS` with the
+angular radius around the target that your images cover, all in degrees. Fayde then uses these
+stars for images with a pointing whose diagonal is at most 1° or unknown, when the downloaded
+bands cover the search region, and the default catalog elsewhere. For more information, see
+[Download data for narrow images](docs/data.md#download-data-for-narrow-images).
 
 To locate streak candidates without a catalog, run
 `fayde detect --image frame.fits > frame.detections.json`. The report gives pixel endpoints

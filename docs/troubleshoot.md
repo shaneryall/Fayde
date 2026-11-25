@@ -28,11 +28,15 @@ For the detection defaults, run `fayde detect --help`.
 
 If `fayde solve` has no way to search the field, the reason tells you which input to check:
 
-- If the reason is
-  `nothing to search: without both a pointing and a tight scale prior, a pattern index is needed`,
-  supply the field center with `--ra` and `--dec` and the pixel scale with `--scale` if you know
-  them. A star-pair search needs a scale uncertainty of 3% or less. If you lack either
-  estimate or the scale is less certain, use `--index` with a pattern index for your field of view.
+- If the reason is `nothing to search: without a pointing, a pattern index is needed`, supply
+  the field center with `--ra` and `--dec` if you know it. Otherwise, use `--index` with a pattern
+  index for your field of view.
+- If the reason starts with `nothing to search: no pattern index was given`, supply the pixel
+  scale with `--scale`: a star-pair search needs a scale uncertainty of 3% or less. You can also
+  narrow the pointing radius with `--radius`, or use `--index` with a pattern index for your
+  field of view. Fayde has a pointing but builds no patterns for this image during the solve. It
+  builds pattern tiers of 0.125° to 2.83°, which serve image diagonals of 0.125° to 5.7°, and
+  skips a tier when the pointing radius is more than 15 times that tier's field of view.
 - If the reason is `no index covers the pointing prior`, check the pointing and its radius in
   `priors`. If they're correct, use `--index` with an index that covers that part of the sky.
 
@@ -51,7 +55,13 @@ match in the search stages it runs. Check the inputs that determine where and ho
   world coordinate system (WCS) in the image header, use `--no-header-wcs` to ignore that WCS.
 - Check the catalog depth with `fayde catalog check CATALOG`. If the command gives a recommended
   minimum field width and your frame is narrower, use a deeper catalog such as UCAC4 or a Gaia
-  table that includes fainter stars in your field.
+  table that includes fainter stars in your field. For more information, see
+  [Download data for narrow images](data.md#download-data-for-narrow-images).
+- If the reason includes `were not built for every field size`, check the field size and the
+  cause that follow it. When the cause is a band of declination that a catalog in tiles lacks,
+  the message gives the `fayde data download` command that fetches the band for tiles from a
+  data pack. For tiles that you split yourself, it says to copy the band's file or to split the
+  catalog again.
 
 ## Hard prior limits
 
