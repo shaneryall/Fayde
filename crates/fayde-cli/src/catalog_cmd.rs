@@ -38,6 +38,15 @@ import    Turns a star table (CSV, TSV, or semicolon- or bar-separated text, as 
   --mag-limit <m>        leave out stars fainter than this
   --name <text>          catalogue name                default: the table's file name
                                                        (Tycho-2 for a Tycho-2 directory)
+  --release <text>       the catalogue's data release, such as DR3, kept in the file
+  --source <text>        where the stars came from, kept in the file in place of the
+                         input's path (for a file you give to others)
+  --credit <text>        the credit line its providers ask for, kept in the file and shown
+                         by fayde catalog check
+  --license <text>       the license of its data, kept in the file and shown by check
+  --no-ids               number stars by their place in the file instead of keeping their
+                         identifiers: 8 bytes less per star, but solve reports then give
+                         those numbers, not the catalogue's identifiers
 
 Supported catalogues and how to get them: docs/catalog.md.";
 
@@ -145,6 +154,43 @@ fn check(path: &str) -> Result<(), String> {
     }
 }
 
+/// The parts of the file's description that come from the import options alone.
+fn write_meta(o: &std::collections::HashMap<String, String>) -> WriteMeta {
+    let text = |k: &str| o.get(k).cloned().unwrap_or_default();
+    WriteMeta {
+        name: text("name"),
+        release: text("release"),
+        source: String::new(),
+        columns: String::new(),
+        band: Band::Table,
+        epoch: 2000.0,
+        mag_limit: None,
+        store_ids: !o.contains_key("no-ids"),
+        created_by: format!("fayde {}", env!("CARGO_PKG_VERSION")),
+        credit: text("credit"),
+        license: text("license"),
+    }
+}
+
+/// Lines of the import summary that describe the stored identifiers and the escape table.
+fn stored_lines(m: &fcat::Manifest) -> Vec<String> {
+    let mut lines = vec![format!(
+        "  identifiers   {}",
+        if m.ids_stored {
+            "stored"
+        } else {
+            "not stored: stars are numbered by their place in the file"
+        }
+    )];
+    if !m.credit.is_empty() {
+        lines.push(format!("  credit        {}", m.credit));
+    }
+    if !m.license.is_empty() {
+        lines.push(format!("  license       {}", m.license));
+    }
+    lines
+}
+
 fn import(args: &[&str]) -> Result<(), String> {
     let (input, rest) = match args.split_first() {
         Some((first, rest)) if !first.starts_with('-') => (*first, rest),
@@ -164,8 +210,12 @@ fn import(args: &[&str]) -> Result<(), String> {
             "epoch",
             "mag-limit",
             "name",
+            "release",
+            "source",
+            "credit",
+            "license",
         ],
-        &[],
+        &["no-ids"],
     )?;
     if o.contains_key("o") && o.contains_key("output") {
         return Err("-o and --output are the same option: give one".into());
@@ -267,14 +317,17 @@ fn import(args: &[&str]) -> Result<(), String> {
         path.file_stem()
             .map_or("table".into(), |s| s.to_string_lossy().into_owned())
     });
-    let source = std::fs::canonicalize(path).map_or(input.to_string(), |p| p.display().to_string());
+    let source = o.get("source").cloned().unwrap_or_else(|| {
+        std::fs::canonicalize(path).map_or(input.to_string(), |p| p.display().to_string())
+    });
     let meta = WriteMeta {
         name,
         source,
         columns: columns_text,
         band: layout.band,
         epoch: epoch.unwrap_or(layout.epoch),
-        created_by: format!("fayde {}", env!("CARGO_PKG_VERSION")),
+        mag_limit,
+        ..write_meta(&o)
     };
     eprintln!("[{:>7.1}s] writing {output}", t0.elapsed().as_secs_f64());
     let m = fcat::write(output, records, &meta).map_err(|e| e.to_string())?;
@@ -294,6 +347,7 @@ fn import(args: &[&str]) -> Result<(), String> {
             summary.skipped
         ),
     ];
+    lines.extend(stored_lines(&m));
     if layout.mag.is_none() {
         lines.push(
             "Warning: no magnitude column was found, so stars cannot be ranked by brightness. \
@@ -339,10 +393,13 @@ fn import_tycho2(
         return Err(format!("{}: no stars to import", dir.display()));
     }
     let fainter = total - records.len();
-    let source = std::fs::canonicalize(&files.dir)
-        .map_or(files.dir.display().to_string(), |p| p.display().to_string());
+    let source = o.get("source").cloned().unwrap_or_else(|| {
+        std::fs::canonicalize(&files.dir)
+            .map_or(files.dir.display().to_string(), |p| p.display().to_string())
+    });
     let meta = WriteMeta {
         name: o.get("name").cloned().unwrap_or_else(|| "Tycho-2".into()),
+        mag_limit,
         source,
         columns: format!(
             "Tycho-2 (VizieR I/259): {} main-catalogue file(s){}",
@@ -355,7 +412,7 @@ fn import_tycho2(
         ),
         band: Band::TychoVT,
         epoch: 2000.0,
-        created_by: format!("fayde {}", env!("CARGO_PKG_VERSION")),
+        ..write_meta(o)
     };
     eprintln!("[{:>7.1}s] writing {output}", t0.elapsed().as_secs_f64());
     let m = fcat::write(output, records, &meta).map_err(|e| e.to_string())?;
@@ -371,6 +428,7 @@ fn import_tycho2(
         "  epoch         2000 (positions and proper motions as Tycho-2 gives them)".into(),
         format!("  left out      {fainter} fainter than the limit"),
     ];
+    lines.extend(stored_lines(&m));
     if let Some(w) = min_field_deg(m.stars as f64, m.sky_fraction.max(1e-6)) {
         lines.push(format!(
             "Suits images wider than about {}°.",

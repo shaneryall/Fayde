@@ -15,10 +15,20 @@ because the index files and their hashes date from 0.1.0.
 - `fayde catalog check <path>` says what catalog is at a path, whether it is complete, which
   image widths it suits and how much of the sky it covers, and prints the commands that fix it,
   such as the `curl` commands for missing UCAC4 zones.
-- `fayde catalog import <table> -o <file.fcat>` turns a star table into a file that opens fast
-  and reads only the cells a cone needs. Columns are found by their usual names or named with
-  `--ra`, `--dec`, `--mag`, `--pmra`, `--pmdec`, `--id`; `--epoch` and `--mag-limit` are
-  optional.
+- `fayde catalog import <table> -o <file.fcat>` turns a star table into a file that opens fast and
+  reads only the cells a cone needs. Columns are found by their usual names or named with `--ra`,
+  `--dec`, `--mag`, `--pmra`, `--pmdec`, `--id`; `--epoch` and `--mag-limit` are optional. The file
+  stores each star in 24 bytes, or in 16 bytes with `--no-ids`, which numbers stars by their place
+  in the file instead of keeping their identifiers. Positions are stored to 0.302 mas, proper
+  motions to 0.025 mas/yr (beyond ±819.175 mas/yr, exactly), magnitudes to 0.001, and errors to
+  4.4%. All-sky Gaia DR3 to G = 15 (36.9 million stars) takes 0.89 GB, and to G = 16 (78.0 million
+  stars) 1.87 GB. In 1,000 cones of 0.5° to 3° on the G = 15 catalog, the file returned the same
+  9,375,620 stars as the catalog without rounding.
+- `fayde catalog import` takes `--release`, `--source`, `--credit`, and `--license`, and keeps them
+  in the file. `fayde catalog check` shows those given, and whether the file stores identifiers.
+  `--source` replaces the table's path in the file, for a file that you give to others.
+- `docs/catalog.md` gives ESA's terms for Gaia DR3 data (CC BY-NC 3.0 IGO, with ESA's authorization
+  needed for commercial use), the credit line, the acknowledgment, and the papers to cite.
 - A pattern index is refused, with the command that builds a matching one, when it was built
   from another catalog than the one given.
 - `docs/catalog.md` is now "Choose and connect a star catalog": which catalog suits which

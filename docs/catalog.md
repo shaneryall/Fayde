@@ -285,8 +285,9 @@ which it reads only the part of the sky that it needs:
 fayde catalog import gaia.csv -o gaia.fcat
 ```
 
-Then give `--catalog gaia.fcat`. Importing needs about 50 bytes of memory per star. For a
-description of the file, see [Catalog file format](fcat.md).
+When you solve, pass `--catalog gaia.fcat`. Allow about 70 bytes of memory per star for the
+import. The file uses 24 bytes per star, or 16 bytes per star with `--no-ids`, plus the
+overhead described in the [catalog file format](fcat.md).
 
 `fayde catalog import` takes these options:
 
@@ -299,9 +300,47 @@ description of the file, see [Catalog file format](fcat.md).
 | `--epoch YEAR` | Give the epoch of the positions, when the table has no epoch column |
 | `--mag-limit M` | Leave out stars fainter than magnitude `M` |
 | `--name TEXT` | Name the catalog in solve reports |
+| `--release TEXT` | Record the catalog's data release, such as `DR3` |
+| `--source TEXT` | Replace the input path in the file with a source description you can share |
+| `--credit TEXT` | Save the credit line requested by the data providers |
+| `--license TEXT` | Save the license for the catalog data |
+| `--no-ids` | Use record numbers as star identifiers in solve reports and save 8 bytes per star |
+
+`fayde catalog check` shows the source under `imported from` and lists the release, credit, and
+license when the file has values for them.
 
 Without an epoch column, Fayde assumes epoch 2016.0 for a Gaia table and J2000 for any other
 table. For Gaia DR2, give `--epoch 2015.5`.
+
+### Credit Gaia DR3
+
+ESA distributes Gaia data under the
+[CC BY-NC 3.0 IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/) license. You can use the
+data if you credit ESA/Gaia/DPAC. Before any commercial use, ask ESA for authorization at
+`data.licences@esa.int`. For the terms, see the
+[Gaia data license](https://www.cosmos.esa.int/web/gaia-users/license) and ESA's
+[terms and conditions for archive data](https://www.cosmos.esa.int/web/esdc/terms-and-conditions).
+
+If you publish work that uses Gaia DR3 data, include the acknowledgment that ESA asks for:
+
+> This work has made use of data from the European Space Agency (ESA) mission Gaia
+> (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis
+> Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC
+> has been provided by national institutions, in particular the institutions participating in
+> the Gaia Multilateral Agreement.
+
+ESA also asks you to cite these papers:
+
+- Gaia Collaboration, Prusti et al. 2016, *A&A* 595, A1.
+  [Gaia mission paper, DOI 10.1051/0004-6361/201629272](https://doi.org/10.1051/0004-6361/201629272).
+- Gaia Collaboration, Vallenari et al. 2023, *A&A* 674, A1.
+  [Gaia DR3 summary paper, DOI 10.1051/0004-6361/202243940](https://doi.org/10.1051/0004-6361/202243940).
+
+To store the credit and license in a Gaia catalog you share, include them when you import it:
+
+```bash
+fayde catalog import gaia.csv -o gaia.fcat --release DR3 --credit "ESA/Gaia/DPAC" --license "CC BY-NC 3.0 IGO" --source "Gaia DR3 gaia_source"
+```
 
 ## Troubleshooting
 

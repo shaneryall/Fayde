@@ -356,3 +356,80 @@ fn a_missing_catalogue_is_the_first_and_only_message() {
     assert!(!r.status.success());
     assert!(err.starts_with("fayde: no star catalogue given"), "{err}");
 }
+
+/// A Gaia-like table imports to a version-2 file that keeps its release, credit, license and
+/// source as given, and without its identifiers when asked: 8 bytes less per star.
+#[test]
+fn import_keeps_the_description_and_drops_identifiers_when_asked() {
+    let d = scratch("import-meta");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut csv = String::from("source_id,ra,dec,pmra,pmdec,phot_g_mean_mag\n");
+    for k in 0..200u64 {
+        csv += &format!(
+            "{},{},{},{},{},{}\n",
+            4_000_000_000_000 + k,
+            150.0 + 0.01 * k as f64,
+            2.0 - 0.005 * k as f64,
+            if k == 7 { 5000.0 } else { 1.5 },
+            -2.25,
+            9.0 + 0.03 * k as f64
+        );
+    }
+    let table = d.join("gaia.csv");
+    std::fs::write(&table, csv).unwrap();
+    let (with, without) = (d.join("with.fcat"), d.join("without.fcat"));
+    let import = |out: &std::path::Path, extra: &[&str]| {
+        let mut args = vec![
+            "catalog",
+            "import",
+            table.to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+            "--release",
+            "DR3",
+            "--source",
+            "a test table",
+            "--credit",
+            "Credit: the test",
+            "--license",
+            "CC0",
+        ];
+        args.extend_from_slice(extra);
+        let r = fayde(&args);
+        let out = String::from_utf8_lossy(&r.stdout).into_owned();
+        assert!(
+            r.status.success(),
+            "{out}{}",
+            String::from_utf8_lossy(&r.stderr)
+        );
+        out
+    };
+    let out = import(&with, &[]);
+    assert!(out.contains("identifiers   stored"), "{out}");
+    assert!(out.contains("credit        Credit: the test"), "{out}");
+    let out = import(&without, &["--no-ids"]);
+    assert!(out.contains("identifiers   not stored"), "{out}");
+    let size = |p: &std::path::Path| std::fs::metadata(p).unwrap().len();
+    assert!(size(&with) - size(&without) >= 8 * 200 - 16);
+    let r = fayde(&["catalog", "check", with.to_str().unwrap()]);
+    let out = String::from_utf8_lossy(&r.stdout);
+    assert!(r.status.success(), "{out}");
+    for (key, value) in [
+        ("release", "DR3"),
+        ("imported from", "a test table"),
+        ("credit", "Credit: the test"),
+        ("license", "CC0"),
+    ] {
+        assert!(
+            out.lines()
+                .map(str::trim)
+                .any(|l| l.starts_with(key) && l[key.len()..].trim() == value),
+            "{key}: {out}"
+        );
+    }
+    let manifest = std::fs::read(&with).unwrap();
+    let text = String::from_utf8_lossy(&manifest[..2000]);
+    assert!(text.contains("pm_escapes = 1\n"), "{text}");
+    assert!(!text.contains(d.to_str().unwrap()), "{text}");
+    let _ = std::fs::remove_dir_all(&d);
+}

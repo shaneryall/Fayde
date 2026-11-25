@@ -455,15 +455,35 @@ fn inspect_fcat(path: &Path, i: &mut Inspection) {
         Ok(c) => {
             let m = c.manifest();
             i.fact("name", m.name.clone());
+            if !m.release.is_empty() {
+                i.fact("release", m.release.clone());
+            }
             i.fact("stars", m.stars.to_string());
             i.fact("magnitude", fcat::band_name(m.band));
             if let Some([a, b]) = m.mag_range {
                 i.fact("magnitudes", format!("{a:.1} to {b:.1}"));
             }
+            if let Some(l) = m.mag_limit {
+                i.fact("magnitude limit", format!("{l}"));
+            }
             i.fact("epoch", format!("{}", m.epoch));
             i.fact("sky covered", format!("{:.1}%", 100.0 * m.sky_fraction));
             i.fact("imported from", m.source.clone());
             i.fact("columns", m.columns.clone());
+            i.fact(
+                "identifiers",
+                if m.ids_stored {
+                    "stored"
+                } else {
+                    "not stored: stars are numbered by their place in the file"
+                },
+            );
+            if !m.credit.is_empty() {
+                i.fact("credit", m.credit.clone());
+            }
+            if !m.license.is_empty() {
+                i.fact("license", m.license.clone());
+            }
             if m.sky_fraction < 0.98 {
                 i.notes.push(format!(
                     "This catalogue covers {:.1}% of the sky: images outside it cannot be solved.",
