@@ -65,6 +65,7 @@ const FLAGS: &[&str] = &[
     "no-pointing",
     "no-header-wcs",
     "no-trails",
+    "no-index",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -98,10 +99,16 @@ pub(crate) fn run(args: &[&str], mode: Mode) -> Result<(), String> {
         }
         _ => {}
     }
+    if o.contains_key("no-index") && !index_paths(&o).is_empty() {
+        return Err("--index and --no-index contradict each other: give one".into());
+    }
     let Some(path) = output_path(&o, mode) else {
         return solve_once(&o, mode, None);
     };
     crate::check_output_path(path)?;
+    if let Ok(catalog) = crate::catalog_path(&o) {
+        crate::check_output_against_input(path, &catalog, "the catalogue")?;
+    }
     for key in [
         "wcs",
         "sources",
@@ -158,7 +165,8 @@ fn solve_once(
             Mode::Solve => index_paths(o),
             Mode::Verify | Mode::Refit => Vec::new(),
         };
-        let solver = Solver::open(&catalog, &indexes)?;
+        let data_indexes = mode == Mode::Solve && !o.contains_key("no-index");
+        let solver = Solver::open_with_data(&catalog, &indexes, data_indexes)?;
         let operation = match mode {
             Mode::Solve => Operation::Solve,
             Mode::Verify | Mode::Refit => {

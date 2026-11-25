@@ -4,6 +4,11 @@ A pattern index lets Fayde solve a frame when the pointing or pixel scale is unc
 unknown. If you know the pointing and have a precise pixel scale from a frame header or
 instrument profile, you need only the catalog.
 
+`fayde data download` fetches a tier set already built from Gaia DR3, for square images 0.5° to
+4° wide, so you don't need to build one for those images. For more information, see
+[Download data for solving](data.md). Build indexes yourself for another catalog, such as UCAC4
+or Tycho-2, or for other image sizes.
+
 An index works only with the catalog that it was built from. Build it with the same `--catalog`
 that you solve with. If you switch catalogs, for example from UCAC4 to Tycho-2, build new
 indexes.

@@ -52,7 +52,9 @@ that it can't write to `OUTPUT`, or if `OUTPUT` is one of the input files.
 To leave out `--catalog`, set the `FAYDE_CATALOG` environment variable to the path to the
 catalog. Each `fayde` command that has a `--catalog` option uses the variable when you leave out
 the option. A `--catalog` option on the command line takes precedence. In Python,
-`fayde.Solver()` without a catalog also uses the variable.
+`fayde.Solver()` without a catalog also uses the variable. When neither the option nor the
+variable names a catalog, Fayde uses the one in its data folder, which `fayde data download`
+fills. For more information, see [Download data for solving](data.md).
 
 On Linux or macOS, set the variable for the current terminal session:
 
@@ -383,10 +385,12 @@ with no stripes, the fitted amplitude is near zero and the frame barely changes.
 ### Solve without a pointing or scale
 
 When you know the pointing and have a precise pixel scale, Fayde needs only the catalog. In
-that case, omit `--index`. Fayde searches a pattern index only if it finds no solution around
-the pointing. This extra search delays the report when a frame has no solution. When the
-pointing or scale is uncertain or unknown, Fayde also needs a pattern index, which you build
-once from the catalog. To build the recommended tier set of indexes, see
+that case, add `--no-index`. Without it, Fayde searches the pattern indexes that you name or that
+the data folder holds, but only if it finds no solution around the pointing. This extra search delays the report when a frame has no solution. When the
+pointing or scale is uncertain or unknown, Fayde also needs a pattern index. `fayde data
+download` fetches a tier set of indexes with its catalog, and `fayde solve` uses it when you give
+no `--index`. To solve with the catalog alone, add `--no-index`. For more information, see
+[Download data for solving](data.md). To build indexes from another catalog, see
 [Build pattern indexes](index-set.md).
 
 To solve with a pattern index and ignore all priors, use `--index` and `--no-priors`:

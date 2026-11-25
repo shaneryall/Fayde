@@ -346,12 +346,15 @@ fn import_explains_what_it_does_not_take() {
 
 #[test]
 fn a_missing_catalogue_is_the_first_and_only_message() {
+    let empty = scratch("no-data");
     let r = Command::new(env!("CARGO_BIN_EXE_fayde"))
         .args(["solve", "--image", "no-such-frame.fits"])
         .env_remove("FAYDE_CATALOG")
         .env_remove("FAYDE_UCAC4")
+        .env("FAYDE_DATA", &empty)
         .output()
         .unwrap();
+    let _ = std::fs::remove_dir_all(&empty);
     let err = String::from_utf8_lossy(&r.stderr);
     assert!(!r.status.success());
     assert!(err.starts_with("fayde: no star catalogue given"), "{err}");

@@ -21,7 +21,7 @@ LINK = re.compile(r"(\]\()([^)\s]+)(\))")
 COMMANDS = [
     [], ["solve"], ["detect"], ["verify"], ["refit"], ["calibrate"],
     ["index", "build"], ["index", "convert"], ["index", "info"],
-    ["catalog", "download"], ["catalog", "check"], ["catalog", "import"],
+    ["catalog", "download"], ["catalog", "check"], ["catalog", "import"], ["data"],
     ["compare"], ["bench"],
 ]
 

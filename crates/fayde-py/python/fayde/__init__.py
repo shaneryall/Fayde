@@ -46,6 +46,7 @@ __all__ = [
     "Solver",
     "FaydeError",
     "detect",
+    "data_dir",
     "Report",
     "AtReport",
     "DetectReport",
@@ -174,6 +175,14 @@ def _image_args(image: Any) -> "tuple[Optional[str], Optional[bytes], int, int, 
     return None, data, int(w), int(h), header
 
 
+def data_dir() -> Optional[str]:
+    """The data folder, where ``fayde data download`` puts a catalogue and its tier sets and
+    where :class:`Solver` looks when given no catalogue: ``FAYDE_DATA`` when set, else the
+    platform's folder for user data, such as ``~/.local/share/fayde`` on Linux. ``None`` when
+    it can't be known."""
+    return _native.data_dir()
+
+
 def detect(image: Any, **options: Any) -> DetectReport:
     """Find stars in an image: a FITS path, a 2-D array (row 0 = FITS row 1) or an Astropy HDU.
 
@@ -227,16 +236,18 @@ class Solver:
 
     ``catalog`` is the catalogue: a UCAC4 directory (holding ``u4b/``), a Tycho-2 directory
     (holding ``tyc2.dat.00`` …), an ``.fcat`` file from ``fayde catalog import``, or a CSV star
-    table. By default the ``FAYDE_CATALOG`` environment variable (or the older ``FAYDE_UCAC4``).
-    ``ucac4`` is the older name of ``catalog``. ``indexes`` are the ``.fidx`` files used by
-    :meth:`solve`; each must have been built from this catalogue. Thread-safe: the GIL is
-    released while solving.
+    table. By default the ``FAYDE_CATALOG`` environment variable (or the older ``FAYDE_UCAC4``),
+    else the catalogue in the data folder that ``fayde data download`` fills (see
+    :func:`data_dir`). ``ucac4`` is the older name of ``catalog``. ``indexes`` are the pattern
+    indexes used by :meth:`solve`, ``.fidx`` files or tier-set folders, each built from this
+    catalogue. By default they are the data folder's tier sets built from it; pass ``[]`` for
+    none. Thread-safe: the GIL is released while solving.
     """
 
     def __init__(
         self,
         catalog: "str | os.PathLike[str] | None" = None,
-        indexes: Iterable["str | os.PathLike[str]"] = (),
+        indexes: "Iterable[str | os.PathLike[str]] | None" = None,
         *,
         ucac4: "str | os.PathLike[str] | None" = None,
     ):
@@ -249,11 +260,15 @@ class Solver:
                 os.environ.get("FAYDE_CATALOG") or os.environ.get("FAYDE_UCAC4") or None
             )
             if catalog is None:
+                catalog = _native.data_catalog()
+            if catalog is None:
                 raise ValueError(
-                    "give the star catalogue, or set FAYDE_CATALOG to it "
-                    "(UCAC4, Tycho-2, or a star table; see docs/catalog.md)"
+                    "give the star catalogue, set FAYDE_CATALOG to it, or run "
+                    "`fayde data download` once (UCAC4, Tycho-2, or a star table; "
+                    "see docs/catalog.md)"
                 )
-        self._native = _native.Solver(os.fspath(catalog), [os.fspath(p) for p in indexes])
+        paths = [] if indexes is None else [os.fspath(p) for p in indexes]
+        self._native = _native.Solver(os.fspath(catalog), paths, indexes is None)
 
     def solve(self, x: Sequence[float], y: Sequence[float], **options: Any) -> Report:
         """Solve a source list. Returns the report; ``report["solved"]`` says whether it solved

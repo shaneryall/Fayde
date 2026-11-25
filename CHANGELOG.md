@@ -58,6 +58,19 @@ because the index files and their hashes date from 0.1.0.
   frames wider than 1°, the default set solved 161, and the set built with `--oversampling 100`
   solved 166. A build without `--oversampling` gives new content hashes; indexes built before
   keep working.
+- `fayde data download` fetches a catalog and the pattern tier set built from it in one command,
+  into Fayde's data folder: `FAYDE_DATA`, else the platform's folder for user data. With no
+  `--catalog` or `FAYDE_CATALOG`, commands use that catalog, and `fayde solve` and Python's
+  `fayde.Solver()` add its tier sets unless given `--index`, `--no-index` or `indexes=[]`. The
+  default download, 4.1 GB, holds Gaia DR3 to G = 15 and tiers for square images 0.5° to 4°
+  wide; on 171 real frames wider than 1° it solved 159, against 161 with UCAC4 and the same
+  tiers. Gaia data are CC BY-NC 3.0 IGO: the download prints the license and credit before it
+  downloads any file and saves them beside the files. It resumes, and keeps a file only once its
+  length and a hash of every byte match the release; `--verify` reads the files already there
+  again. `fayde data` shows what the folder holds, and `fayde data pack` writes a release for a
+  mirror. For Rust users, `fayde_api::data`, `Solver::open_with_data` and
+  `FcatCatalog::verify` are new; in Python, `fayde.data_dir()` is new and `Solver`'s `indexes`
+  defaults to `None`.
 
 ## 0.7.0 (2026-12-05)
 

@@ -28,6 +28,7 @@ use fayde_wcs::{Header, Wcs};
 use serde_json::{json, Value};
 
 mod calibrate;
+pub mod data;
 mod image;
 
 pub use calibrate::{
@@ -409,6 +410,16 @@ impl Solver {
     /// pattern indexes, which must have been built from that catalogue. A folder that holds a tier
     /// set (`fayde index build --fov <lo>:<hi>`) gives each of its tiers.
     pub fn open(catalog_path: &str, index_paths: &[String]) -> Result<Self, String> {
+        Self::open_with_data(catalog_path, index_paths, false)
+    }
+
+    /// [`Solver::open`], and when `index_paths` is empty and `data_indexes` is true, the tier
+    /// sets in the data folder that were built from this catalogue ([`data::tier_sets_for`]).
+    pub fn open_with_data(
+        catalog_path: &str,
+        index_paths: &[String],
+        data_indexes: bool,
+    ) -> Result<Self, String> {
         let absolute = |p: &str| {
             std::path::absolute(p)
                 .map(|a| a.to_string_lossy().into_owned())
@@ -417,6 +428,20 @@ impl Solver {
         let catalog = fayde_catalog::open(absolute(catalog_path)?).map_err(|e| {
             format!("catalogue: {e}. For details, run: fayde catalog check \"{catalog_path}\"")
         })?;
+        let from_data: Vec<String> = match data::data_dir() {
+            Some(dir) if data_indexes && index_paths.is_empty() => {
+                data::tier_sets_for(&dir.path, &catalog.id())
+                    .iter()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        let index_paths = if index_paths.is_empty() {
+            &from_data[..]
+        } else {
+            index_paths
+        };
         let mut paths = Vec::new();
         let mut indexes = Vec::new();
         for p in index_paths {

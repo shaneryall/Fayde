@@ -42,7 +42,7 @@ Fayde works as follows:
 - When the header gives the date of the image, Fayde moves the catalog positions to that date by
   their proper motions.
 - With a pointing and a precise pixel scale from the header, Fayde needs only the catalog.
-  Without them, it uses a pattern index that you build once.
+  Without them, it uses pattern indexes, which `fayde data download` fetches with the catalog.
 - Fayde runs from the command line and from Python, prebuilt for Linux, macOS, and Windows. Its
   numerical results are the same on every platform, so you can repeat a solve anywhere.
 
@@ -64,9 +64,10 @@ Fayde has the following limits:
 ## Quick start
 
 > [!IMPORTANT]
-> Fayde needs a star catalog on your disk: Tycho-2 (528 MB) for wide fields, UCAC4 (9 GB) for
-> narrow ones, or a Gaia download for your region. `fayde catalog download` fetches Tycho-2 or
-> UCAC4 for you. For more information, see [Choose and connect a star catalog](docs/catalog.md).
+> Fayde needs a star catalog on your disk and, for images without a pointing and pixel scale,
+> pattern indexes. `fayde data download` fetches both: 4.1 GB of Gaia DR3 stars and indexes for
+> square images 0.5° to 4° wide. Gaia data are free for non-commercial use. For other catalogs,
+> see [Choose and connect a star catalog](docs/catalog.md).
 
 For more information about virtual environment setup, prebuilt binaries without Python,
 or installation with Cargo, see [Install Fayde](docs/install.md).
@@ -82,30 +83,32 @@ To install Fayde and solve a frame, follow these steps:
 
    This installs both the `fayde` command and the Python module.
 
-2. <a id="get-the-ucac4-catalog"></a>For images wider than about 1.5°, download Tycho-2:
+2. <a id="get-the-ucac4-catalog"></a>Download the star catalog and pattern indexes:
 
    ```bash
-   fayde catalog download tycho2 Tycho2
+   fayde data download
    ```
 
-   For images about 0.2° to 1.5° wide, use `fayde catalog download ucac4 UCAC4` instead. When
-   the catalog is ready, Fayde prints a solve command with the catalog path. For Gaia DR3 or
-   another star table, see [Choose and connect a star catalog](docs/catalog.md).
+   The command prints the license of the Gaia DR3 data before it downloads the files.
+   Commercial use needs ESA's authorization; for the terms, see
+   [Download data for solving](docs/data.md). For other
+   catalogs, such as Tycho-2 for images wider than about 1.5°, see
+   [Choose and connect a star catalog](docs/catalog.md).
 
 3. Solve a frame:
 
    ```bash
-   fayde solve --image frame.fits --catalog Tycho2 -o frame.wcs
+   fayde solve --image frame.fits -o frame.wcs
    ```
 
-   Replace `frame.fits` with your image, `Tycho2` with your catalog directory or file, and
-   `frame.wcs` with the file to write. Fayde prints a JSON report. When its `solved` field is
-   `true`, `frame.wcs` holds the solution as FITS WCS header cards.
+   Replace `frame.fits` with your image and `frame.wcs` with the file to write. Fayde uses the
+   downloaded catalog and indexes. It prints a JSON report. When its `solved` field is `true`,
+   `frame.wcs` holds the solution as FITS WCS header cards.
 
    <!-- scripts/make_readme_example.py makes the frame, solves it and prints these fields. -->
 
-   For a synthetic frame 2° wide, drawn from Tycho-2 stars, the report includes the following
-   fields:
+   In a separate run, a synthetic frame 2° wide, drawn from Tycho-2 stars and solved with
+   `--catalog Tycho2`, gave a report that includes the following fields:
 
    ```json
    {
@@ -128,8 +131,8 @@ To install Fayde and solve a frame, follow these steps:
    largest predicted 1σ position error on a 5 × 5 grid that covers the frame. For every field,
    see [Report and profile fields](docs/report-fields.md).
 
-The image needs a header with the pointing and pixel scale. If the header lacks them, [give them
-on the command line](docs/usage.md#specify-the-pointing-and-scale).
+An image whose size the downloaded indexes don't cover needs a pointing and pixel scale. If its
+header lacks them, [give them on the command line](docs/usage.md#specify-the-pointing-and-scale).
 
 To locate streak candidates without a catalog, run
 `fayde detect --image frame.fits > frame.detections.json`. The report gives pixel endpoints
@@ -159,6 +162,7 @@ Jupyter.
 | Page | What it covers |
 |---|---|
 | [Install Fayde](docs/install.md) | Prerequisites, binaries, checksums, Cargo, and the Python package |
+| [Download data for solving](docs/data.md) | The catalog and pattern indexes that `fayde data download` fetches, their license, and the data folder |
 | [Choose and connect a star catalog](docs/catalog.md) | Supported catalogs (UCAC4, Tycho-2, Gaia and other tables), downloading, checking, and importing |
 | [Use the command line](docs/usage.md) | Solving, detection, source lists, instrument profiles and their calibration, search limits, the report's fields, and checking a WCS |
 | [Use Fayde from Python](docs/python.md) | The `Solver` class, `detect`, and how options map from the command line |

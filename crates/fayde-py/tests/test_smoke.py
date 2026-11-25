@@ -194,3 +194,19 @@ def test_cutout_prior_uses_delivered_size_with_header_only_wcs(solver):
         assert pointing["origin"] == "WCS image centre"
         assert pointing["ra_deg"] == pytest.approx(149.99976, abs=1e-5)
         assert pointing["dec_deg"] == pytest.approx(1.99995, abs=1e-5)
+
+
+def test_data_folder_gives_the_catalogue_when_none_is_named(tmp_path, monkeypatch):
+    monkeypatch.delenv("FAYDE_CATALOG", raising=False)
+    monkeypatch.delenv("FAYDE_UCAC4", raising=False)
+    monkeypatch.setenv("FAYDE_DATA", str(tmp_path))
+    assert fayde.data_dir() == str(tmp_path)
+    with pytest.raises(ValueError, match="fayde data download"):
+        fayde.Solver()
+    table = tmp_path / "stars.csv"
+    table.write_text("ra,dec,mag\n150.0,2.0,9.0\n150.1,2.1,10.0\n150.2,1.9,11.0\n")
+    from fayde import _native
+
+    assert _native.cli_main(["catalog", "import", str(table), "-o", str(tmp_path / "s.fcat")]) == 0
+    r = fayde.Solver().solve(X, Y, **ARGS)
+    assert "s.fcat" in r["identity"]["catalog"]["location"]

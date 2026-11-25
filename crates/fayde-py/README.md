@@ -52,7 +52,8 @@ if report["solved"]:
 Replace `/path/to/catalog` with the path to your star catalog, such as a UCAC4 or Tycho-2
 directory or a Gaia CSV file, and `frame.fits` with the path to your FITS image. If the
 `FAYDE_CATALOG` environment variable contains the path to the catalog, you can omit the catalog
-argument: `fayde.Solver()`.
+argument: `fayde.Solver()`. Without the variable, `fayde.Solver()` opens the catalog and indexes
+that the `fayde data download` command fetched.
 
 The `image` argument accepts the path to a FITS file, a 2-D NumPy array, or an Astropy HDU. For
 an array, pass the frame's header with `header`. You can use Fayde without NumPy or Astropy.

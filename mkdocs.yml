@@ -88,6 +88,7 @@ nav:
       - Solve a star field with Fayde: tutorials/solve-a-star-field.ipynb
   - How-to guides:
       - Install Fayde: install.md
+      - Download data for solving: data.md
       - Choose and connect a star catalog: catalog.md
       - Use the command line: usage.md
       - Use Fayde from Python: python.md

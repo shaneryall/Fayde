@@ -9,7 +9,7 @@ Fayde is developed and maintained by [Shane Ryall](https://shaneryall.com/).
 To solve your first image, follow these pages in order:
 
 1. [Install Fayde](install.md).
-2. [Choose and connect a star catalog](catalog.md).
+2. [Download data for solving](data.md).
 3. [Solve a frame](usage.md#solve-a-frame).
 
 ## Tutorials
@@ -24,6 +24,7 @@ Learn Fayde by working through a complete solve:
 Follow the steps for a task:
 
 - [Install Fayde](install.md)
+- [Download data for solving](data.md)
 - [Choose and connect a star catalog](catalog.md)
 - [Use the command line](usage.md)
 - [Use Fayde from Python](python.md)

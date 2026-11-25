@@ -309,10 +309,15 @@ struct Solver {
 #[pymethods]
 impl Solver {
     #[new]
-    #[pyo3(signature = (catalog, indexes = Vec::new()))]
-    fn new(py: Python<'_>, catalog: String, indexes: Vec<String>) -> PyResult<Self> {
+    #[pyo3(signature = (catalog, indexes = Vec::new(), data_indexes = false))]
+    fn new(
+        py: Python<'_>,
+        catalog: String,
+        indexes: Vec<String>,
+        data_indexes: bool,
+    ) -> PyResult<Self> {
         let inner = py
-            .detach(|| ApiSolver::open(&catalog, &indexes))
+            .detach(|| ApiSolver::open_with_data(&catalog, &indexes, data_indexes))
             .map_err(PyValueError::new_err)?;
         Ok(Self { inner })
     }
@@ -476,6 +481,23 @@ fn encode_report(report: Report) -> PyResult<(String, bool)> {
     Ok((text, report.error))
 }
 
+/// The data folder (`FAYDE_DATA`, else the platform default), or `None` when it can't be known.
+#[pyfunction]
+fn data_dir() -> Option<String> {
+    fayde_api::data::data_dir().map(|d| d.path.to_string_lossy().into_owned())
+}
+
+/// The catalogue a solve uses from the data folder, or `None` when the folder holds none.
+#[pyfunction]
+fn data_catalog() -> PyResult<Option<String>> {
+    let Some(dir) = fayde_api::data::data_dir() else {
+        return Ok(None);
+    };
+    fayde_api::data::default_catalog(&dir.path)
+        .map(|p| p.map(|p| p.to_string_lossy().into_owned()))
+        .map_err(PyValueError::new_err)
+}
+
 #[pyfunction]
 fn cli_main(py: Python<'_>, args: Vec<String>) -> u8 {
     py.detach(|| fayde_cli::run(&args))
@@ -486,6 +508,8 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Solver>()?;
     m.add_function(wrap_pyfunction!(detect, m)?)?;
     m.add_function(wrap_pyfunction!(cli_main, m)?)?;
+    m.add_function(wrap_pyfunction!(data_dir, m)?)?;
+    m.add_function(wrap_pyfunction!(data_catalog, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add("commit", fayde_api::commit())?;
     Ok(())

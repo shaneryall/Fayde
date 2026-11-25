@@ -3,6 +3,11 @@
 Fayde matches the stars in your image against a star catalog on your own disk. Fayde doesn't
 include a catalog, so you download one and tell Fayde where it is with `--catalog`.
 
+The quickest start is `fayde data download`, which fetches Gaia DR3 stars and the pattern
+indexes built from them into Fayde's data folder, where `fayde solve` and the other commands
+that take `--catalog` find them without it. For more information, see [Download data for solving](data.md). This page covers
+the other catalogs, and Gaia tables that you download yourself.
+
 To connect a catalog, follow these steps:
 
 1. [Pick a catalog](#pick-a-catalog) that suits your images.

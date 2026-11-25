@@ -729,6 +729,42 @@ impl FcatCatalog {
         &self.manifest
     }
 
+    /// Reads every byte after the cell table and checks the manifest's fingerprint, so a damaged
+    /// or altered file is found before use. Opening checks only the file's length and layout.
+    pub fn verify(&self) -> Result<(), CatalogError> {
+        let mut f = BufReader::with_capacity(1 << 20, self.file()?);
+        f.seek(SeekFrom::Start(self.data_start))
+            .map_err(|source| CatalogError::Io {
+                path: self.path.clone(),
+                source,
+            })?;
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        let mut buf = vec![0u8; 1 << 20];
+        loop {
+            let n = f.read(&mut buf).map_err(|source| CatalogError::Io {
+                path: self.path.clone(),
+                source,
+            })?;
+            if n == 0 {
+                break;
+            }
+            fnv(&mut hash, &buf[..n]);
+        }
+        let found = format!("{hash:016x}");
+        if found == self.manifest.fingerprint {
+            Ok(())
+        } else {
+            Err(malformed(
+                &self.path,
+                format!(
+                    "fingerprint {found}, the manifest states {}: the file is damaged or was \
+                     changed; download or import it again",
+                    self.manifest.fingerprint
+                ),
+            ))
+        }
+    }
+
     fn bands(&self) -> [Band; 3] {
         [self.manifest.band, Band::Default, Band::Default]
     }

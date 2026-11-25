@@ -372,6 +372,21 @@ fn a_star_count_whose_size_wraps_around_is_refused() {
 }
 
 #[test]
+fn verify_finds_a_changed_byte_that_opening_does_not() {
+    let path = temp("verify");
+    write(&path, grid(), &meta()).unwrap();
+    FcatCatalog::open(&path).unwrap().verify().unwrap();
+    let mut bytes = std::fs::read(&path).unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0x40;
+    std::fs::write(&path, &bytes).unwrap();
+    let cat = FcatCatalog::open(&path).unwrap();
+    let e = cat.verify().unwrap_err().to_string();
+    assert!(e.contains("fingerprint") && e.contains("again"), "{e}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
 fn rejects_a_truncated_file() {
     let path = temp("cut");
     write(&path, vec![rec(1, 10.0, 10.0), rec(2, 11.0, 10.0)], &meta()).unwrap();

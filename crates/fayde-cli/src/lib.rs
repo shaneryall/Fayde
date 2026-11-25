@@ -2,7 +2,7 @@
 //! [`run`], which returns the exit status, 0 on success and 1 on an error printed to stderr.
 //!
 //! [`run`] prints help for `--help` and the version for `--version`, and dispatches `solve`,
-//! `verify`, `refit`, `detect`, `calibrate`, `catalog`, `index build`, `index convert`,
+//! `verify`, `refit`, `detect`, `calibrate`, `catalog`, `data`, `index build`, `index convert`,
 //! `index info`, `bench`, and `compare` to `fayde-api` and the other Fayde crates. The Python
 //! package uses the same entry point for its `fayde` command.
 
@@ -18,6 +18,7 @@ mod bench;
 mod calibrate_cmd;
 mod catalog_cmd;
 mod compare;
+mod data_cmd;
 mod detect_cmd;
 mod download;
 mod solve_cmd;
@@ -31,6 +32,7 @@ pub fn run(args: &[String]) -> u8 {
             Some("detect") => DETECT_HELP,
             Some("calibrate") => CALIBRATE_HELP,
             Some("catalog") => catalog_cmd::HELP,
+            Some("data") => data_cmd::HELP,
             _ => USAGE,
         };
         return finish(out(help));
@@ -55,6 +57,7 @@ pub fn run(args: &[String]) -> u8 {
             index_info(file, true)
         }
         ["catalog", rest @ ..] => catalog_cmd::run(rest),
+        ["data", rest @ ..] => data_cmd::run(rest),
         ["bench", rest @ ..] => bench::run(rest),
         ["compare", rest @ ..] => compare::run(rest),
         ["detect", rest @ ..] => detect_cmd::run(rest),
@@ -123,14 +126,14 @@ const USAGE: &str = "usage:
   fayde index convert <file> -o <file>
   fayde index info (<file> | <folder>) [--verify]
   fayde detect --image <frame.fits> [-o <frame.sources.fits>] [detection options]
-  fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> [request options]
+  fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) [--catalog <path>] [request options]
                [--index <a.fidx | set>]... [--previous-wcs <prev.wcs> [--previous-header <prev.fits>]]
                [-o <out.wcs>]
-  fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> --wcs <in.wcs> [request options]
+  fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) [--catalog <path>] --wcs <in.wcs> [request options]
   fayde verify --catalog <path> --wcs <in.wcs> (--at <x,y>... | --at-sky <ra,dec>... | --at-sources <file>)
                [--header <frame.fits>] [--epoch <year>] [--pixel-error <px>] [--wcs-sigma <arcsec>]
                [--search-radius <arcsec>] [--max-stars <n>]
-  fayde refit  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> --wcs <in.wcs> [request options]
+  fayde refit  (--sources <frame.sources.fits> | --image <frame.fits>) [--catalog <path>] --wcs <in.wcs> [request options]
                [-o <out.wcs>]
      detection options (with --image): --fwhm <px> --detect-threshold <sigma> --saturation <adu>
        --gain <e/adu> --max-sources <n> (--trail-angle also guides detection)
@@ -149,6 +152,9 @@ const USAGE: &str = "usage:
                 [--instrument <profile.json>] [--no-header-wcs] [--hinted-only] [--deadline <s>]
   fayde bench --catalog <path> --index <file> [--frames <n>] [--seed <n>] [--size <px>] [--scale <arcsec/px>]
               [--image-mag <m>] [--deadline <s>] [--pattern-sources <n>]
+  fayde data [--dir <folder>]
+  fayde data download [<pack>] [--fov <lo>:<hi>] [--dir <folder>] [--mirror <url>] [--verify]
+  fayde data pack --catalog <file.fcat> --index <set folder> -o <folder> [--name <name>] [--default]
   fayde catalog download (tycho2 | ucac4) <directory> [--mirror <url>]
   fayde catalog check <path>
   fayde catalog import (<table.csv> | <Tycho-2 directory>) -o <stars.fcat> [--ra <col>] [--dec <col>] [--mag <col>] [--epoch <year>]
@@ -159,11 +165,11 @@ const USAGE: &str = "usage:
   Each command lists its options and defaults with --help.";
 
 const REQUEST_HELP: &str =
-    "fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> [options] [--index <a.fidx | set>]...
+    "fayde solve  (--sources <frame.sources.fits> | --image <frame.fits>) [--catalog <path>] [options] [--index <a.fidx | set>]...
              [--previous-wcs <prev.wcs> [--previous-header <prev.fits>]] [-o <out.wcs>]
-fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> --wcs <in.wcs> [options]
+fayde verify (--sources <frame.sources.fits> | --image <frame.fits>) [--catalog <path>] --wcs <in.wcs> [options]
 fayde verify --catalog <path> --wcs <in.wcs> (--at <x,y> | --at-sky <ra,dec> | --at-sources <file>)...
-fayde refit  (--sources <frame.sources.fits> | --image <frame.fits>) --catalog <path> --wcs <in.wcs> [options]
+fayde refit  (--sources <frame.sources.fits> | --image <frame.fits>) [--catalog <path>] --wcs <in.wcs> [options]
              [-o <out.wcs>]
 
 Once the inputs are read, the report (JSON) goes to stdout for every outcome: a solution, an
@@ -179,9 +185,12 @@ Inputs
                            X, Y (FITS pixels, first pixel centre at 1, 1); optional FLUX,
                            SIGMA or SIGMA_PX, P_STAR, TRUNCATED; --xyls is an older name
   --catalog <path>         star catalogue: UCAC4 or Tycho-2 directory, .fcat file, or CSV
-                           table (docs/catalog.md); --ucac4 is an older name
+                           table (docs/catalog.md); --ucac4 is an older name. Default:
+                           FAYDE_CATALOG, else the data folder's catalogue (fayde data)
   --index <a.fidx | set>   pattern index, or a tier set's folder; repeat for several (solve
-                           only; needed without a pointing and tight scale)
+                           only; needed without a pointing and tight scale). Default: the
+                           tier sets in the data folder built from the catalogue
+  --no-index               solve with the catalogue alone, without the data folder's sets
   --header <frame.fits>    frame header: pointing, scale, epoch, size, binning
   --instrument <json>      instrument profile (scale, parity, roll rule, binning rule,
                            pointing uncertainty); fayde calibrate writes one
@@ -332,7 +341,8 @@ beside the output, which it removes at the end.";
 const CONVERT_RUN_PATTERNS: usize = 1 << 25;
 
 /// The catalogue path: `--catalog` (or its older name `--ucac4`), else the `FAYDE_CATALOG`
-/// environment variable (or the older `FAYDE_UCAC4`).
+/// environment variable (or the older `FAYDE_UCAC4`), else the catalogue in the data folder that
+/// `fayde data download` fills ([`fayde_api::data`]).
 pub(crate) fn catalog_path(o: &HashMap<String, String>) -> Result<String, String> {
     match (o.get("catalog"), o.get("ucac4")) {
         (Some(_), Some(_)) => {
@@ -348,10 +358,16 @@ pub(crate) fn catalog_path(o: &HashMap<String, String>) -> Result<String, String
             }
         }
     }
+    if let Some(dir) = fayde_api::data::data_dir() {
+        if let Some(p) = fayde_api::data::default_catalog(&dir.path)? {
+            return Ok(p.to_string_lossy().into_owned());
+        }
+    }
     Err(
-        "no star catalogue given: add --catalog <path>, or set FAYDE_CATALOG to it. \
-         Fayde reads UCAC4, Tycho-2, and star tables such as a Gaia download \
-         (docs/catalog.md). To check a catalogue, run: fayde catalog check <path>"
+        "no star catalogue given: run `fayde data download` once to get one, or add \
+         --catalog <path>, or set FAYDE_CATALOG to it. Fayde reads UCAC4, Tycho-2, and star \
+         tables such as a Gaia download (docs/catalog.md). To check a catalogue, run: \
+         fayde catalog check <path>"
             .into(),
     )
 }

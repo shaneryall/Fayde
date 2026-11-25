@@ -25,7 +25,7 @@ pub(crate) const USAGE: &str =
 /// Bytes of `u4index.unf`: two 900 × 1440 arrays of 32-bit integers.
 const U4INDEX_BYTES: u64 = 900 * 1440 * 4 * 2;
 
-fn curl_available() -> bool {
+pub(crate) fn curl_available() -> bool {
     Command::new("curl")
         .arg("--version")
         .output()
@@ -70,7 +70,7 @@ fn curl(url: &str, part: &Path) -> Result<(), String> {
 /// - A transfer that failed is resumed once more; if that fails too, `part` stays for the next
 ///   run to resume, unless the server refused the range, in which case it starts over.
 /// - A transfer that curl completed but `finish` refuses (a damaged file) starts over once.
-fn fetch(
+pub(crate) fn fetch(
     url: &str,
     part: &Path,
     finish: &dyn Fn(&Path) -> Result<(), String>,
@@ -85,7 +85,7 @@ fn fetch(
             let _ = std::fs::remove_file(part);
             curl(url, part)
         }
-        Err(e) if e.contains("416") => {
+        Err(e) if e.contains("416") || e.contains("(33)") => {
             let _ = std::fs::remove_file(part);
             curl(url, part)
         }
@@ -97,20 +97,20 @@ fn fetch(
     finish(part)
 }
 
-fn size(path: &Path) -> Option<u64> {
+pub(crate) fn size(path: &Path) -> Option<u64> {
     std::fs::metadata(path)
         .ok()
         .filter(|m| m.is_file())
         .map(|m| m.len())
 }
 
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut s = path.as_os_str().to_owned();
     s.push(suffix);
     PathBuf::from(s)
 }
 
-fn mb(bytes: u64) -> String {
+pub(crate) fn mb(bytes: u64) -> String {
     match bytes {
         b if b >= 1_000_000_000 => format!("{:.1} GB", b as f64 / 1e9),
         b if b >= 1_000_000 => format!("{:.0} MB", b as f64 / 1e6),

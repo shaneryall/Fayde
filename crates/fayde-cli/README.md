@@ -5,10 +5,11 @@ The `fayde-cli` crate provides the `fayde` command for the
 a star field. The command finds the stars, matches them against a star catalog, and returns a
 verified world coordinate system (WCS) solution with its measured accuracy.
 
-You need a local copy of a star catalog, which isn't included with this crate. For fields wider
-than about 1.5°, download Tycho-2 with `fayde catalog download tycho2 Tycho2`. For fields about
-0.2° to 1.5° wide, download UCAC4 with `fayde catalog download ucac4 UCAC4`. For other catalogs,
-see
+You need a local copy of a star catalog, which isn't included with this crate.
+`fayde data download` fetches Gaia DR3 stars and the pattern indexes built from them, 4.1 GB for
+square images 0.5° to 4° wide, into a folder where `fayde solve` finds them without options. Gaia data
+are free for non-commercial use; for the license and other catalogs, see
+[Download data for solving](https://github.com/shaneryall/Fayde/blob/main/docs/data.md) and
 [Choose and connect a star catalog](https://github.com/shaneryall/Fayde/blob/main/docs/catalog.md).
 
 ## Install the command
@@ -33,7 +34,8 @@ fayde solve --image FRAME --catalog CATALOG -o OUTPUT
 Replace the following:
 
 - `FRAME`: The path to the FITS image, for example `frame.fits`
-- `CATALOG`: The path to the catalog directory or file, for example `Tycho2`
+- `CATALOG`: The path to the catalog directory or file, for example `Tycho2`, or leave out
+  `--catalog CATALOG` to use the catalog and indexes that `fayde data download` fetched
 - `OUTPUT`: The path to the WCS file to write, for example `frame.wcs`
 
 The command prints a JSON report to standard output.
