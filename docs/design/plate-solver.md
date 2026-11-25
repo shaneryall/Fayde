@@ -545,6 +545,17 @@ the match gate along a known trail for truncated sources. The solve also scores 
 roll and scale priors. The verifier treats each position error as isotropic and doesn't compare
 brightnesses.
 
+The score of the converged fit uses each fitted source's leave-one-out offset. Fayde matches
+sources by their fitted offsets, and to score a match it divides the source's offset and its
+variance by 1 − h. The leverage h measures how much the source fixes its own predicted position
+(Hoaglin & Welsch 1978). With no priors, a TAN fit with a fixed reference pixel has six free
+parameters (CRVAL and the four CD terms), so three noncollinear sources with very small position
+errors, such as hot pixels measured as sharp points, can fix a wrong fit by themselves. Their
+fitted offsets are then close to zero, and without the correction each would score as a
+near-certain match. The correction costs frames with very few stars, where the fit has little
+left over to test: of 10 synthetic frames with 4 stars, 3 false sources, and pointing and scale
+priors, 1 solves (8 without the correction). With roll and parity priors as well, all 10 solve.
+
 Each solution reports its number of false alarms (NFA), `hypotheses_tested × exp(−log_odds)`.
 Acceptance uses the log-odds minus the natural logarithm of the hypothesis count. The fixed-model
 likelihood argument assumes independent uniform null sources. Refitting on provisional matches

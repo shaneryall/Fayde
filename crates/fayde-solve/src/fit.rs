@@ -50,16 +50,20 @@ impl WcsCovariance {
         (self.basis_quadratic(p) * self.scale2).sqrt() * self.rad_per_px.to_degrees() * 3600.0
     }
 
-    pub(crate) fn basis_quadratic(&self, p: PixelPos) -> f64 {
+    /// The fit's basis functions at `p`, in the normalized offsets the fit uses.
+    pub(crate) fn basis(&self, p: PixelPos) -> Vec<f64> {
         let (u, v) = (
             (p.x - self.crpix.x) / self.norm,
             (p.y - self.crpix.y) / self.norm,
         );
-        let f: Vec<f64> = self
-            .terms
+        self.terms
             .iter()
             .map(|&(a, b)| u.ppowi(a as i32) * v.ppowi(b as i32))
-            .collect();
+            .collect()
+    }
+
+    pub(crate) fn basis_quadratic(&self, p: PixelPos) -> f64 {
+        let f = self.basis(p);
         let k = f.len();
         let mut q = 0.0;
         for i in 0..k {
@@ -107,7 +111,7 @@ fn solve_with_prior(
     cy: &[f64],
     norm: f64,
     pr: &LinearPrior,
-) -> Option<(Vec<f64>, Vec<f64>)> {
+) -> Option<(Vec<f64>, Vec<f64>, Vec<f64>)> {
     let (c1, c2, d1, d2) = (cx[1], cx[2], cy[1], cy[2]);
     let det = c1 * d2 - c2 * d1;
     let flip = match pr.parity {
@@ -163,13 +167,41 @@ fn solve_with_prior(
             }
         }
     }
-    let x = solve_dense(m, v)?;
-    Some((x[..k].to_vec(), x[k..].to_vec()))
+    let x = solve_dense(m.clone(), v)?;
+    Some((x[..k].to_vec(), x[k..].to_vec(), m))
 }
 
 pub(crate) struct PolyFit {
     pub wcs: Wcs,
     pub cov: WcsCovariance,
+    /// Inverse of the joint normal matrix of the x and y coefficients (2k × 2k) when a scale or
+    /// roll prior took part in the fit.
+    pub prior_inverse: Option<Vec<f64>>,
+}
+
+/// Leverage of a fitted pair with weight `w` at pixel `p`: the weight of its own position on its
+/// predicted position, averaged over x and y (Hoaglin & Welsch 1978). `prior_inverse` is
+/// [`PolyFit::prior_inverse`], so that the scale and roll priors count when they took part.
+pub(crate) fn leverage(
+    cov: &WcsCovariance,
+    prior_inverse: Option<&[f64]>,
+    w: f64,
+    p: PixelPos,
+) -> f64 {
+    let Some(m) = prior_inverse else {
+        return w * cov.basis_quadratic(p);
+    };
+    let f = cov.basis(p);
+    let k = f.len();
+    let n = 2 * k;
+    let (mut hx, mut hy) = (0.0, 0.0);
+    for i in 0..k {
+        for j in 0..k {
+            hx += f[i] * m[i * n + j] * f[j];
+            hy += f[i] * m[(k + i) * n + (k + j)] * f[j];
+        }
+    }
+    (w * (hx + hy) / 2.0).max(0.0)
 }
 
 pub(crate) fn fit_poly(
@@ -218,6 +250,7 @@ pub(crate) fn fit_poly(
     let mut crval = crval0;
     let mut cx = vec![0.0; k];
     let mut cy = vec![0.0; k];
+    let mut joint = None;
     for _ in 0..5 {
         let mut vx = vec![0.0; k];
         let mut vy = vec![0.0; k];
@@ -233,7 +266,16 @@ pub(crate) fn fit_poly(
             Some((prior, normal)) => {
                 let cx = factor.solve(vx.clone())?;
                 let cy = factor.solve(vy.clone())?;
-                solve_with_prior(normal, &vx, &vy, k, &cx, &cy, norm, prior).unwrap_or((cx, cy))
+                match solve_with_prior(normal, &vx, &vy, k, &cx, &cy, norm, prior) {
+                    Some((px, py, m)) => {
+                        joint = Some(m);
+                        (px, py)
+                    }
+                    None => {
+                        joint = None;
+                        (cx, cy)
+                    }
+                }
             }
             None => (factor.solve(vx)?, factor.solve(vy)?),
         };
@@ -277,6 +319,7 @@ pub(crate) fn fit_poly(
         }
     });
     let inv_normal = factor.inverse()?;
+    let prior_inverse = joint.and_then(|m| DenseFactor::new(m, 2 * k)?.inverse());
     Some(PolyFit {
         wcs: Wcs { tan, sip },
         cov: WcsCovariance {
@@ -289,6 +332,7 @@ pub(crate) fn fit_poly(
             crpix,
             norm,
         },
+        prior_inverse,
     })
 }
 

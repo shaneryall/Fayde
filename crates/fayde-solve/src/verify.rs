@@ -47,6 +47,8 @@ pub(crate) struct Assessment {
 }
 
 const SIGMA_FLOOR_PX: f64 = 1e-3;
+/// Leverage limit, so that `1 / (1 - h)` stays finite for a source the fit passes through exactly.
+const MAX_LEVERAGE: f64 = 1.0 - 1e-9;
 
 pub(crate) fn assess(
     sources: &[TestSource],
@@ -54,6 +56,21 @@ pub(crate) fn assess(
     area: f64,
     sigma_scale: f64,
     seed: &[usize],
+) -> Assessment {
+    assess_leave_one_out(sources, refs, area, sigma_scale, seed, &[])
+}
+
+/// As [`assess`], scoring each match by its leave-one-out offset: a source with leverage `h` in
+/// the fit that placed the reference stars has its offset divided by `1 - h` and its variance by
+/// `1 - h` (Hoaglin & Welsch 1978, *Am. Stat.* 32(1), 17). `leverage[i]` belongs to source `i`;
+/// sources past its end have none. Matching itself uses the offsets as fitted.
+pub(crate) fn assess_leave_one_out(
+    sources: &[TestSource],
+    refs: &[RefStar],
+    area: f64,
+    sigma_scale: f64,
+    seed: &[usize],
+    leverage: &[f64],
 ) -> Assessment {
     let n_ref = refs.len().max(1) as f64;
     let grid = Grid::build(refs.iter().map(|r| r.px).collect());
@@ -102,8 +119,16 @@ pub(crate) fn assess(
             Some(k) => {
                 let (sa_k, sc_k) = comb(k);
                 let (da, dc) = split(k);
-                let g = (-0.5 * ((da / sa_k).ppowi(2) + (dc / sc_k).ppowi(2))).pexp()
-                    / (2.0 * std::f64::consts::PI * sa_k * sc_k);
+                let h = leverage
+                    .get(i)
+                    .copied()
+                    .unwrap_or(0.0)
+                    .clamp(0.0, MAX_LEVERAGE);
+                let (offset, spread) = (1.0 / (1.0 - h), (1.0 / (1.0 - h)).sqrt());
+                let (da, dc) = (da * offset, dc * offset);
+                let (la, lc) = (sa_k * spread, sc_k * spread);
+                let g = (-0.5 * ((da / la).ppowi(2) + (dc / lc).ppowi(2))).pexp()
+                    / (2.0 * std::f64::consts::PI * la * lc);
                 let sigma = sc_k;
                 let fg = (1.0 - s.distractor) * (area / n_ref) * g;
                 let ratio = fg + s.distractor;
@@ -253,5 +278,38 @@ mod tests {
         let seeded = assess(&stars, &refs, 1e6, 1.0, &[0, 1, 2, 3]);
         assert_eq!(seeded.hits.len(), 20);
         assert!((seeded.log_odds - clean * 16.0 / 20.0).abs() < 1e-9);
+    }
+    #[test]
+    fn sources_the_fit_passes_through_add_no_evidence() {
+        let refs: Vec<RefStar> = (0..3)
+            .map(|k| RefStar {
+                px: [100.0 + 300.0 * k as f64, 400.0 - 150.0 * k as f64],
+                star: k,
+                sigma_px: 0.0,
+            })
+            .collect();
+        let sharp: Vec<TestSource> = refs
+            .iter()
+            .map(|r| TestSource {
+                px: [r.px[0] + 1e-6, r.px[1]],
+                sigma: 0.05,
+                sigma_defaulted: false,
+                distractor: 0.25,
+                along: 0.0,
+                angle: 0.0,
+            })
+            .collect();
+        let plain = assess(&sharp, &refs, 2.6e5, 1.0, &[]);
+        assert!(plain.log_odds > 30.0, "{}", plain.log_odds);
+        let same = assess_leave_one_out(&sharp, &refs, 2.6e5, 1.0, &[], &[0.0; 3]);
+        assert_eq!(same.log_odds, plain.log_odds);
+        let pinned = assess_leave_one_out(&sharp, &refs, 2.6e5, 1.0, &[], &[1.0; 3]);
+        assert!(pinned.log_odds < 0.0, "{}", pinned.log_odds);
+        let shared = assess_leave_one_out(&sharp, &refs, 2.6e5, 1.0, &[], &[0.1; 3]);
+        assert!(
+            shared.log_odds > plain.log_odds - 3.0 * 0.2,
+            "{}",
+            shared.log_odds
+        );
     }
 }

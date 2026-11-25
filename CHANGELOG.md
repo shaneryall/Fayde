@@ -35,6 +35,10 @@ because the index files and their hashes date from 0.1.0.
   pointing, no scale prior, and both all-sky indexes, the pattern-hash stages averaged 0.56 s per
   frame, down from 2.58 s. All solutions stayed the same. For Rust users: `Index::lookup_in` and
   `Region` are new.
+- A blind solve could accept a wrong field when a few sources with very small position errors,
+  such as hot pixels, fixed the fit by themselves. Fayde now scores each match on its
+  leave-one-out offset. On 400 real frames, the same frames solved at the same centers, with and
+  without hints. Frames with only four stars and no roll prior solve less often.
 
 ## 0.7.0 (2026-12-05)
 

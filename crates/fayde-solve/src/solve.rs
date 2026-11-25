@@ -25,8 +25,8 @@ use fayde_wcs::{gnomonic, gnomonic_inverse, Parity, TanWcs, Wcs};
 
 use crate::{
     fit::{
-        fit_best_order, held_out_order, LinearPrior, Pair, WcsCovariance, FINAL_OBS_PER_PARAM,
-        GROWTH_OBS_PER_PARAM,
+        self, fit_best_order, held_out_order, LinearPrior, Pair, WcsCovariance,
+        FINAL_OBS_PER_PARAM, GROWTH_OBS_PER_PARAM,
     },
     grid::Grid,
     refset::RefSet,
@@ -34,7 +34,7 @@ use crate::{
         Match, Outcome, Priors, ScalePrior, Solution, SolveError, SolveMethod, SolveRequest,
         StageTrace, Verification,
     },
-    verify::{assess, Assessment, RefStar, TestSource},
+    verify::{assess, assess_leave_one_out, Assessment, RefStar, TestSource},
 };
 
 const SEED_STARS_PER_SOURCE: f64 = 3.0;
@@ -72,6 +72,8 @@ struct Converged {
     wcs: Wcs,
     error_scale: f64,
     covariance: WcsCovariance,
+    /// [`fit::PolyFit::prior_inverse`] of the last fit.
+    prior_inverse: Option<Vec<f64>>,
     refs: Vec<RefStar>,
     assessment: Assessment,
     log_odds: f64,
@@ -521,6 +523,11 @@ impl<'a> Ctx<'a> {
         })
     }
 
+    /// Refits and rematches until the matches and the error scale settle or the iterations run
+    /// out, then scores the fit. The score uses each fitted source's leave-one-out offset, from
+    /// its leverage (its weight on its own predicted position), so a source that the fit can place
+    /// exactly by itself, such as one of a few with very small position errors, adds no evidence
+    /// for the fit.
     fn converge_with(
         &self,
         set: &RefSet,
@@ -541,6 +548,8 @@ impl<'a> Ctx<'a> {
             let mut covariance = None;
             let mut last: Option<(Vec<(usize, usize)>, f64)> = None;
             let mut last_pairs = Vec::new();
+            let mut last_sources = Vec::new();
+            let mut prior_inverse = None;
             for iteration in 0..FINAL_FIT_MAX_ITERATIONS {
                 let refs = self.refs(set, &wcs);
                 let a = assess(&self.tests, &refs, area, error_scale, seed_sources);
@@ -597,10 +606,12 @@ impl<'a> Ctx<'a> {
                     .sqrt()
                     .max(floor);
                 wcs = fit.wcs;
+                prior_inverse = fit.prior_inverse;
                 let mut cov = fit.cov;
                 cov.scale2 = error_scale * error_scale;
                 covariance = Some(cov);
                 last_pairs = pairs;
+                last_sources = a.hits.iter().map(|h| h.source).collect();
             }
             if wcs.sip.is_some() {
                 let keep = self.supported_order(&wcs, &last_pairs, error_scale);
@@ -609,8 +620,27 @@ impl<'a> Ctx<'a> {
                     continue;
                 }
             }
+            let covariance = covariance?;
+            let mut leverage = vec![0.0; self.tests.len()];
+            for (pair, &source) in last_pairs.iter().zip(&last_sources) {
+                if pair.w > 0.0 {
+                    leverage[source] = fit::leverage(
+                        &covariance,
+                        prior_inverse.as_deref(),
+                        pair.w,
+                        PixelPos::new(pair.px[0], pair.px[1]),
+                    );
+                }
+            }
             let refs = self.refs(set, &wcs);
-            let assessment = assess(&self.tests, &refs, area, error_scale, seed_sources);
+            let assessment = assess_leave_one_out(
+                &self.tests,
+                &refs,
+                area,
+                error_scale,
+                seed_sources,
+                &leverage,
+            );
             let confident = assessment
                 .hits
                 .iter()
@@ -627,7 +657,8 @@ impl<'a> Ctx<'a> {
             return Some(Converged {
                 wcs,
                 error_scale,
-                covariance: covariance?,
+                covariance,
+                prior_inverse,
                 refs,
                 assessment,
                 log_odds,
@@ -657,6 +688,7 @@ impl<'a> Ctx<'a> {
             mut wcs,
             error_scale,
             covariance,
+            prior_inverse,
             refs,
             assessment: a,
             log_odds,
@@ -702,7 +734,12 @@ impl<'a> Ctx<'a> {
                 continue;
             };
             let w_fit = h.inlier_prob / h.sigma.ppowi(2) * error_scale.ppowi(2);
-            let lev = w_fit * covariance.basis_quadratic(PixelPos::new(r.px[0], r.px[1]));
+            let lev = fit::leverage(
+                &covariance,
+                prior_inverse.as_deref(),
+                w_fit,
+                PixelPos::new(r.px[0], r.px[1]),
+            );
             if lev < 0.999 {
                 let res2 = (r.px[0] - px.x).ppowi(2) + (r.px[1] - px.y).ppowi(2);
                 loo.push(res2 / (1.0 - lev).ppowi(2));
