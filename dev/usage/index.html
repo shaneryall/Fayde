@@ -587,6 +587,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#solve-the-next-frame-of-a-pass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Solve the next frame of a pass
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#limit-the-search-time" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1271,6 +1282,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#solve-the-next-frame-of-a-pass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Solve the next frame of a pass
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#limit-the-search-time" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1826,6 +1848,75 @@ once from the catalog. To build the recommended indexes, see
 </code></pre></div>
 <p>Replace <code>INDEX</code> with the path to a pattern index, for example <code>allsky-1.0.fidx</code>. To use
 several indexes, add <code>--index</code> once for each file.</p>
+<h3 id="solve-the-next-frame-of-a-pass">Solve the next frame of a pass<a class="headerlink" href="#solve-the-next-frame-of-a-pass" title="Permanent link">&para;</a></h3>
+<p>When you solve the frames of one pass in time order, a solved frame can help solve the next
+one. Between two frames, a telescope that tracks a target moves the field by about the change
+in its header pointing, and the roll changes little. Fayde can carry the WCS of a solved frame
+to the next frame and try it when the search finds nothing. Use this mode when the next frame
+has too few stars for the search, or when Fayde can't search, for example without a pixel scale
+or a pattern index.</p>
+<p>To solve a frame from an earlier frame of the same pass, follow these steps:</p>
+<ol>
+<li>Solve the earlier frame and write its WCS:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>solve<span class="w"> </span>--image<span class="w"> </span>PREVIOUS<span class="w"> </span>--ucac4<span class="w"> </span>UCAC4_DIR<span class="w"> </span>-o<span class="w"> </span>PREVIOUS_WCS
+</code></pre></div>
+<ol>
+<li>Solve the frame with the earlier frame's WCS and header:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>solve<span class="w"> </span>--image<span class="w"> </span>FRAME<span class="w"> </span>--ucac4<span class="w"> </span>UCAC4_DIR<span class="w"> </span>--previous-wcs<span class="w"> </span>PREVIOUS_WCS<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--previous-header<span class="w"> </span>PREVIOUS<span class="w"> </span>-o<span class="w"> </span>OUTPUT
+</code></pre></div>
+<p>Replace the following:</p>
+<ul>
+<li><code>PREVIOUS</code>: The earlier frame's FITS image or header file, for example <code>frame-041.fits</code></li>
+<li><code>PREVIOUS_WCS</code>: The WCS file of the earlier frame's solution, for example <code>frame-041.wcs</code></li>
+</ul>
+<p>Fayde predicts the frame's WCS from the earlier one as follows:</p>
+<ul>
+<li>Fayde moves the WCS by the change in pointing between the two frame headers. It reads both
+  pointings the same way, from a header WCS or from the pointing keywords when you add
+  <code>--no-header-wcs</code>. An error in the header pointing that both frames share cancels out. The
+  <code>--ra</code>, <code>--dec</code>, and <code>--no-pointing</code> options change the pointing prior, not this shift.</li>
+<li>If the instrument profile has a roll rule, Fayde also turns the WCS by the change in roll
+  between the two headers. Otherwise the WCS keeps its roll.</li>
+<li>Without <code>--previous-header</code>, Fayde tries the WCS without moving it. This works only when the
+  two frames point at almost the same place.</li>
+<li>The WCS must be for an image of the same size as the frame. Otherwise Fayde adds a warning to
+  the report and doesn't use the WCS.</li>
+</ul>
+<p>If the planned search finds no solution, Fayde tries the predicted WCS as one more hypothesis.
+It matches stars within 24 pixels, fits the WCS with progressively smaller match radii, and
+applies the usual verification and hard prior limits. When the prediction succeeds, <code>method</code>
+is <code>Sequence</code> and <code>solved_by_stage</code> is <code>previous frame</code>. The <code>search</code> field lists the stages in
+execution order. The report's <code>priors</code> field has a <code>previous_frame</code> field with the following
+values:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>crval_deg</code></td>
+<td>The predicted right ascension and declination of the image center, in degrees</td>
+</tr>
+<tr>
+<td><code>pointing_shift_deg</code></td>
+<td>The angle between the two header pointings, in degrees, or <code>null</code> when Fayde didn't move the WCS</td>
+</tr>
+<tr>
+<td><code>pointing_origin</code></td>
+<td>The header keywords that gave the frame's pointing, or <code>null</code></td>
+</tr>
+<tr>
+<td><code>roll_change_deg</code></td>
+<td>The change in roll from the instrument profile's roll rule, in degrees, or <code>null</code></td>
+</tr>
+</tbody>
+</table>
 <h3 id="limit-the-search-time">Limit the search time<a class="headerlink" href="#limit-the-search-time" title="Permanent link">&para;</a></h3>
 <p>Search time increases with the area within the pointing radius. The following measurements
 show exhausted searches of real frames on a 32-core x86_64 Linux computer, with the pixel
@@ -1966,7 +2057,7 @@ position error at the sampled positions across the frame.</p>
 </tr>
 <tr>
 <td><code>method</code></td>
-<td>How Fayde found the solution: <code>PairSeeds</code> from star pairs around the pointing, <code>PatternHash</code> from a pattern index, or <code>Refit</code> from the WCS that you gave</td>
+<td>How Fayde found the solution: <code>PairSeeds</code> from star pairs around the pointing, <code>PatternHash</code> from a pattern index, <code>Refit</code> from the WCS that you gave, or <code>Sequence</code> from an earlier frame's WCS. For more information about <code>Sequence</code>, see <a href="#solve-the-next-frame-of-a-pass">Solve the next frame of a pass</a>.</td>
 </tr>
 <tr>
 <td><code>index_hash</code></td>
@@ -1982,7 +2073,7 @@ position error at the sampled positions across the frame.</p>
 </tr>
 <tr>
 <td><code>priors</code></td>
-<td>The priors that Fayde used, and in each prior's <code>origin</code> field, where the prior came from: the command line, the instrument profile, or a header keyword. It also gives the instrument profile's name, the trail, the number of truncated sources, and the default position error.</td>
+<td>The priors that Fayde used, and in each prior's <code>origin</code> field, where the prior came from: the command line, the instrument profile, or a header keyword. It also gives the instrument profile's name, the trail, the number of truncated sources, the default position error, and with <code>--previous-wcs</code>, the prediction from the earlier frame (<code>previous_frame</code>).</td>
 </tr>
 <tr>
 <td><code>warnings</code></td>

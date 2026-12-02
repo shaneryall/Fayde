@@ -1976,6 +1976,10 @@ detector and give the xylist.</p>
 <td><code>fayde-fits</code></td>
 </tr>
 <tr>
+<td>Neighbor hints: a frame solved from a solved neighbor's WCS (§5.6)</td>
+<td><code>fayde-wcs</code> (<code>carry_wcs</code>), <code>fayde-solve</code> (previous-frame stage), <code>fayde-api</code></td>
+</tr>
+<tr>
 <td>UCAC4 cone search; "is there a catalog star here?" check</td>
 <td><code>fayde-catalog</code> (cone search) + <code>fayde verify --at</code></td>
 </tr>
@@ -2432,8 +2436,8 @@ against 3 ms for the pair-seed solve it delays, and the mean went from 4.5 ms to
 Indexes whose region cannot contain the field are skipped, and implausible priors are rejected
 rather than searched: a scale prior that implies a field wider than a hemisphere (header
 placeholders such as <code>CDELT = 1</code>) is an input error, and <code>fayde-fits</code> drops such header scales
-with a warning. A sequence stage (predict from the previous frame, §5.6) will go first once
-implemented.</p>
+with a warning. With a previous frame's predicted WCS, a sequence stage (§5.6) goes last,
+also when the plan is otherwise empty.</p>
 <h3 id="53-matchers-fayde-solve">5.3 Matchers (<code>fayde-solve</code>)<a class="headerlink" href="#53-matchers-fayde-solve" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Image sources are tried in order of <code>p_star</code> × brightness, not brightness alone, widening the
@@ -2510,10 +2514,60 @@ empirical calibration for each search regime (§9).</p>
   per-star residuals, weighted RMS, and a leave-one-out RMS when there are enough matches.</li>
 </ul>
 <h3 id="56-sequence-mode">5.6 Sequence mode<a class="headerlink" href="#56-sequence-mode" title="Permanent link">&para;</a></h3>
-<p>The solver keeps state for a sequence ID: last WCS, timestamps, fitted pointing drift. For frame N
-it predicts the WCS, runs §5.4 only, and accepts if it passes. This replaces a pipeline-side
-neighbor-hint ladder for the common case and stays separate from WCS <em>borrowing</em>: Fayde never
-returns a WCS that did not pass verification on the frame itself.</p>
+<p>For frame N, Fayde can predict a WCS from a solved frame of the same pass and verify it when
+the usual search produces no solution. The caller passes the earlier frame's solution with
+each request (<code>SolveRequest::previous</code>, CLI <code>--previous-wcs</code> and
+<code>--previous-header</code>; Python <code>previous_wcs</code> and <code>previous_header</code>).</p>
+<p>On an archive of real frames tracking satellites, 1,639 of the 3,103 frames without a solution
+had a solved frame of the same pass within 2 minutes. An experiment moved the neighbor's solved
+WCS by the change in header pointing and refitted it on the unsolved frame (<code>fayde refit</code>): 211
+of 927 such frames solved. Between such neighbors the solved roll changed by 0.035° (median;
+99th percentile 0.29°).</p>
+<p><code>fayde_wcs::carry_wcs</code> makes the prediction, and <code>fayde-api</code> reads the headers and the profile:</p>
+<ul>
+<li><code>CRVAL</code> moves by the rotation of the sphere that takes the earlier frame's header pointing to
+  this frame's, about the axis <code>from × to</code> (Rodrigues' formula, no angles). There is no RA and
+  Dec arithmetic, so the prediction holds near the poles and across RA 0. Both pointings are
+  read the same way (header WCS, or pointing keywords with <code>no_header_wcs</code>), so a pointing
+  error the two frames share cancels.</li>
+<li>The CD matrix is kept: the image axes keep their position angles relative to the local north.
+  That is what an equatorial mount does, and what the neighbors above show (the 0.035° is the
+  change in that angle). The rotation itself would also turn the axes relative to north, by
+  about Δα·sin δ (the convergence of the meridians); that turn is not applied. When the
+  instrument profile's roll rule gives the roll of both frames, the CD columns turn by the
+  difference: a roll rule describes a camera whose roll follows the pointing (an alt-azimuth
+  mount, a spacecraft).</li>
+<li><code>CRPIX</code> and any SIP terms are kept: they belong to the detector.</li>
+<li>Without the earlier header, or a pointing in either header, the WCS is not moved (with a
+  warning when a header was given but has no pointing). A WCS of another image size is not used
+  (warning). The report's <code>priors.previous_frame</code> records the predicted <code>CRVAL</code>, the pointing
+  shift and its origin, and the roll change.</li>
+</ul>
+<p>The prediction is one hypothesis in the shared false-alarm count, tried as the stage <code>previous
+frame</code> after the plan of §5.2a finds nothing: re-match with radii 24 → 12 → 6 → 3 px (a refit starts
+at 12) and a linear refit at each, then the final fit of §5.5 with SIP by BIC. The result must clear
+<code>accept_log_odds</code> after ln(hypotheses tested), with its prior terms, and lie within the priors' hard
+limits, like any solution, and its fit may need an error-scale factor of at most 3; it is reported
+with method <code>Sequence</code>. Frames the plan solves never reach it, so their solutions are the same with
+or without a prediction. The stage also runs when the plan is empty (no pointing and no index), and
+the abstention then says both. It is not repeated in the relaxed pass of <code>relax_priors_on_failure</code>,
+and it is not tried with fewer than 4 usable sources. Measured on synthetic 1024 × 1024 frames at
+3″/px with 30% false sources and the axes turned 0.3° (20 frames per offset): a prediction off by up
+to 20 px solved all 20 from the 24 px start; from a refit's 12 px start, 2 of 20 at 15 px and none
+at 20 px. At 25 px, 9 of 20 solved; at 30 px, none. On 20 frames of random sources, a prediction at
+the field gave no solution.</p>
+<p>The stage's place in the search and its error-scale limit come from an archive of 46,215 real
+frames tracking satellites, with each pass solved in time order and the previous solved frame
+of the pass (at most 2 minutes earlier) as the prediction. Tried first,
+the stage solved 33,772 frames the search also solved, with the same matches and residuals, but
+replaced 42 of them with worse solutions: in crowded or cluttered frames a prediction re-matched
+from 24 px can settle on a smeared fit that still verifies, with error-scale factors of 6 to 120,
+where 99% of the search's own solutions need at most 3.3. Tried last and held to a factor of 3,
+it solves 45 frames the search could not (residual RMS median 2.3 px) and changes no other frame.</p>
+<p>A request carries at most one WCS predicted from an earlier solution, and nothing else from the
+pass: there is no motion model, and the earlier solution's covariance is not used as a prior.
+Fayde never returns a WCS that did not pass verification on the frame itself, so it never
+borrows a neighbor's WCS for a frame it cannot solve.</p>
 <h2 id="6-input-contract">6. Input contract<a class="headerlink" href="#6-input-contract" title="Permanent link">&para;</a></h2>
 <p>The <a href="https://github.com/shaneryall/Fayde/blob/main/crates/fayde-solve/src/request.rs">Rust request types</a> define what the solver
 consumes. The <a href="https://github.com/shaneryall/Fayde/blob/main/crates/fayde-api/src/lib.rs">shared API</a> resolves header values, instrument
@@ -2610,6 +2664,10 @@ as <code>sigma_px</code>. See <a href="../../usage/#read-the-detection-report">R
 <tr>
 <td>Parity</td>
 <td>Choose the image handedness.</td>
+</tr>
+<tr>
+<td>Previous WCS</td>
+<td>Seed an optional sequence stage when the usual search finds no solution (§5.6). This is the separate <code>SolveRequest::previous</code> field.</td>
 </tr>
 </tbody>
 </table>

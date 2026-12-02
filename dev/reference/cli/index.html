@@ -1264,7 +1264,7 @@
 
 
 <h1 id="command-line-reference">Command-line reference<a class="headerlink" href="#command-line-reference" title="Permanent link">&para;</a></h1>
-<p>Each command's options and defaults, as printed by its <code>--help</code> option in <code>fayde 0.5.0 (046f36884bc6)</code>. For tasks and examples, see <a href="../../usage/">Use the command line</a>.</p>
+<p>Each command's options and defaults, as printed by its <code>--help</code> option in <code>fayde 0.6.0 (ca32e64bd272)</code>. For tasks and examples, see <a href="../../usage/">Use the command line</a>.</p>
 <h2 id="fayde">fayde<a class="headerlink" href="#fayde" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>usage:
   fayde index build --ucac4 &lt;dir&gt; --fov &lt;deg&gt; -o &lt;file&gt; [--epoch &lt;year&gt;] [--mag-limit &lt;m&gt;]
@@ -1274,7 +1274,8 @@
   fayde index info &lt;file&gt;
   fayde detect --image &lt;frame.fits&gt; [-o &lt;frame.sources.fits&gt;] [detection options]
   fayde solve  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; [request options]
-               [--index &lt;a.fidx&gt;]... [-o &lt;out.wcs&gt;]
+               [--index &lt;a.fidx&gt;]... [--previous-wcs &lt;prev.wcs&gt; [--previous-header &lt;prev.fits&gt;]]
+               [-o &lt;out.wcs&gt;]
   fayde verify (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [request options]
   fayde verify --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; (--at &lt;x,y&gt;... | --at-sky &lt;ra,dec&gt;... | --at-sources &lt;file&gt;)
                [--header &lt;frame.fits&gt;] [--epoch &lt;year&gt;] [--pixel-error &lt;px&gt;] [--wcs-sigma &lt;arcsec&gt;]
@@ -1303,7 +1304,7 @@
 </code></pre></div>
 <h2 id="fayde-solve">fayde solve<a class="headerlink" href="#fayde-solve" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>fayde solve  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; [options] [--index &lt;a.fidx&gt;]...
-             [-o &lt;out.wcs&gt;]
+             [--previous-wcs &lt;prev.wcs&gt; [--previous-header &lt;prev.fits&gt;]] [-o &lt;out.wcs&gt;]
 fayde verify (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [options]
 fayde verify --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; (--at &lt;x,y&gt; | --at-sky &lt;ra,dec&gt; | --at-sources &lt;file&gt;)...
 fayde refit  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [options]
@@ -1355,6 +1356,14 @@ Search and fit
   --max-hypotheses &lt;n&gt;     hypothesis budget       default 5000000
   --deadline &lt;s&gt;           wall-clock budget from the start            default none
   --max-sip-order &lt;n&gt;      highest SIP order tried (BIC chooses), up to 9   default 3
+Sequence (solve only)
+  --previous-wcs &lt;prev.wcs&gt;  solved WCS of an earlier frame of the same pass and image size:
+                           tried as one hypothesis if the planned search finds no solution
+                           (method Sequence, stage "previous frame")
+  --previous-header &lt;prev.fits&gt;  that frame's header (a FITS image or header file): the
+                           WCS moves by the change in header pointing between the two
+                           frames, and turns by the change in roll when the profile has a
+                           roll rule                    default: none (the WCS is not moved)
 Output
   -o &lt;out.wcs&gt;             solved WCS with provenance comments (solve, refit). A run that
                            writes none (no solution, or an error once the options are
@@ -1401,7 +1410,7 @@ reads the frame's header from the image unless --header is given.
 </code></pre></div>
 <h2 id="fayde-verify">fayde verify<a class="headerlink" href="#fayde-verify" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>fayde solve  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; [options] [--index &lt;a.fidx&gt;]...
-             [-o &lt;out.wcs&gt;]
+             [--previous-wcs &lt;prev.wcs&gt; [--previous-header &lt;prev.fits&gt;]] [-o &lt;out.wcs&gt;]
 fayde verify (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [options]
 fayde verify --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; (--at &lt;x,y&gt; | --at-sky &lt;ra,dec&gt; | --at-sources &lt;file&gt;)...
 fayde refit  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [options]
@@ -1453,6 +1462,14 @@ Search and fit
   --max-hypotheses &lt;n&gt;     hypothesis budget       default 5000000
   --deadline &lt;s&gt;           wall-clock budget from the start            default none
   --max-sip-order &lt;n&gt;      highest SIP order tried (BIC chooses), up to 9   default 3
+Sequence (solve only)
+  --previous-wcs &lt;prev.wcs&gt;  solved WCS of an earlier frame of the same pass and image size:
+                           tried as one hypothesis if the planned search finds no solution
+                           (method Sequence, stage "previous frame")
+  --previous-header &lt;prev.fits&gt;  that frame's header (a FITS image or header file): the
+                           WCS moves by the change in header pointing between the two
+                           frames, and turns by the change in roll when the profile has a
+                           roll rule                    default: none (the WCS is not moved)
 Output
   -o &lt;out.wcs&gt;             solved WCS with provenance comments (solve, refit). A run that
                            writes none (no solution, or an error once the options are
@@ -1465,7 +1482,7 @@ verify --at
 </code></pre></div>
 <h2 id="fayde-refit">fayde refit<a class="headerlink" href="#fayde-refit" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>fayde solve  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; [options] [--index &lt;a.fidx&gt;]...
-             [-o &lt;out.wcs&gt;]
+             [--previous-wcs &lt;prev.wcs&gt; [--previous-header &lt;prev.fits&gt;]] [-o &lt;out.wcs&gt;]
 fayde verify (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [options]
 fayde verify --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; (--at &lt;x,y&gt; | --at-sky &lt;ra,dec&gt; | --at-sources &lt;file&gt;)...
 fayde refit  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [options]
@@ -1517,6 +1534,14 @@ Search and fit
   --max-hypotheses &lt;n&gt;     hypothesis budget       default 5000000
   --deadline &lt;s&gt;           wall-clock budget from the start            default none
   --max-sip-order &lt;n&gt;      highest SIP order tried (BIC chooses), up to 9   default 3
+Sequence (solve only)
+  --previous-wcs &lt;prev.wcs&gt;  solved WCS of an earlier frame of the same pass and image size:
+                           tried as one hypothesis if the planned search finds no solution
+                           (method Sequence, stage "previous frame")
+  --previous-header &lt;prev.fits&gt;  that frame's header (a FITS image or header file): the
+                           WCS moves by the change in header pointing between the two
+                           frames, and turns by the change in roll when the profile has a
+                           roll rule                    default: none (the WCS is not moved)
 Output
   -o &lt;out.wcs&gt;             solved WCS with provenance comments (solve, refit). A run that
                            writes none (no solution, or an error once the options are
@@ -1585,7 +1610,8 @@ content hash.
   fayde index info &lt;file&gt;
   fayde detect --image &lt;frame.fits&gt; [-o &lt;frame.sources.fits&gt;] [detection options]
   fayde solve  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; [request options]
-               [--index &lt;a.fidx&gt;]... [-o &lt;out.wcs&gt;]
+               [--index &lt;a.fidx&gt;]... [--previous-wcs &lt;prev.wcs&gt; [--previous-header &lt;prev.fits&gt;]]
+               [-o &lt;out.wcs&gt;]
   fayde verify (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [request options]
   fayde verify --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; (--at &lt;x,y&gt;... | --at-sky &lt;ra,dec&gt;... | --at-sources &lt;file&gt;)
                [--header &lt;frame.fits&gt;] [--epoch &lt;year&gt;] [--pixel-error &lt;px&gt;] [--wcs-sigma &lt;arcsec&gt;]
@@ -1621,7 +1647,8 @@ content hash.
   fayde index info &lt;file&gt;
   fayde detect --image &lt;frame.fits&gt; [-o &lt;frame.sources.fits&gt;] [detection options]
   fayde solve  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; [request options]
-               [--index &lt;a.fidx&gt;]... [-o &lt;out.wcs&gt;]
+               [--index &lt;a.fidx&gt;]... [--previous-wcs &lt;prev.wcs&gt; [--previous-header &lt;prev.fits&gt;]]
+               [-o &lt;out.wcs&gt;]
   fayde verify (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [request options]
   fayde verify --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; (--at &lt;x,y&gt;... | --at-sky &lt;ra,dec&gt;... | --at-sources &lt;file&gt;)
                [--header &lt;frame.fits&gt;] [--epoch &lt;year&gt;] [--pixel-error &lt;px&gt;] [--wcs-sigma &lt;arcsec&gt;]
@@ -1657,7 +1684,8 @@ content hash.
   fayde index info &lt;file&gt;
   fayde detect --image &lt;frame.fits&gt; [-o &lt;frame.sources.fits&gt;] [detection options]
   fayde solve  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; [request options]
-               [--index &lt;a.fidx&gt;]... [-o &lt;out.wcs&gt;]
+               [--index &lt;a.fidx&gt;]... [--previous-wcs &lt;prev.wcs&gt; [--previous-header &lt;prev.fits&gt;]]
+               [-o &lt;out.wcs&gt;]
   fayde verify (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [request options]
   fayde verify --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; (--at &lt;x,y&gt;... | --at-sky &lt;ra,dec&gt;... | --at-sources &lt;file&gt;)
                [--header &lt;frame.fits&gt;] [--epoch &lt;year&gt;] [--pixel-error &lt;px&gt;] [--wcs-sigma &lt;arcsec&gt;]
@@ -1693,7 +1721,8 @@ content hash.
   fayde index info &lt;file&gt;
   fayde detect --image &lt;frame.fits&gt; [-o &lt;frame.sources.fits&gt;] [detection options]
   fayde solve  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; [request options]
-               [--index &lt;a.fidx&gt;]... [-o &lt;out.wcs&gt;]
+               [--index &lt;a.fidx&gt;]... [--previous-wcs &lt;prev.wcs&gt; [--previous-header &lt;prev.fits&gt;]]
+               [-o &lt;out.wcs&gt;]
   fayde verify (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [request options]
   fayde verify --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; (--at &lt;x,y&gt;... | --at-sky &lt;ra,dec&gt;... | --at-sources &lt;file&gt;)
                [--header &lt;frame.fits&gt;] [--epoch &lt;year&gt;] [--pixel-error &lt;px&gt;] [--wcs-sigma &lt;arcsec&gt;]
@@ -1729,7 +1758,8 @@ content hash.
   fayde index info &lt;file&gt;
   fayde detect --image &lt;frame.fits&gt; [-o &lt;frame.sources.fits&gt;] [detection options]
   fayde solve  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; [request options]
-               [--index &lt;a.fidx&gt;]... [-o &lt;out.wcs&gt;]
+               [--index &lt;a.fidx&gt;]... [--previous-wcs &lt;prev.wcs&gt; [--previous-header &lt;prev.fits&gt;]]
+               [-o &lt;out.wcs&gt;]
   fayde verify (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [request options]
   fayde verify --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; (--at &lt;x,y&gt;... | --at-sky &lt;ra,dec&gt;... | --at-sources &lt;file&gt;)
                [--header &lt;frame.fits&gt;] [--epoch &lt;year&gt;] [--pixel-error &lt;px&gt;] [--wcs-sigma &lt;arcsec&gt;]
@@ -1765,7 +1795,8 @@ content hash.
   fayde index info &lt;file&gt;
   fayde detect --image &lt;frame.fits&gt; [-o &lt;frame.sources.fits&gt;] [detection options]
   fayde solve  (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; [request options]
-               [--index &lt;a.fidx&gt;]... [-o &lt;out.wcs&gt;]
+               [--index &lt;a.fidx&gt;]... [--previous-wcs &lt;prev.wcs&gt; [--previous-header &lt;prev.fits&gt;]]
+               [-o &lt;out.wcs&gt;]
   fayde verify (--sources &lt;frame.sources.fits&gt; | --image &lt;frame.fits&gt;) --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; [request options]
   fayde verify --ucac4 &lt;dir&gt; --wcs &lt;in.wcs&gt; (--at &lt;x,y&gt;... | --at-sky &lt;ra,dec&gt;... | --at-sources &lt;file&gt;)
                [--header &lt;frame.fits&gt;] [--epoch &lt;year&gt;] [--pixel-error &lt;px&gt;] [--wcs-sigma &lt;arcsec&gt;]

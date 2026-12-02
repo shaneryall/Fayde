@@ -1323,9 +1323,16 @@
 (<code>"negative"</code>/<code>"positive"</code>), <code>trail_length</code>, <code>trail_angle</code>, <code>epoch</code> (Julian year),
 <code>deadline</code>, <code>max_hypotheses</code>, <code>max_sip_order</code>, <code>pixel_error</code>, <code>accept_log_odds</code>, <code>no_priors</code>,
 <code>no_pointing</code>, <code>no_header_wcs</code>, <code>search_outside_pointing</code>, <code>relax_priors_on_failure</code>,
-<code>header</code>, <code>instrument</code>, <code>origin</code>.</p>
+<code>header</code>, <code>instrument</code>, <code>origin</code>; for the solve methods also <code>previous_wcs</code> and
+<code>previous_header</code> (sequence mode, below).</p>
 <p><code>header</code> is a dict, a list of 80-character cards, or an <code>astropy.io.fits.Header</code>.
 <code>instrument</code> is a profile dict or the path of a profile JSON file.</p>
+<p>Sequence mode: <code>previous_wcs</code> is the solved WCS of an earlier frame of the same pass and image
+size (a dict, cards or an <code>astropy.io.fits.Header</code>, such as that frame's report's
+<code>wcs_cards</code>), and <code>previous_header</code> that frame's header. Fayde moves the WCS by the change in
+header pointing between the two frames (and turns it by the change in roll when the instrument
+profile has a roll rule). If the planned search finds no solution, Fayde tests the prediction
+as one more hypothesis. A verified prediction has method <code>"Sequence"</code> and stage <code>"previous frame"</code>.</p>
 
 
 
@@ -1593,6 +1600,9 @@ with <code>"error": True</code> and <code>reason</code>, as the command line pri
 
         <p>Solve a source list. Returns the report; <code>report["solved"]</code> says whether it solved
 (an abstention has <code>reason</code>, <code>best_log_odds</code>, <code>hypotheses_tested</code>, <code>search</code>).</p>
+<p>To solve the next frame of a pass from a solved one, pass <code>previous_wcs</code> (that frame's
+<code>wcs_cards</code>) and <code>previous_header</code> (its header): see sequence mode in the module
+documentation.</p>
 
 
     </div>

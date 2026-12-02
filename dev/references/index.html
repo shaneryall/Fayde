@@ -1344,6 +1344,18 @@ implements an algorithm cites the same source.</p>
 <td><code>crates/fayde-solve/src/solve.rs</code></td>
 </tr>
 <tr>
+<td>Recursive-mode identification: from the previous frame's attitude, predict where the stars fall and match them locally, with no pattern search</td>
+<td>Samaan, Mortari &amp; Junkins 2005, <em>IEEE Trans. Aerosp. Electron. Syst.</em> 41(4) (read in a secondary source; literature review §1.5)</td>
+<td>Sequence mode: the WCS carried from a solved frame of the same pass is tried when the search finds nothing</td>
+<td><code>crates/fayde-solve/src/solve.rs</code> (<code>previous_frame</code>)</td>
+</tr>
+<tr>
+<td>Rotation of the sphere taking direction <code>a</code> to <code>b</code> about <code>a × b</code>, as <code>d·I + [c]ₓ + c cᵀ / (1 + d)</code> with <code>c = a × b</code>, <code>d = a · b</code> (Rodrigues' formula without angles)</td>
+<td>Rodrigues 1840, <em>J. Math. Pures Appl.</em> 5, 380</td>
+<td>Moving a solved frame's <code>CRVAL</code> by the change in header pointing, exact near the poles</td>
+<td><code>crates/fayde-wcs/src/carry.rs</code> (<code>rotation_between</code>, <code>carry_wcs</code>)</td>
+</tr>
+<tr>
 <td>Number of false alarms; threshold on log-odds − ln(hypotheses tested)</td>
 <td>Desolneux, Moisan &amp; Morel 2000 (a-contrario); Moisan &amp; Stival 2004, IJCV 57(3)</td>
 <td>Acceptance that does not loosen as the search grows</td>
@@ -1568,6 +1580,21 @@ which keeps the benchmark apart from any solver.</p>
 <td>Local-refit radii 12 → 6 → 3 px; similarity fit below 8 matches, affine from 8</td>
 <td>Tuned on synthetic fields; four to seven stars cannot constrain shear and anisotropy</td>
 <td><code>crates/fayde-solve/src/solve.rs</code> (<code>local_refit</code>, <code>rematch_fit</code>)</td>
+</tr>
+<tr>
+<td>Previous-frame stage (sequence mode): re-match radii 24 → 12 → 6 → 3 px with a linear refit at each, then the final fit; one counted hypothesis, held to the same threshold and hard limits as any solution, and tried even when the plan is otherwise empty</td>
+<td>A WCS carried from a neighboring frame can be some 20 px off. On synthetic frames, predictions off by up to 20 px all solved from 24 px (20 of 20), against 0 of 20 at 20 px from a refit's 12 px start</td>
+<td><code>crates/fayde-solve/src/solve.rs</code> (<code>PREVIOUS_RADII_PX</code>, <code>previous_frame</code>)</td>
+</tr>
+<tr>
+<td>Previous-frame stage last, error-scale factor at most 3</td>
+<td>On a real archive of 46,215 trailed frames, the stage tried first replaced 42 search solutions with smeared fits (error-scale factors 6 to 120; 99% of search solutions need at most 3.3); tried last with the limit it solved 45 frames the search could not and changed no other</td>
+<td><code>crates/fayde-solve/src/solve.rs</code> (<code>PREVIOUS_MAX_ERROR_SCALE</code>, <code>solve_auto_once</code>)</td>
+</tr>
+<tr>
+<td>A carried WCS keeps its CD matrix (the axes' position angles relative to the local north), turned only by the change in roll that an instrument roll rule gives</td>
+<td>An equatorial mount keeps those angles; on an archive of real frames tracking satellites, the solved roll of neighboring frames up to 2 minutes apart changed by 0.035° (median; 99th percentile 0.29°)</td>
+<td><code>crates/fayde-wcs/src/carry.rs</code> (<code>carry_wcs</code>)</td>
 </tr>
 <tr>
 <td>A polynomial order above 1 is a BIC candidate only with four observations per parameter, n ≥ 4k (24 matches for order 2, 40 for order 3); n ≥ 2k while a tune-up is still collecting matches, whose result is refitted under the strict rule</td>

@@ -1011,7 +1011,10 @@ angle guides detection, and the two values replace the measured trail in the sol
   <code>detect</code>, are 1-based, as in FITS and in the command-line report.</li>
 <li>The <code>header</code> argument accepts a dictionary, a list of header cards, or an
   <code>astropy.io.fits.Header</code>. The WCS argument of <code>verify</code>, <code>refit</code>, and <code>stars_at</code> accepts the
-  same types.</li>
+  same types, as do the <code>previous_wcs</code> and <code>previous_header</code> options of the solve methods. To
+  solve the next frame of a pass, pass the earlier frame's <code>wcs_cards</code> and header with these
+  options. For more information, see
+  <a href="../usage/#solve-the-next-frame-of-a-pass">Solve the next frame of a pass</a>.</li>
 <li>The <code>instrument</code> argument accepts a profile dictionary or the path to a profile file.
   The <code>detect</code> function also takes <code>instrument</code> or <code>instrument_path</code>. During detection, Fayde
   applies the profile's <code>charge_transfer</code> and <code>periodic_pattern</code> corrections. For more
