@@ -25,7 +25,7 @@ dependencies = [
 
 [[package]]
 name = "fayde-api"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "fayde-catalog",
  "fayde-core",
@@ -39,7 +39,7 @@ dependencies = [
 
 [[package]]
 name = "fayde-catalog"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "fayde-core",
  "serde",
@@ -48,7 +48,7 @@ dependencies = [
 
 [[package]]
 name = "fayde-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "fayde-api",
  "fayde-catalog",
@@ -65,21 +65,21 @@ dependencies = [
 
 [[package]]
 name = "fayde-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "fayde-detect"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "fayde-core",
 ]
 
 [[package]]
 name = "fayde-fits"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "fayde-core",
  "fayde-solve",
@@ -90,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "fayde-index"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "fayde-catalog",
  "fayde-core",
@@ -101,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "fayde-py"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "fayde-api",
  "fayde-cli",
@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "fayde-solve"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "fayde-catalog",
  "fayde-core",
@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "fayde-wcs"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "fayde-core",
  "serde",

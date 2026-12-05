@@ -5,7 +5,7 @@ Versioning rules: `docs/versioning.md`.
 Versions up to 0.2.1 were development versions and were not published; their notes are kept
 because the index files and their hashes date from 0.1.0.
 
-## Unreleased
+## 0.7.0 (2026-12-05)
 
 - Catalogs other than UCAC4. `--catalog <path>` (and `FAYDE_CATALOG`) takes a UCAC4
   directory, a Tycho-2 directory (`tyc2.dat.00` … with `suppl_1.dat`), a CSV or other text star

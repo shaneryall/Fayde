@@ -11,8 +11,8 @@ authors:
     given-names: Shane
     orcid: "https://orcid.org/0009-0004-7275-2989"
     website: "https://shaneryall.com/"
-version: 0.6.0
-date-released: 2026-12-01
+version: 0.7.0
+date-released: 2026-12-05
 license: GPL-3.0-or-later
 doi: 10.5281/zenodo.24379728
 repository-code: "https://github.com/shaneryall/Fayde"
