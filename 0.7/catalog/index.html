@@ -1,0 +1,1972 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Verified astrometric plate solving for FITS images.">
+      
+      
+        <meta name="author" content="Shane Ryall">
+      
+      
+        <link rel="canonical" href="https://shaneryall.github.io/Fayde/0.7/catalog/">
+      
+      
+        <link rel="prev" href="../install/">
+      
+      
+        <link rel="next" href="../usage/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Choose and connect a star catalog - Fayde</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#choose-and-connect-a-star-catalog" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Fayde" class="md-header__button md-logo" aria-label="Fayde" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Fayde
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Choose and connect a star catalog
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/shaneryall/Fayde" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    shaneryall/Fayde
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Fayde" class="md-nav__button md-logo" aria-label="Fayde" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Fayde
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/shaneryall/Fayde" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    shaneryall/Fayde
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/solve-a-star-field/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Solve a star field with Fayde
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How-to guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How-to guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install Fayde
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choose and connect a star catalog
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choose and connect a star catalog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#pick-a-catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pick a catalog
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ucac4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        UCAC4
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="UCAC4">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#download-ucac4-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Download UCAC4 by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tycho-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tycho-2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Tycho-2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#download-tycho-2-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Download Tycho-2 by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gaia-dr3-or-another-star-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gaia DR3 or another star table
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Gaia DR3 or another star table">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#download-gaia-dr3-for-a-region" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Download Gaia DR3 for a region
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#import-a-large-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Import a large table
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#credit-gaia-dr3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Credit Gaia DR3
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use the command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use Fayde from Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../index-set/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build pattern indexes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshoot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshoot a solve
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command-line reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../report-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Report and profile fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source list format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fcat/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Catalog file format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../versioning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Versioning
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Algorithm sources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explanation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Explanation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/plate-solver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plate solver design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/detection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Star detection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/streak-detection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trail and streak detection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../research/literature-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Literature review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#pick-a-catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pick a catalog
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ucac4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        UCAC4
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="UCAC4">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#download-ucac4-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Download UCAC4 by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tycho-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tycho-2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Tycho-2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#download-tycho-2-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Download Tycho-2 by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gaia-dr3-or-another-star-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gaia DR3 or another star table
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Gaia DR3 or another star table">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#download-gaia-dr3-for-a-region" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Download Gaia DR3 for a region
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#import-a-large-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Import a large table
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#credit-gaia-dr3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Credit Gaia DR3
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="choose-and-connect-a-star-catalog">Choose and connect a star catalog<a class="headerlink" href="#choose-and-connect-a-star-catalog" title="Permanent link">&para;</a></h1>
+<p>Fayde matches the stars in your image against a star catalog on your own disk. Fayde doesn't
+include a catalog, so you download one and tell Fayde where it is with <code>--catalog</code>.</p>
+<p>To connect a catalog, follow these steps:</p>
+<ol>
+<li><a href="#pick-a-catalog">Pick a catalog</a> that suits your images.</li>
+<li>Download the catalog that you chose. For Tycho-2, run:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>catalog<span class="w"> </span>download<span class="w"> </span>tycho2<span class="w"> </span>Tycho2
+</code></pre></div>
+<p>For UCAC4, run <code>fayde catalog download ucac4 UCAC4</code>. Each command downloads the catalog and
+   checks it. For Gaia DR3 or another star table, see
+   <a href="#gaia-dr3-or-another-star-table">Gaia DR3 or another star table</a>.</p>
+<ol>
+<li>If you downloaded the catalog another way, check it:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>catalog<span class="w"> </span>check<span class="w"> </span>PATH
+</code></pre></div>
+<p>Replace <code>PATH</code> with the catalog directory or file. Fayde says what it found, whether it's
+   complete, which image sizes it suits, and the commands that fix anything missing.</p>
+<ol>
+<li>Solve with it:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>solve<span class="w"> </span>--image<span class="w"> </span>frame.fits<span class="w"> </span>--catalog<span class="w"> </span>PATH<span class="w"> </span>-o<span class="w"> </span>frame.wcs
+</code></pre></div>
+<p>To leave out <code>--catalog</code>, set the <code>FAYDE_CATALOG</code> environment variable to the path. For more
+information, see <a href="../usage/#set-the-catalog-once">Set the catalog once</a>.</p>
+<p><code>fayde catalog download</code> runs <code>curl</code>, which macOS, Windows 10 and later, and most Linux systems
+include. It downloads from the VizieR mirror at <code>https://vizier.cfa.harvard.edu/ftp/cats</code>. To use
+another server with the same layout, add <code>--mirror MIRROR_URL</code>, and replace <code>MIRROR_URL</code> with the
+URL that holds the <code>I/259/</code> and <code>I/322A/</code> directories. If a download stops, run the same command
+again: Fayde keeps the files that are complete and resumes the rest.</p>
+<h2 id="pick-a-catalog">Pick a catalog<a class="headerlink" href="#pick-a-catalog" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Catalog</th>
+<th>Download</th>
+<th>Stars</th>
+<th>Faintest</th>
+<th>Suits images</th>
+<th>What to give <code>--catalog</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#ucac4">UCAC4</a></td>
+<td>8.9 GB</td>
+<td>113 million</td>
+<td>magnitude 16</td>
+<td>0.2° wide and up</td>
+<td>The <code>UCAC4</code> directory</td>
+</tr>
+<tr>
+<td><a href="#tycho-2">Tycho-2</a></td>
+<td>170 MB</td>
+<td>2.5 million</td>
+<td>magnitude 11.5</td>
+<td>about 1.5° wide and up</td>
+<td>The <code>Tycho2</code> directory</td>
+</tr>
+<tr>
+<td><a href="#gaia-dr3-or-another-star-table">Gaia DR3</a></td>
+<td>You choose</td>
+<td>You choose</td>
+<td>You choose</td>
+<td>Depends on the magnitude limit</td>
+<td>The <code>.csv</code> file, or the <code>.fcat</code> file you import it to</td>
+</tr>
+<tr>
+<td><a href="#gaia-dr3-or-another-star-table">Any star table</a></td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>Depends on its depth</td>
+<td>The <code>.csv</code> file, or the <code>.fcat</code> file you import it to</td>
+</tr>
+</tbody>
+</table>
+<p>Choose by the width of your images:</p>
+<ul>
+<li>For images narrower than about 1.5°, such as from a long focal length or a small sensor, use
+  UCAC4, or a Gaia download limited to magnitude 15 or fainter.</li>
+<li>For images wider than about 1.5°, such as from a camera lens or a wide-field telescope,
+  Tycho-2 is enough, and it's 50 times smaller than UCAC4.</li>
+<li>For the best accuracy, or for only part of the sky, download Gaia DR3 for the region and depth
+  that you need.</li>
+</ul>
+<p>A catalog suits an image when it has about 100 stars in the image's area. <code>fayde catalog check</code>
+prints the narrowest image width that a catalog suits.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>A <a href="../index-set/">pattern index</a> works only with the catalog that it was built from. If you
+change catalogs, build new indexes with <code>--catalog</code> set to the new catalog. Fayde reports an
+error when an index and the catalog don't match.</p>
+</div>
+<h2 id="ucac4">UCAC4<a class="headerlink" href="#ucac4" title="Permanent link">&para;</a></h2>
+<p>UCAC4 (Zacharias et al. 2013) covers the whole sky to magnitude 16. The Strasbourg astronomical
+Data Center (CDS) publishes it as <a href="https://vizier.cfa.harvard.edu/ftp/cats/I/322A/">catalog I/322A</a>.</p>
+<p>To download UCAC4 into a directory named <code>UCAC4</code>, run:</p>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>catalog<span class="w"> </span>download<span class="w"> </span>ucac4<span class="w"> </span>UCAC4
+</code></pre></div>
+<p>Fayde downloads the two index files and the 900 zone files, 8.9 GB in all. It checks the size of
+each zone file against the index, then checks the catalog and prints the <code>--catalog</code> path to use.</p>
+<h3 id="download-ucac4-by-hand">Download UCAC4 by hand<a class="headerlink" href="#download-ucac4-by-hand" title="Permanent link">&para;</a></h3>
+<p>Use a terminal on Linux or macOS, or PowerShell on Windows. On Windows, use <code>curl.exe</code> in place
+of <code>curl</code> in the download commands.</p>
+<p>To download UCAC4 without <code>fayde catalog download</code>, follow these steps:</p>
+<ol>
+<li>On Linux or macOS, create the catalog directories:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>UCAC4/u4b<span class="w"> </span>UCAC4/u4i
+</code></pre></div>
+<p>On Windows, create the directories:</p>
+<div class="highlight"><pre><span></span><code><span class="n">mkdir</span> <span class="n">UCAC4</span><span class="p">\</span><span class="n">u4b</span><span class="p">,</span> <span class="n">UCAC4</span><span class="p">\</span><span class="n">u4i</span>
+</code></pre></div>
+<ol>
+<li>Go to the <code>u4b</code> directory:</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>UCAC4/u4b
+</code></pre></div>
+<ol>
+<li>Download the 900 zone files, <code>z001</code> to <code>z900</code>:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-fO<span class="w"> </span><span class="s2">"https://vizier.cfa.harvard.edu/ftp/cats/I/322A/UCAC4/u4b/z[001-900]"</span>
+</code></pre></div>
+<p>If the download stops, run <code>fayde catalog check UCAC4</code> after step 6. It lists the missing
+   files and the <code>curl</code> commands that download them.</p>
+<ol>
+<li>Go to the <code>u4i</code> directory:</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>../u4i
+</code></pre></div>
+<ol>
+<li>Download the two index files:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-fO<span class="w"> </span><span class="s2">"https://vizier.cfa.harvard.edu/ftp/cats/I/322A/UCAC4/u4i/{u4index.unf,u4hpm.dat}"</span>
+</code></pre></div>
+<p>Fayde uses <code>u4index.unf</code> to seek directly to the stars that it needs and <code>u4hpm.dat</code> for the
+   proper motions of fast-moving stars. Without <code>u4index.unf</code>, Fayde finds the same stars more
+   slowly.</p>
+<ol>
+<li>Return to the directory where you started, and check the catalog:</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>../..
+fayde<span class="w"> </span>catalog<span class="w"> </span>check<span class="w"> </span>UCAC4
+</code></pre></div>
+<p>The output says <code>Ready</code> when all 900 zone files are present.</p>
+<p>The catalog directory has this layout:</p>
+<div class="highlight"><pre><span></span><code>UCAC4/
+├── u4b/
+│   ├── z001
+│   ├── ...
+│   └── z900
+└── u4i/
+    ├── u4hpm.dat
+    └── u4index.unf
+</code></pre></div>
+<p>Give <code>--catalog</code> the <code>UCAC4</code> directory, which is the directory that contains <code>u4b</code>.</p>
+<h2 id="tycho-2">Tycho-2<a class="headerlink" href="#tycho-2" title="Permanent link">&para;</a></h2>
+<p>Tycho-2 (Høg et al. 2000) covers the whole sky to about magnitude 11.5. CDS publishes it as
+<a href="https://vizier.cfa.harvard.edu/ftp/cats/I/259/">catalog I/259</a>.</p>
+<p>To download Tycho-2 into a directory named <code>Tycho2</code>, run:</p>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>catalog<span class="w"> </span>download<span class="w"> </span>tycho2<span class="w"> </span>Tycho2
+</code></pre></div>
+<p>Fayde downloads the 21 compressed files, 170 MB, and decompresses them, which needs 528 MB of
+disk space. It checks each file, then checks the catalog and prints the <code>--catalog</code> path to use.</p>
+<p>Fayde reads the whole Tycho-2 catalog into memory, about 200 MB, each time that it starts, which
+takes about 1.5 seconds. To solve many frames with the <code>fayde</code> command, import the catalog once
+into an <code>.fcat</code> file, which opens in about 0.1 seconds:</p>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>catalog<span class="w"> </span>import<span class="w"> </span>Tycho2<span class="w"> </span>-o<span class="w"> </span>tycho2.fcat
+</code></pre></div>
+<p>Then give <code>--catalog tycho2.fcat</code>. In Python, one <code>fayde.Solver</code> reads the catalog once for all
+the frames that it solves.</p>
+<h3 id="download-tycho-2-by-hand">Download Tycho-2 by hand<a class="headerlink" href="#download-tycho-2-by-hand" title="Permanent link">&para;</a></h3>
+<p>To download Tycho-2 without <code>fayde catalog download</code>, follow these steps in a terminal on Linux or
+macOS:</p>
+<ol>
+<li>Create the catalog directory and go to it:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>Tycho2<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>Tycho2
+</code></pre></div>
+<ol>
+<li>Download the 20 parts of the main catalog and supplement 1:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-fO<span class="w"> </span><span class="s2">"https://vizier.cfa.harvard.edu/ftp/cats/I/259/tyc2.dat.[00-19].gz"</span>
+curl<span class="w"> </span>-fO<span class="w"> </span><span class="s2">"https://vizier.cfa.harvard.edu/ftp/cats/I/259/suppl_1.dat.gz"</span>
+</code></pre></div>
+<p>Supplement 1 adds about 17,600 of the brightest stars, which the main catalog leaves out.
+   Wide-field images need them.</p>
+<ol>
+<li>Decompress the files:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>gunzip<span class="w"> </span>*.gz
+</code></pre></div>
+<ol>
+<li>Return to the directory where you started, and check the catalog:</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>..
+fayde<span class="w"> </span>catalog<span class="w"> </span>check<span class="w"> </span>Tycho2
+</code></pre></div>
+<p>On Windows, download the same files with <code>curl.exe</code>, and decompress them with a tool such as
+7-Zip.</p>
+<p>Give <code>--catalog</code> the <code>Tycho2</code> directory, which contains <code>tyc2.dat.00</code> to <code>tyc2.dat.19</code>.</p>
+<h2 id="gaia-dr3-or-another-star-table">Gaia DR3 or another star table<a class="headerlink" href="#gaia-dr3-or-another-star-table" title="Permanent link">&para;</a></h2>
+<p>Fayde reads any star table saved as text: CSV, tab-separated, semicolon-separated, or
+bar-separated. This covers downloads from the Gaia archive, VizieR, Astropy, TOPCAT, or a
+spreadsheet. The table needs right ascension and declination, in degrees or as sexagesimal text.
+Include a magnitude column too: Fayde uses it to pick the brightest stars.</p>
+<p>Fayde also uses proper motions, position errors, an epoch column, and a numeric star identifier
+when the table has them.</p>
+<p>Fayde finds the columns by their usual names, such as <code>ra</code>, <code>RA_ICRS</code>, <code>RAJ2000</code>, <code>dec</code>,
+<code>phot_g_mean_mag</code>, <code>Gmag</code>, <code>Vmag</code>, <code>pmra</code>, and <code>ref_epoch</code>. For a table with other column names,
+see <a href="#import-a-large-table">Import a large table</a>.</p>
+<h3 id="download-gaia-dr3-for-a-region">Download Gaia DR3 for a region<a class="headerlink" href="#download-gaia-dr3-for-a-region" title="Permanent link">&para;</a></h3>
+<p>To download the Gaia DR3 stars around your target with Python and
+<a href="https://astroquery.readthedocs.io/">astroquery</a>, follow these steps:</p>
+<ol>
+<li>Install astroquery:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>astroquery
+</code></pre></div>
+<ol>
+<li>Run this script:</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">astroquery.gaia</span><span class="w"> </span><span class="kn">import</span> <span class="n">Gaia</span>
+
+<span class="n">Gaia</span><span class="o">.</span><span class="n">ROW_LIMIT</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span>
+<span class="n">job</span> <span class="o">=</span> <span class="n">Gaia</span><span class="o">.</span><span class="n">launch_job_async</span><span class="p">(</span><span class="s2">"""</span>
+<span class="s2">    SELECT source_id, ra, dec, ra_error, dec_error, pmra, pmdec,</span>
+<span class="s2">           pmra_error, pmdec_error, ref_epoch, phot_g_mean_mag</span>
+<span class="s2">    FROM gaiadr3.gaia_source</span>
+<span class="s2">    WHERE phot_g_mean_mag &lt; 16</span>
+<span class="s2">      AND 1 = CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 150.0, 2.0, 5.0))</span>
+<span class="s2">"""</span><span class="p">)</span>
+<span class="n">job</span><span class="o">.</span><span class="n">get_results</span><span class="p">()</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"gaia.csv"</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s2">"csv"</span><span class="p">)</span>
+</code></pre></div>
+<p>In the <code>CIRCLE</code>, replace <code>150.0, 2.0</code> with the right ascension and declination of your
+   target, and <code>5.0</code> with a radius in degrees that covers your images. To reach fainter stars for
+   narrow images, raise the magnitude limit <code>16</code>.</p>
+<ol>
+<li>Check the table:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>catalog<span class="w"> </span>check<span class="w"> </span>gaia.csv
+</code></pre></div>
+<p>Fayde reports the columns that it found and how much of the sky the table covers. Fayde can't
+   solve images outside that area.</p>
+<p>You can also download the same columns as CSV from the
+<a href="https://gea.esac.esa.int/archive/">Gaia archive</a> website.</p>
+<h3 id="import-a-large-table">Import a large table<a class="headerlink" href="#import-a-large-table" title="Permanent link">&para;</a></h3>
+<p>Fayde reads a <code>.csv</code> file in full each time it starts. For a table with more than about a million
+stars, import it once into an <code>.fcat</code> file, which Fayde opens without reading it in full and from
+which it reads only the part of the sky that it needs:</p>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>catalog<span class="w"> </span>import<span class="w"> </span>gaia.csv<span class="w"> </span>-o<span class="w"> </span>gaia.fcat
+</code></pre></div>
+<p>When you solve, pass <code>--catalog gaia.fcat</code>. Allow about 70 bytes of memory per star for the
+import. The file uses 24 bytes per star, or 16 bytes per star with <code>--no-ids</code>, plus the
+overhead described in the <a href="../fcat/">catalog file format</a>.</p>
+<p><code>fayde catalog import</code> takes these options:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Use it to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--ra COLUMN</code>, <code>--dec COLUMN</code></td>
+<td>Name the position columns, when Fayde doesn't find them</td>
+</tr>
+<tr>
+<td><code>--mag COLUMN</code></td>
+<td>Name the magnitude column</td>
+</tr>
+<tr>
+<td><code>--pmra COLUMN</code>, <code>--pmdec COLUMN</code></td>
+<td>Name the proper-motion columns, in mas/yr</td>
+</tr>
+<tr>
+<td><code>--id COLUMN</code></td>
+<td>Name an integer star-identifier column</td>
+</tr>
+<tr>
+<td><code>--epoch YEAR</code></td>
+<td>Give the epoch of the positions, when the table has no epoch column</td>
+</tr>
+<tr>
+<td><code>--mag-limit M</code></td>
+<td>Leave out stars fainter than magnitude <code>M</code></td>
+</tr>
+<tr>
+<td><code>--name TEXT</code></td>
+<td>Name the catalog in solve reports</td>
+</tr>
+<tr>
+<td><code>--release TEXT</code></td>
+<td>Record the catalog's data release, such as <code>DR3</code></td>
+</tr>
+<tr>
+<td><code>--source TEXT</code></td>
+<td>Replace the input path in the file with a source description you can share</td>
+</tr>
+<tr>
+<td><code>--credit TEXT</code></td>
+<td>Save the credit line requested by the data providers</td>
+</tr>
+<tr>
+<td><code>--license TEXT</code></td>
+<td>Save the license for the catalog data</td>
+</tr>
+<tr>
+<td><code>--no-ids</code></td>
+<td>Use record numbers as star identifiers in solve reports and save 8 bytes per star</td>
+</tr>
+</tbody>
+</table>
+<p><code>fayde catalog check</code> shows the source under <code>imported from</code> and lists the release, credit, and
+license when the file has values for them.</p>
+<p>Without an epoch column, Fayde assumes epoch 2016.0 for a Gaia table and J2000 for any other
+table. For Gaia DR2, give <code>--epoch 2015.5</code>.</p>
+<h3 id="credit-gaia-dr3">Credit Gaia DR3<a class="headerlink" href="#credit-gaia-dr3" title="Permanent link">&para;</a></h3>
+<p>ESA distributes Gaia data under the
+<a href="https://creativecommons.org/licenses/by-nc/3.0/igo/">CC BY-NC 3.0 IGO</a> license. You can use the
+data if you credit ESA/Gaia/DPAC. Before any commercial use, ask ESA for authorization at
+<code>data.licences@esa.int</code>. For the terms, see the
+<a href="https://www.cosmos.esa.int/web/gaia-users/license">Gaia data license</a> and ESA's
+<a href="https://www.cosmos.esa.int/web/esdc/terms-and-conditions">terms and conditions for archive data</a>.</p>
+<p>If you publish work that uses Gaia DR3 data, include the acknowledgment that ESA asks for:</p>
+<blockquote>
+<p>This work has made use of data from the European Space Agency (ESA) mission Gaia
+(https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis
+Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC
+has been provided by national institutions, in particular the institutions participating in
+the Gaia Multilateral Agreement.</p>
+</blockquote>
+<p>ESA also asks you to cite these papers:</p>
+<ul>
+<li>Gaia Collaboration, Prusti et al. 2016, <em>A&amp;A</em> 595, A1.
+  <a href="https://doi.org/10.1051/0004-6361/201629272">Gaia mission paper, DOI 10.1051/0004-6361/201629272</a>.</li>
+<li>Gaia Collaboration, Vallenari et al. 2023, <em>A&amp;A</em> 674, A1.
+  <a href="https://doi.org/10.1051/0004-6361/202243940">Gaia DR3 summary paper, DOI 10.1051/0004-6361/202243940</a>.</li>
+</ul>
+<p>To store the credit and license in a Gaia catalog you share, include them when you import it:</p>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>catalog<span class="w"> </span>import<span class="w"> </span>gaia.csv<span class="w"> </span>-o<span class="w"> </span>gaia.fcat<span class="w"> </span>--release<span class="w"> </span>DR3<span class="w"> </span>--credit<span class="w"> </span><span class="s2">"ESA/Gaia/DPAC"</span><span class="w"> </span>--license<span class="w"> </span><span class="s2">"CC BY-NC 3.0 IGO"</span><span class="w"> </span>--source<span class="w"> </span><span class="s2">"Gaia DR3 gaia_source"</span>
+</code></pre></div>
+<h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
+<p>Run <code>fayde catalog check PATH</code> first. It names the problem and prints the fix. These are the
+most common problems:</p>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>no star catalogue given</code></td>
+<td>Add <code>--catalog PATH</code>, or set <code>FAYDE_CATALOG</code>.</td>
+</tr>
+<tr>
+<td><code>zone files are missing</code></td>
+<td>Run the <code>fayde catalog download ucac4</code> command that <code>fayde catalog check</code> prints. It downloads the missing zone files and replaces any of the wrong size.</td>
+</tr>
+<tr>
+<td><code>curl, which was not found</code></td>
+<td>Install <code>curl</code>, or download the catalog by hand as described in its section.</td>
+</tr>
+<tr>
+<td><code>holds several catalogues</code></td>
+<td>Choose one catalog from the list in the message, and give the path to that directory or file.</td>
+</tr>
+<tr>
+<td><code>still compressed</code></td>
+<td>Decompress the files with <code>gunzip</code>.</td>
+</tr>
+<tr>
+<td><code>cannot tell which column is ...</code></td>
+<td>Name the column with <code>--ra</code>, <code>--dec</code>, or <code>--mag</code>, and import the table.</td>
+</tr>
+<tr>
+<td><code>was built from the ... catalogue</code></td>
+<td>Use the catalog that the index was built from, or build a new index.</td>
+</tr>
+<tr>
+<td><code>save the table as CSV</code></td>
+<td>Fayde doesn't read FITS tables or VOTables. Save the table as CSV with Astropy or TOPCAT.</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>--ucac4</code> option and the <code>FAYDE_UCAC4</code> environment variable from earlier versions still work.
+They're older names for <code>--catalog</code> and <code>FAYDE_CATALOG</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  <script data-mkdocs-jupyter-mathjax="{&quot;url&quot;: &quot;https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-mml-chtml.js&quot;, &quot;version&quot;: 4}">
+/* Shared by full pages and Material's instant navigation. */
+(() => {
+  const config = JSON.parse(document.currentScript.dataset.mkdocsJupyterMathjax);
+  if (window.mkdocsJupyterMathJax) return;
+
+  let loading;
+  let queue = Promise.resolve();
+  let previous = [];
+
+  const ready = async () => {
+    if (!loading) {
+      loading = (async () => {
+        let math = window.MathJax;
+        if (!math?.typesetPromise) {
+          const url = new URL(config.url, document.baseURI).href;
+          const existing = Array.from(document.scripts).find(script =>
+            script.src && (script.src === url || script.id === 'MathJax-script' ||
+              (/mathjax/i.test(script.src) &&
+               /\/(?:MathJax|latest|(?:tex|mml)(?:-mml)?-(?:chtml|svg))\.js(?:[?#]|$)/i.test(script.src))));
+          if (existing) {
+            if (!math?.startup?.promise) {
+              await new Promise((resolve, reject) => {
+                existing.addEventListener('load', resolve, { once: true });
+                existing.addEventListener('error', reject, { once: true });
+              });
+            }
+          } else {
+            // Keep site macros, delimiters and startup hooks when supplied.
+            const options = math || {};
+            window.MathJax = {
+              ...options,
+              loader: {
+                ...options.loader,
+                load: Array.from(new Set(['ui/safe', ...(options.loader?.load || [])]))
+              },
+              startup: { typeset: false, ...options.startup },
+              tex: {
+                tags: 'ams',
+                useLabelIds: true,
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true,
+                processEnvironments: true,
+                ...options.tex
+              }
+            };
+            await new Promise((resolve, reject) => {
+              const script = document.createElement('script');
+              script.src = config.url;
+              script.id = 'MathJax-script';
+              script.async = true;
+              script.onload = resolve;
+              script.onerror = reject;
+              document.head.appendChild(script);
+            });
+          }
+        }
+        math = window.MathJax;
+        await math.startup.promise;
+        return math;
+      })();
+    }
+    const math = await loading;
+    // A site owner can extend the v3 queue again on each navigation.
+    await math.startup.promise;
+    return math;
+  };
+
+  const unrendered = node => {
+    if (node.matches('mjx-container')) return [];
+    if (!node.querySelector('mjx-container')) return [node];
+    // In v3, scanning generated assistive MathML again produces nested output.
+    return Array.from(node.children).flatMap(unrendered);
+  };
+
+  const refresh = () => {
+    // A separate chain also serializes v3, without changing v4's startup promise.
+    queue = queue.then(async () => {
+      const notebooks = Array.from(document.querySelectorAll('.jupyter-wrapper'));
+      if (!notebooks.length && !previous.length) return;
+      if (notebooks.length === previous.length &&
+          notebooks.every((node, index) => node === previous[index])) return;
+      const math = await ready();
+      if (previous.length) {
+        math.typesetClear(previous);
+        math.texReset();
+      }
+      previous = notebooks.filter(node => node.isConnected);
+      const pending = previous.flatMap(unrendered);
+      if (pending.length) await math.typesetPromise(pending);
+    }).catch(error => console.error('mkdocs-jupyter: MathJax rendering failed', error));
+    return queue;
+  };
+
+  window.mkdocsJupyterMathJax = { refresh };
+  const start = () => {
+    if (typeof document$ !== 'undefined') document$.subscribe(refresh);
+    else refresh();
+  };
+  // Theme bundles and user-provided MathJax scripts can follow notebook content.
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else start();
+})();
+
+</script>
+</body>
+</html>

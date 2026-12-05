@@ -1,0 +1,26 @@
+# Fayde
+
+> Verified astrometric plate solving for FITS images.
+
+Use Fayde to solve FITS images from the command line or Python. It detects stars, including star trails in images taken while tracking a satellite, and matches them against UCAC4, Tycho-2, Gaia, or another star catalog. When Fayde verifies a match, it returns a world coordinate system (WCS) solution and reports the fit residuals in pixels.
+
+## Get started
+
+- [Install Fayde](https://shaneryall.github.io/Fayde/0.7/install/index.md): Install the `fayde` command and the Python package
+- [Choose and connect a star catalog](https://shaneryall.github.io/Fayde/0.7/catalog/index.md): Choose, download, and connect a star catalog
+
+## Guides
+
+- [Use the command line](https://shaneryall.github.io/Fayde/0.7/usage/index.md): Detect stars, solve images, read solve reports, and calibrate an instrument
+- [Use Fayde from Python](https://shaneryall.github.io/Fayde/0.7/python/index.md): Detect stars and solve images with the Python API
+- [Build pattern indexes](https://shaneryall.github.io/Fayde/0.7/index-set/index.md): Build pattern indexes to solve images with unknown pointing
+- [Troubleshoot a solve](https://shaneryall.github.io/Fayde/0.7/troubleshoot/index.md): Use the reported `reason` to diagnose a failed solve or refit
+
+## Reference
+
+- [Report and profile fields](https://shaneryall.github.io/Fayde/0.7/report-fields/index.md): Fields of the solve and detection reports and of the instrument profile
+- [Source list format](https://shaneryall.github.io/Fayde/0.7/source-list/index.md): FITS source list columns and header keywords
+- [Catalog file format](https://shaneryall.github.io/Fayde/0.7/fcat/index.md): Catalog layout in `.fcat` files
+- [Versioning](https://shaneryall.github.io/Fayde/0.7/versioning/index.md): Versioning and deprecation rules
+- [Algorithm sources](https://shaneryall.github.io/Fayde/0.7/references/index.md): Algorithm sources and their locations in the code
+
