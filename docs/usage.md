@@ -145,8 +145,15 @@ If the first search in `points` or `refused` mode fails, Fayde can try a wider f
 trails can break into several peaks, and sharp spots can make the estimated star width too
 small. Fayde tries a width of about 5.65 pixels when it measures a trail length or estimates a
 star width of at most 1.5 pixels and the first pass used unbinned pixels and a narrower width.
-Set `--fwhm` or `--no-trails` to skip this retry. An image solve makes at most one retry with
-new detections. Both searches share the time and hypothesis limits.
+
+If the image remains unsolved, Fayde checks whether bright pixels line up along several
+parallel tracks. When they do, Fayde can make one last attempt on a copy of the image. It
+limits bright peaks that lack support along the tracks, then measures the star width and
+trail direction again. The report records this step in `retried_after_clipping`. The filter
+can shorten the measured trails and reduce their flux. Use the original image for photometry.
+
+Set `--fwhm` or `--no-trails` to skip both the wider filter and the clipping step. All searches
+share the time and hypothesis limits.
 
 The `fayde solve --image` command passes a measured trail to the solver. With `-o`,
 `fayde detect` records the measured trail in the source list, and `fayde solve --sources`
@@ -494,8 +501,7 @@ options:
 
 - Use `--max-hypotheses` to limit the work independently of the computer's speed.
 - Use `--deadline` to limit elapsed search time. For image input the clock starts after the
-  initial source detection. A retry with point detections shares the remaining time and
-  hypothesis budget. Fayde checks the deadline again after measuring the points.
+  initial source detection. Fayde checks the deadline before and after each new detection.
 
 Each `search` stage in the report ends with an `outcome`: `solved`, `exhausted`, `deadline`,
 `hypothesis limit`, or `retry budget`. When Fayde finds no solution, the report names the stage

@@ -375,6 +375,47 @@ def test_wider_filter_recovers_short_trails_within_the_search_budget(tmp_path):
     assert any(s["stage"].startswith("wider filter retry: ") for s in missed["search"])
 
 
+def test_image_retry_recovers_the_sky_under_bright_hits(tmp_path):
+    np = pytest.importorskip("numpy")
+    catalog = synthetic_catalog(tmp_path)
+    solver = fayde.Solver(catalog[0], indexes=[])
+    x, y, flux = project_frame(catalog)
+    rng = np.random.default_rng(42)
+    img = 500.0 + 25 * rng.standard_normal((SIZE, SIZE))
+    # Project 40-pixel trails at an angle between two search directions.
+    for sx, sy, f in zip(x, y, flux):
+        ix, iy = int(sx), int(sy)
+        patch = np.s_[max(0, iy - 20):iy + 21, max(0, ix - 32):ix + 33]
+        yy, xx = np.mgrid[patch]
+        dx, dy = xx - sx, yy - sy
+        along = np.maximum(abs(dx * 0.8 + dy * 0.6) - 20, 0)
+        across = dy * 0.8 - dx * 0.6
+        img[patch] += (240 + 750 * f / max(flux)) * np.exp(
+            -(along**2 + across**2) / (2 * 1.1**2)
+        )
+    yy, xx = np.mgrid[-2:3, -2:3]
+    for _ in range(10_000):
+        ix, iy = rng.integers(2, SIZE - 2, 2)
+        dx, dy = rng.uniform(-0.5, 0.5, 2)
+        img[iy - 2:iy + 3, ix - 2:ix + 3] += rng.uniform(500, 12000) * np.exp(
+            -((xx - dx)**2 + (yy - dy)**2) / (2 * 0.55**2)
+        )
+    original = img.copy()
+    r = solver.solve_image(img, **PRIORS)
+    assert np.array_equal(img, original)
+    assert r["solved"] and r["retried_after_clipping"]["solved"]
+    assert r["retried_after_clipping"]["angle_deg"] == pytest.approx(35)
+    assert r["retried_after_clipping"]["clipped_pixels"] > 10_000
+    assert r["detection"]["mode"] == "trails"
+    assert r["matches"] >= 40
+    assert r["crval_deg"] == pytest.approx(CRVAL, abs=0.0002)
+    assert sum(s["hypotheses"] for s in r["search"]) == r["hypotheses_tested"]
+    for options in (dict(no_trails=True), dict(fwhm=3), dict(max_hypotheses=1),
+                    dict(deadline=0.0)):
+        limited = solver.solve_image(img, **dict(PRIORS, **options))
+        assert "retried_after_clipping" not in limited
+
+
 def test_sequence_mode_from_a_previous_frame(solver, frame):
     x, y, flux = frame
     cards = solver.solve(x, y, flux=flux, **PRIORS)["wcs_cards"]

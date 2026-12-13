@@ -9,6 +9,7 @@
 //! centers. The tiles and the peak thresholds are Fayde's own choice; see docs/references.md.
 //! Frequencies are `[fx, fy]` in cycles per pixel.
 
+use crate::stats::median_sigma;
 use fayde_core::Portable;
 
 pub const PATTERN_TILE: usize = 32;
@@ -25,20 +26,6 @@ pub struct Removed {
     pub amplitude: Vec<f64>,
     pub tiles: usize,
     pub skipped: usize,
-}
-
-fn median_sigma(v: &mut [f32]) -> Option<(f32, f32)> {
-    if v.is_empty() {
-        return None;
-    }
-    let mid = v.len() / 2;
-    let med = *v.select_nth_unstable_by(mid, f32::total_cmp).1;
-    for x in v.iter_mut() {
-        *x = (*x - med).abs();
-    }
-    let mad = *v.select_nth_unstable_by(mid, f32::total_cmp).1;
-    // 1.4826 ≈ 1/Φ⁻¹(3/4): MAD to σ for a normal distribution.
-    Some((med, 1.4826 * mad))
 }
 
 fn cholesky_solve(a: &mut [f64], b: &mut [f64], n: usize) -> Option<()> {

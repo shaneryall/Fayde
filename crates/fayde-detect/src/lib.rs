@@ -23,6 +23,7 @@
 
 #![forbid(unsafe_code)]
 
+mod clutter;
 mod filter;
 mod kernel;
 mod mesh;
@@ -41,6 +42,7 @@ use filter::Kernel;
 use mesh::{ClippedBackground, Mesh};
 use peaks::Peak;
 
+pub use clutter::{suppress_trail_clutter, FilteredTrails};
 pub use kernel::FrameKernel;
 pub use streak::Streak;
 pub use trail::{Census, FrameMode, FrameTrail};

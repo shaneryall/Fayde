@@ -44,6 +44,12 @@ struct ImageAttempt {
     detection: Value,
 }
 
+enum Retry {
+    Points,
+    Wider(f64),
+    Clip,
+}
+
 impl PreparedImage {
     pub fn new(
         image: Image,
@@ -79,14 +85,16 @@ impl PreparedImage {
         operation: &Operation,
     ) -> Result<(Built, Report), ImageRequestError> {
         let first = self.first;
-        let points = FrameMode::POINT_RETRY_MODES.contains(&first.mode);
-        let wider = first
-            .wider_fwhm
-            .filter(|_| self.detect.fwhm.is_none() && !self.detect.points_only);
-        if !matches!(operation, Operation::Solve) || (!points && wider.is_none()) {
+        if !matches!(operation, Operation::Solve) {
             let report = solver.run(&first.built, operation);
             return Ok(first.with_report(report));
         }
+        let automatic = self.detect.fwhm.is_none() && !self.detect.points_only;
+        let fallback = if FrameMode::POINT_RETRY_MODES.contains(&first.mode) {
+            Some(Retry::Points)
+        } else {
+            first.wider_fwhm.filter(|_| automatic).map(Retry::Wider)
+        };
         let solve = |attempt: &ImageAttempt, tested| {
             solve_auto_after(
                 &attempt.built.request,
@@ -96,98 +104,127 @@ impl PreparedImage {
             )
         };
         let started = Instant::now();
-        let mut outcome = solve(&first, 0);
-        let Ok(Outcome::Abstained {
-            hypotheses_tested,
-            search,
-            best_log_odds,
-            ..
-        }) = &mut outcome
-        else {
-            return Ok(first.solve_report(solver, outcome));
-        };
-
         let remaining = || {
             self.request
                 .deadline
                 .map(|limit| limit.saturating_sub(started.elapsed()))
         };
-        if *hypotheses_tested >= first.built.request.policy.max_hypotheses
-            || remaining() == Some(Duration::ZERO)
+        let mut outcome = solve(&first, 0);
+        let first_stages = match &outcome {
+            Ok(Outcome::Abstained { search, .. }) => search.len(),
+            _ => 0,
+        };
+        let mut notes = serde_json::Map::new();
+        let mut image = self.image;
+        for pass in [fallback, automatic.then_some(Retry::Clip)]
+            .into_iter()
+            .flatten()
         {
-            return Ok(first.solve_report(solver, outcome));
-        }
-        let options = DetectOptions {
-            points_only: points,
-            fwhm: wider.or(self.detect.fwhm),
-            ..self.detect
-        };
-        let mut second = ImageAttempt::new(&self.image, &self.request, &options)?;
-        second.built.request.policy.deadline = remaining();
-        if second.built.request.policy.deadline == Some(Duration::ZERO) {
-            return Ok(first.solve_report(solver, outcome));
-        }
-
-        let retry = solve(&second, *hypotheses_tested);
-        let solved = matches!(retry, Ok(Outcome::Solved(_)));
-        let (field, label, note) = if let Some(fwhm) = wider {
-            (
-                "retried_with_wider_filter",
-                "wider filter",
-                json!({
-                    "solved": solved, "fwhm_px": fwhm,
-                    "first_fwhm_px": first.detection["fwhm_px"],
-                    "first_census": first.detection["census"],
-                }),
-            )
-        } else {
-            (
-                "retried_as_points",
-                "point",
-                json!({
-                    "solved": solved, "trails_census": first.detection["census"],
-                }),
-            )
-        };
-        let selected = match retry {
-            Ok(Outcome::Solved(mut solution)) => {
-                for stage in search.iter_mut() {
-                    stage.stage = format!("{} detection: {}", first.mode.name(), stage.stage);
-                }
-                search.append(&mut solution.search);
-                solution.search = std::mem::take(search);
-                solution.elapsed = started.elapsed();
-                outcome = Ok(Outcome::Solved(solution));
-                second
-            }
-            Ok(Outcome::Abstained {
-                hypotheses_tested: total,
-                search: stages,
-                best_log_odds: best,
+            let Ok(Outcome::Abstained {
+                hypotheses_tested,
+                search,
+                best_log_odds,
                 ..
-            }) => {
-                *hypotheses_tested = total;
-                *best_log_odds = best
-                    .into_iter()
-                    .chain(*best_log_odds)
-                    .max_by(f64::total_cmp);
-                search.extend(stages.into_iter().map(|mut stage| {
-                    stage.stage = format!("{label} retry: {}", stage.stage);
-                    stage
-                }));
-                first
+            }) = &mut outcome
+            else {
+                break;
+            };
+            if *hypotheses_tested >= first.built.request.policy.max_hypotheses
+                || remaining() == Some(Duration::ZERO)
+            {
+                break;
             }
-            Err(error) => {
-                let (built, mut report) = second.solve_report(solver, Err(error));
-                report.json[field] = note;
-                report.json[field]["first_search"] = crate::trace_json(search);
-                report.json[field]["first_hypotheses_tested"] = json!(*hypotheses_tested);
-                return Ok((built, report));
+            let mut options = self.detect;
+            let (field, label, mut note) = match pass {
+                Retry::Clip => {
+                    let Some(filtered) = fayde_detect::suppress_trail_clutter(
+                        &image.data,
+                        image.width,
+                        image.height,
+                    ) else {
+                        break;
+                    };
+                    image.data = filtered.pixels;
+                    (
+                        "retried_after_clipping",
+                        "clipping",
+                        json!({
+                            "angle_deg": filtered.angle.to_degrees(),
+                            "clipped_pixels": filtered.clipped,
+                            "first_census": first.detection["census"],
+                        }),
+                    )
+                }
+                Retry::Wider(fwhm) => {
+                    options.fwhm = Some(fwhm);
+                    (
+                        "retried_with_wider_filter",
+                        "wider filter",
+                        json!({
+                            "fwhm_px": fwhm,
+                            "first_fwhm_px": first.detection["fwhm_px"],
+                            "first_census": first.detection["census"],
+                        }),
+                    )
+                }
+                Retry::Points => {
+                    options.points_only = true;
+                    (
+                        "retried_as_points",
+                        "point",
+                        json!({
+                            "trails_census": first.detection["census"],
+                        }),
+                    )
+                }
+            };
+            if remaining() == Some(Duration::ZERO) {
+                break;
             }
-        };
-        let (built, mut report) = selected.solve_report(solver, outcome);
-        report.json[field] = note;
-        Ok((built, report))
+            let mut next = ImageAttempt::new(&image, &self.request, &options)?;
+            next.built.request.policy.deadline = remaining();
+            if next.built.request.policy.deadline == Some(Duration::ZERO) {
+                break;
+            }
+            let retry = solve(&next, *hypotheses_tested);
+            note["solved"] = json!(matches!(retry, Ok(Outcome::Solved(_))));
+            notes.insert(field.into(), note);
+            let result = match retry {
+                Ok(Outcome::Solved(mut solution)) => {
+                    for stage in search.iter_mut().take(first_stages) {
+                        stage.stage = format!("{} detection: {}", first.mode.name(), stage.stage);
+                    }
+                    search.append(&mut solution.search);
+                    solution.search = std::mem::take(search);
+                    solution.elapsed = started.elapsed();
+                    Ok(Outcome::Solved(solution))
+                }
+                Ok(Outcome::Abstained {
+                    hypotheses_tested: total,
+                    search: stages,
+                    best_log_odds: best,
+                    ..
+                }) => {
+                    *hypotheses_tested = total;
+                    *best_log_odds = best
+                        .into_iter()
+                        .chain(*best_log_odds)
+                        .max_by(f64::total_cmp);
+                    search.extend(stages.into_iter().map(|mut stage| {
+                        stage.stage = format!("{label} retry: {}", stage.stage);
+                        stage
+                    }));
+                    continue;
+                }
+                Err(error) => {
+                    notes[field]["first_search"] = crate::trace_json(search);
+                    notes[field]["first_hypotheses_tested"] = json!(*hypotheses_tested);
+                    Err(error)
+                }
+            };
+            return Ok(next.solve_report(solver, result, notes));
+        }
+        Ok(first.solve_report(solver, outcome, notes))
     }
 }
 
@@ -196,13 +233,17 @@ impl ImageAttempt {
         self,
         solver: &Solver,
         outcome: Result<Outcome, fayde_solve::SolveError>,
+        notes: serde_json::Map<String, Value>,
     ) -> (Built, Report) {
-        let report = solver.outcome(
+        let mut report = solver.outcome(
             &*solver.catalog_for(&self.built),
             outcome,
             &self.built,
             true,
         );
+        for (field, note) in notes {
+            report.json[field] = note;
+        }
         self.with_report(report)
     }
 

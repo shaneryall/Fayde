@@ -7,6 +7,9 @@ because the index files and their hashes date from 0.1.0.
 
 ## Unreleased
 
+- When many bright spots hide the direction of star trails, `fayde solve --image` and Python's
+  `Solver.solve_image` can retry on a filtered copy. The report adds `retried_after_clipping`.
+  Rust users can apply the filter with `fayde_detect::suppress_trail_clutter`.
 - When short trails or sharp spots interfere with star detection, `fayde solve --image` and
   Python's `Solver.solve_image` can retry with a wider filter after a failed search. The retry
   uses the remaining time and hypothesis budget. The report adds `retried_with_wider_filter`.

@@ -132,6 +132,7 @@ class Report(TypedDict, total=False):
     identity: Identity
     retried_as_points: Dict[str, Any]
     retried_with_wider_filter: Dict[str, Any]
+    retried_after_clipping: Dict[str, Any]
 
 
 class AtStar(TypedDict):
