@@ -1,0 +1,5 @@
+pytest
+numpy
+mypy
+ruff==0.17.6
+jsonschema

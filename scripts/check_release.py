@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 def changelog_section(version):
     """Lines under the `## <version> (date)` heading, or None when there is no such heading."""
     lines = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").splitlines()
-    start = next((i for i, l in enumerate(lines) if re.match(rf"## {re.escape(version)}( |$)", l)), None)
+    start = next((i for i, line in enumerate(lines) if re.match(rf"## {re.escape(version)}( |$)", line)), None)
     if start is None:
         return None
     end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))

@@ -88,13 +88,13 @@ Rust and [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz), and then run thi
 cargo +nightly fuzz run fits_image
 ```
 
-The other targets are `wcs_header`, `pattern_index`, `source_list`, `instrument_profile`, and
-`fcat`.
+The other targets are `wcs_header`, `pattern_index`, `source_list`, `instrument_profile`,
+`fcat`, `tile_manifest`, `index_set`, and `data_index`.
 
 Continuous integration also checks the Python package against an installed wheel. To run the
 same checks, follow these steps:
 
-1. In the virtual environment where you installed the Python package, reinstall it to include
+1. In a Python 3.13 virtual environment, install the Python package to include
    your change:
 
    ```bash
@@ -104,16 +104,22 @@ same checks, follow these steps:
 2. Install the test tools:
 
    ```bash
-   python -m pip install pytest numpy mypy
+   python -m pip install --require-hashes -r scripts/ci/test.txt
    ```
 
-3. Check the package's types:
+3. Check the Python code with Ruff:
+
+   ```bash
+   python -m ruff check crates/fayde-py scripts
+   ```
+
+4. Check the package's types:
 
    ```bash
    (cd crates/fayde-py/python && python -m mypy --strict fayde)
    ```
 
-4. Run the Python tests:
+5. Run the Python tests:
 
    ```bash
    python -m pytest -q crates/fayde-py/tests
