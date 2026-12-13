@@ -28,6 +28,6 @@ pub use request::{
     SolveError, SolveMethod, SolveRequest, Source, StageTrace, Trail, Verification,
 };
 pub use solve::{
-    refine_wcs, solve, solve_auto, solve_auto_after, solve_with_index, solve_with_indexes,
-    verify_wcs,
+    refine_wcs, solve, solve_auto, solve_auto_after, solve_auto_after_with_centers,
+    solve_with_index, solve_with_indexes, verify_wcs,
 };

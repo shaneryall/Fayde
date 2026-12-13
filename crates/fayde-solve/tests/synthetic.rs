@@ -75,6 +75,49 @@ fn solves_equatorial_field() {
 }
 
 #[test]
+fn alternative_centers_keep_verification_and_trial_counts() {
+    use fayde_solve::{solve_auto_after, solve_auto_after_with_centers};
+
+    let (cat, mut f) = field_with_noise((210.0, 45.0), 200.0, Parity::Positive, 4, 0.0);
+    let req = &mut f.request;
+    let centers: Vec<_> = req.sources.iter().map(|s| [s.x, s.y]).collect();
+    for (i, s) in req.sources.iter_mut().enumerate() {
+        s.x += if i % 2 == 0 { 0.2 } else { -0.2 };
+        s.sigma_px = Some(0.2);
+    }
+    let prior_trials = 11;
+    let Outcome::Solved(base) = solve_auto_after(req, &cat, &[], prior_trials).unwrap() else {
+        panic!("expected a seed")
+    };
+    let retry = |req: &fayde_solve::SolveRequest, positions: &[[f64; 2]]| {
+        let (Outcome::Solved(s), used) =
+            solve_auto_after_with_centers(req, &cat, &[], prior_trials, positions).unwrap()
+        else {
+            panic!("lost the initial solution")
+        };
+        assert_eq!(
+            s.hypotheses_tested,
+            prior_trials + s.search.iter().map(|stage| stage.hypotheses).sum::<u64>()
+        );
+        assert_eq!(s.nfa, s.hypotheses_tested as f64 * (-s.log_odds).pexp());
+        (s, used)
+    };
+    let (better, used) = retry(req, &centers);
+    assert!(used && better.rms_px < 1e-4);
+    assert_eq!(better.hypotheses_tested, base.hypotheses_tested + 1);
+    let (rejected, used) = retry(req, &vec![[50., 50.]; centers.len()]);
+    assert!(!used);
+    assert_eq!(rejected.matches, base.matches);
+    assert_eq!(rejected.log_odds, base.log_odds);
+    assert_eq!(rejected.hypotheses_tested, better.hypotheses_tested);
+    req.policy.max_hypotheses = base.hypotheses_tested;
+    let (limited, used) = retry(req, &centers);
+    assert!(!used);
+    assert_eq!(limited.matches, base.matches);
+    assert_eq!(limited.hypotheses_tested, base.hypotheses_tested);
+}
+
+#[test]
 fn solves_near_pole() {
     let (cat, f) = field((12.0, 85.0), -120.0, Parity::Negative, 2);
     check_solves("dec 85°", &cat, &f);

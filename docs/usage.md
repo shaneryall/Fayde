@@ -152,6 +152,13 @@ limits bright peaks that lack support along the tracks, then measures the star w
 trail direction again. The report records this step in `retried_after_clipping`. The filter
 can shorten the measured trails and reduce their flux. Use the original image for photometry.
 
+For trails at least 24 pixels long on the filtered image, Fayde also looks for both ends in
+the original image. If they agree with the estimated length, Fayde can shift the center by up
+to 3 pixels along the trail. After the original positions give a solution, Fayde tries one more
+fit with the new positions. It keeps the new fit only if it passes verification, increases the
+log odds, reduces the RMS residual and has at least 90% as many matches. Fayde skips this step
+when the instrument profile corrects for charge transfer.
+
 Set `--fwhm` or `--no-trails` to skip both the wider filter and the clipping step. All searches
 share the time and hypothesis limits.
 

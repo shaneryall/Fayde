@@ -48,7 +48,7 @@ position error at the sampled positions across the frame.
 | `warnings` | Header values that Fayde didn't use, and options that `--no-priors` or `--no-pointing` dropped. When the header has no observation time and you don't set the epoch, a warning starts with `no observation time`, and Fayde uses the catalog positions at epoch J2000.0. |
 | `prior_violated`, `violated_priors` | Whether the solution breaks a hard limit of the priors, and which: `pointing`, `scale`, `roll`, or `parity`. This can happen only with `--search-outside-pointing` or `--relax-priors-on-failure`. |
 | `relaxed_priors` | `true` when the solution comes from the retry with wider limits that `--relax-priors-on-failure` allows |
-| `hypotheses_tested` | The number of hypotheses tested |
+| `hypotheses_tested` | The number of hypotheses tested, including any extra fit with new trail centers |
 | `search` | The search stages in order. Each stage has `stage`, `hypotheses`, `seconds`, and `outcome`. |
 | `seconds` | The wall-clock time of the solve, in seconds |
 | `wcs_cards` | The solution as 80-character FITS header cards, including `IMAGEW` and `IMAGEH` |
@@ -59,6 +59,7 @@ position error at the sampled positions across the frame.
 | `retried_as_points` | Present only after `fayde solve --image` measures the stars in `trails` or `kernel` mode, finds no solution, and solves again with the stars measured as points. `solved` says whether that retry found a solution, and `trails_census` holds the census from the first detection. If the retry ends in an error, `first_search` and `first_hypotheses_tested` describe the first attempt. |
 | `retried_with_wider_filter` | Present when an image solve tries a wider filter after a failed search. `solved` gives the result, `first_census` and `first_fwhm_px` describe the original detection, and `fwhm_px` gives the width requested for the retry. On error, `first_search` and `first_hypotheses_tested` describe the first attempt. |
 | `retried_after_clipping` | Present when an image solve repeats the search after limiting bright peaks along parallel tracks. `angle_deg` gives the filter direction from +x toward +y, `clipped_pixels` counts the pixels whose values fell, `first_census` describes the original detection, and `solved` gives the retry result. On error, `first_search` and `first_hypotheses_tested` cover all earlier attempts. |
+| `detection.recentered_trails` | Present when the solution uses centers measured from both ends of trails in the original image. Counts all shifted stars, including those without a catalog match. The reported trail length still comes from the filtered image. |
 
 `identity.catalog.reference_epoch` gives the epoch of the stored star positions, such as
 `J2016.0`, or `per star` if the catalog has no single reference epoch.

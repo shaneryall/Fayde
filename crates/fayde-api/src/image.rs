@@ -38,6 +38,7 @@ pub struct PreparedImage {
 }
 
 struct ImageAttempt {
+    centers: Option<Vec<[f64; 2]>>,
     built: Built,
     mode: FrameMode,
     wider_fwhm: Option<f64>,
@@ -66,7 +67,7 @@ impl PreparedImage {
         if request.header.is_none() {
             request.header = Some(image.header.clone());
         }
-        let first = ImageAttempt::new(&image, &request, &detect)?;
+        let first = ImageAttempt::new(&image, &request, &detect, None)?;
         Ok(Self {
             image,
             request,
@@ -84,7 +85,7 @@ impl PreparedImage {
         solver: &Solver,
         operation: &Operation,
     ) -> Result<(Built, Report), ImageRequestError> {
-        let first = self.first;
+        let mut first = self.first;
         if !matches!(operation, Operation::Solve) {
             let report = solver.run(&first.built, operation);
             return Ok(first.with_report(report));
@@ -95,21 +96,13 @@ impl PreparedImage {
         } else {
             first.wider_fwhm.filter(|_| automatic).map(Retry::Wider)
         };
-        let solve = |attempt: &ImageAttempt, tested| {
-            solve_auto_after(
-                &attempt.built.request,
-                &*solver.catalog_for(&attempt.built),
-                &solver.indexes,
-                tested,
-            )
-        };
         let started = Instant::now();
         let remaining = || {
             self.request
                 .deadline
                 .map(|limit| limit.saturating_sub(started.elapsed()))
         };
-        let mut outcome = solve(&first, 0);
+        let mut outcome = first.solve(solver, 0);
         let first_stages = match &outcome {
             Ok(Outcome::Abstained { search, .. }) => search.len(),
             _ => 0,
@@ -135,6 +128,7 @@ impl PreparedImage {
                 break;
             }
             let mut options = self.detect;
+            let mut original = None;
             let (field, label, mut note) = match pass {
                 Retry::Clip => {
                     let Some(filtered) = fayde_detect::suppress_trail_clutter(
@@ -144,7 +138,7 @@ impl PreparedImage {
                     ) else {
                         break;
                     };
-                    image.data = filtered.pixels;
+                    original = Some(std::mem::replace(&mut image.data, filtered.pixels));
                     (
                         "retried_after_clipping",
                         "clipping",
@@ -181,12 +175,12 @@ impl PreparedImage {
             if remaining() == Some(Duration::ZERO) {
                 break;
             }
-            let mut next = ImageAttempt::new(&image, &self.request, &options)?;
+            let mut next = ImageAttempt::new(&image, &self.request, &options, original.as_deref())?;
             next.built.request.policy.deadline = remaining();
             if next.built.request.policy.deadline == Some(Duration::ZERO) {
                 break;
             }
-            let retry = solve(&next, *hypotheses_tested);
+            let retry = next.solve(solver, *hypotheses_tested);
             note["solved"] = json!(matches!(retry, Ok(Outcome::Solved(_))));
             notes.insert(field.into(), note);
             let result = match retry {
@@ -229,6 +223,32 @@ impl PreparedImage {
 }
 
 impl ImageAttempt {
+    fn solve(&mut self, solver: &Solver, tested: u64) -> Result<Outcome, fayde_solve::SolveError> {
+        let catalog = solver.catalog_for(&self.built);
+        let req = &mut self.built.request;
+        let Some(positions) = self.centers.take() else {
+            return solve_auto_after(req, &*catalog, &solver.indexes, tested);
+        };
+        let (outcome, used) = fayde_solve::solve_auto_after_with_centers(
+            req,
+            &*catalog,
+            &solver.indexes,
+            tested,
+            &positions,
+        )?;
+        if used {
+            let mut count = 0;
+            for (source, [x, y]) in req.sources.iter_mut().zip(positions) {
+                if (source.x, source.y) != (x, y) {
+                    (source.x, source.y) = (x, y);
+                    count += 1;
+                }
+            }
+            self.detection["recentered_trails"] = json!(count);
+        }
+        Ok(outcome)
+    }
+
     fn solve_report(
         self,
         solver: &Solver,
@@ -256,8 +276,9 @@ impl ImageAttempt {
         image: &Image,
         request: &RequestOptions,
         detect: &DetectOptions,
+        original: Option<&[f32]>,
     ) -> Result<Self, ImageRequestError> {
-        let detection = detect_image(image, detect, crate::DetectionReport::Summary)
+        let detection = detect_image(image, detect, crate::DetectionReport::Summary, original)
             .map_err(ImageRequestError::Detect)?;
         let mut opts = request.clone();
         use_trail(&mut opts, detection.trail);
@@ -268,6 +289,7 @@ impl ImageAttempt {
         let built =
             build_request(detection.sources, size, &opts).map_err(ImageRequestError::Request)?;
         Ok(Self {
+            centers: detection.centers,
             built,
             mode: detection.mode,
             wider_fwhm: detection.wider_fwhm,

@@ -831,11 +831,12 @@ pub fn detect_sources(
     image: &fayde_fits::Image,
     o: &DetectOptions,
 ) -> Result<(Vec<Source>, Value), String> {
-    let result = detect_image(image, o, DetectionReport::Full)?;
+    let result = detect_image(image, o, DetectionReport::Full, None)?;
     Ok((result.sources, result.report))
 }
 
 struct ImageDetection {
+    centers: Option<Vec<[f64; 2]>>,
     sources: Vec<Source>,
     mode: FrameMode,
     wider_fwhm: Option<f64>,
@@ -854,6 +855,7 @@ fn detect_image(
     image: &fayde_fits::Image,
     o: &DetectOptions,
     detail: DetectionReport,
+    original: Option<&[f32]>,
 ) -> Result<ImageDetection, String> {
     use fayde_detect::Class;
     let hdr = |keys: &[&str]| {
@@ -916,9 +918,9 @@ fn detect_image(
         (data, removed, pat)
     });
     let pixels = cleaned.as_ref().map_or(&image.data, |c| &c.0);
-    let r =
+    let mut r =
         fayde_detect::detect(pixels, image.width, image.height, &p).map_err(|e| e.to_string())?;
-    let seconds = started.elapsed().as_secs_f64();
+
     let smear = match o.charge_transfer {
         Some(c) => {
             let epoch = o
@@ -953,6 +955,15 @@ fn detect_image(
             s
         })
         .collect();
+    // Keep the clipped positions for seeding. Raw endpoints are in detector coordinates
+    // and cannot be substituted for positions corrected for charge transfer.
+    let centers = original
+        .filter(|_| o.charge_transfer.is_none())
+        .and_then(|data| {
+            let n = r.recenter_clipped_trails(data, image.width, image.height);
+            (n > 0).then(|| r.stars().map(|d| [d.x, d.y]).collect())
+        });
+    let seconds = started.elapsed().as_secs_f64();
     let mode = r.census.mode;
     let wider_fwhm = r.wider_retry_fwhm();
     let trail = r.trail.and_then(|t| {
@@ -961,6 +972,7 @@ fn detect_image(
     });
     if detail == DetectionReport::None {
         return Ok(ImageDetection {
+            centers: None,
             sources,
             mode,
             wider_fwhm,
@@ -1121,6 +1133,7 @@ fn detect_image(
         );
     }
     Ok(ImageDetection {
+        centers,
         sources,
         mode,
         wider_fwhm,

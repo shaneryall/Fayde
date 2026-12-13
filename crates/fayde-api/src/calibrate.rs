@@ -267,7 +267,7 @@ pub fn transfer_frame(
         charge_transfer: None,
         ..*detect
     };
-    let sources = crate::detect_image(image, &raw, crate::DetectionReport::None)?.sources;
+    let sources = crate::detect_image(image, &raw, crate::DetectionReport::None, None)?.sources;
     let opts = crate::RequestOptions {
         header: Some(image.header.clone()),
         no_priors: true,

@@ -84,7 +84,13 @@ enum Stop {
     Budget,
 }
 
+struct CenterRefit<'a> {
+    positions: &'a [[f64; 2]],
+    used: std::cell::Cell<bool>,
+}
+
 struct Ctx<'a> {
+    refit: Option<&'a CenterRefit<'a>>,
     req: &'a SolveRequest,
     catalog: &'a dyn Catalog,
     query: StarQuery,
@@ -495,8 +501,54 @@ impl<'a> Ctx<'a> {
         if !passes(score, self.tested, accept) {
             return None;
         }
-        self.final_fit(set, distorted.unwrap_or(refined), seed_sources)
-            .map(Box::new)
+        let mut solution = self.final_fit(set, distorted.unwrap_or(refined), seed_sources)?;
+        if let Some(refit) = self.refit {
+            self.try_centers(set, seed_sources, refit, &mut solution);
+        }
+        Some(Box::new(solution))
+    }
+
+    fn try_centers(
+        &mut self,
+        set: &RefSet,
+        seeds: &[usize],
+        refit: &CenterRefit,
+        original: &mut Solution,
+    ) {
+        // Only spend another trial if the original still passes with the larger trial count.
+        if self.out_of_budget()
+            || !passes(
+                original.log_odds,
+                self.tested + 1,
+                self.req.policy.accept_log_odds,
+            )
+        {
+            return;
+        }
+        // Truncated sources outside the image never entered the ranked list.
+        if self.ranked.iter().any(|r| {
+            let [x, y] = refit.positions[r.input];
+            !(x > -0.5 && x < self.w - 0.5 && y > -0.5 && y < self.h - 0.5)
+        }) {
+            return;
+        }
+        self.tested += 1;
+        original.hypotheses_tested = self.tested;
+        original.nfa = self.tested as f64 * (-original.log_odds).pexp();
+        // The search is over. Keep the same ranking, seed exclusions and catalog for both fits.
+        for (r, test) in self.ranked.iter_mut().zip(&mut self.tests) {
+            r.px = refit.positions[r.input];
+            test.px = r.px;
+        }
+        if let Some(candidate) = self.final_fit(set, original.wcs.clone(), seeds) {
+            if candidate.log_odds > original.log_odds
+                && candidate.rms_px < original.rms_px
+                && candidate.matches.len() * 10 >= original.matches.len() * 9
+            {
+                refit.used.set(true);
+                *original = candidate;
+            }
+        }
     }
 
     fn converge(&self, set: &RefSet, start: Wcs, seed_sources: &[usize]) -> Option<Converged> {
@@ -936,6 +988,7 @@ fn new_ctx<'a>(
         })
         .collect();
     Ok(Ctx {
+        refit: None,
         req,
         catalog,
         query: StarQuery {
@@ -1344,8 +1397,42 @@ pub fn solve_auto_after(
     indexes: &[Index],
     already_tested: u64,
 ) -> Result<Outcome, SolveError> {
+    search_after(req, catalog, indexes, already_tested, None)
+}
+
+/// After a seed passes verification, try one more fit with alternative source centers.
+/// Supply one zero-based position per input source in the same order. The flag tells
+/// the caller which positions to use for the returned matches. A previous frame's WCS
+/// uses the original positions.
+pub fn solve_auto_after_with_centers(
+    req: &SolveRequest,
+    catalog: &dyn Catalog,
+    indexes: &[Index],
+    already_tested: u64,
+    positions: &[[f64; 2]],
+) -> Result<(Outcome, bool), SolveError> {
+    if positions.len() != req.sources.len() {
+        return Err(SolveError::InvalidInput(
+            "expected one center per source".into(),
+        ));
+    }
+    let refit = CenterRefit {
+        positions,
+        used: std::cell::Cell::new(false),
+    };
+    let outcome = search_after(req, catalog, indexes, already_tested, Some(&refit))?;
+    Ok((outcome, refit.used.get()))
+}
+
+fn search_after(
+    req: &SolveRequest,
+    catalog: &dyn Catalog,
+    indexes: &[Index],
+    already_tested: u64,
+    refit: Option<&CenterRefit>,
+) -> Result<Outcome, SolveError> {
     let started = Instant::now();
-    let first = solve_auto_once(req, catalog, indexes, already_tested)?;
+    let first = solve_auto_once(req, catalog, indexes, already_tested, refit)?;
     let Outcome::Abstained {
         reason: reason0,
         best_log_odds: best0,
@@ -1378,7 +1465,7 @@ pub fn solve_auto_after(
     if budget_binds {
         relaxed.policy.max_hypotheses = tested0 + budget;
     }
-    let second = solve_auto_once(&relaxed, catalog, indexes, *tested0)?;
+    let second = solve_auto_once(&relaxed, catalog, indexes, *tested0, refit)?;
     let tag = |t: Vec<StageTrace>| {
         t.into_iter().map(|mut s| {
             s.stage = format!("relaxed priors: {}", s.stage);
@@ -1430,8 +1517,10 @@ fn solve_auto_once(
     catalog: &dyn Catalog,
     indexes: &[Index],
     already_tested: u64,
+    refit: Option<&CenterRefit>,
 ) -> Result<Outcome, SolveError> {
     let mut ctx = new_ctx(req, catalog, &req.priors, req.previous.as_ref())?;
+    ctx.refit = refit;
     ctx.tested = already_tested;
     let mut stages = plan(&ctx, indexes);
     let nothing = match (stages.is_empty(), indexes.is_empty()) {

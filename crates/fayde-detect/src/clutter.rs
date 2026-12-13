@@ -68,11 +68,7 @@ fn direction(data: &[f32], w: usize, h: usize, high: f32) -> Option<usize> {
     (across.len() >= MIN_LINES).then_some(best)
 }
 
-/// Limits bright peaks on a copy of a row-major image for another star detection.
-/// At least five separated lines must support one direction, and the filter must reduce
-/// at least 0.5% of the pixels. An invalid shape or a flat background gives `None`.
-/// Clipping can shorten trails and reduce their flux. Use the original pixels for photometry.
-pub fn suppress_trail_clutter(data: &[f32], w: usize, h: usize) -> Option<FilteredTrails> {
+fn background_noise(data: &[f32], w: usize, h: usize) -> Option<(f32, f32)> {
     if w.checked_mul(h)? != data.len() || w <= 2 * REACH || h <= 2 * REACH {
         return None;
     }
@@ -84,9 +80,15 @@ pub fn suppress_trail_clutter(data: &[f32], w: usize, h: usize) -> Option<Filter
         .filter(|v| v.is_finite())
         .collect();
     let (sky, noise) = median_sigma(&mut sample)?;
-    if !noise.is_finite() || noise <= 0.0 {
-        return None;
-    }
+    (noise.is_finite() && noise > 0.0).then_some((sky, noise))
+}
+
+/// Limits bright peaks on a copy of a row-major image for another star detection.
+/// At least five separated lines must support one direction, and the filter must reduce
+/// at least 0.5% of the pixels. An invalid shape or a flat background gives `None`.
+/// Clipping can shorten trails and reduce their flux. Use the original pixels for photometry.
+pub fn suppress_trail_clutter(data: &[f32], w: usize, h: usize) -> Option<FilteredTrails> {
+    let (sky, noise) = background_noise(data, w, h)?;
     let bin = direction(data, w, h, sky + 4.0 * noise)?;
     let [a, b, c, _] = steps(bin);
     let opposite = |(x, y): (isize, isize)| (-x, -y);
@@ -126,6 +128,90 @@ pub fn suppress_trail_clutter(data: &[f32], w: usize, h: usize) -> Option<Filter
     })
 }
 
+const WINDOW: usize = 8;
+const SPAN: usize = 2 * (REACH + WINDOW);
+
+// Sample outward on either side of the expected end. A step from bright to dark
+// marks the boundary halfway between two samples. Average nearby competing steps.
+fn edge(mut sample: impl FnMut(f64) -> Option<f64>) -> Option<f64> {
+    let mut sums = [0.; SPAN + 1];
+    for i in 0..SPAN {
+        sums[i + 1] = sums[i] + sample(i as f64 - (SPAN as f64 - 1.) / 2.)?;
+    }
+    let scores: [f64; 2 * REACH + 1] =
+        std::array::from_fn(|i| 2. * sums[i + WINDOW] - sums[i] - sums[i + 2 * WINDOW]);
+    let peak = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if peak < 0.5 * WINDOW as f64 {
+        return None;
+    }
+    let mut total = 0.;
+    let mut moment = 0.;
+    for (i, score) in scores.into_iter().enumerate() {
+        let weight = ((score - peak) / 1.5).pexp();
+        total += weight;
+        moment += weight * (i as f64 - REACH as f64);
+    }
+    Some(moment / total)
+}
+
+impl crate::Detection {
+    /// Refines long trail centers after clipping and counts the trails with two usable ends.
+    /// Supply the original pixels and image dimensions. The first 2,048 untruncated stellar
+    /// sources are eligible. The measured flux and trail length stay unchanged.
+    pub fn recenter_clipped_trails(&mut self, data: &[f32], w: usize, h: usize) -> usize {
+        let Some(t) = self.trail else { return 0 };
+        if self.census.mode != crate::FrameMode::Trails || t.length < 24. {
+            return 0;
+        }
+        let Some((sky, noise)) = background_noise(data, w, h) else {
+            return 0;
+        };
+        let (s, c) = t.angle.psin_cos();
+        let spacing = (0.75 * t.width).min(1.);
+        // The second-lowest neighbor used for clipping cuts about six pixels off each end.
+        let half = 0.5 * t.length + 6.;
+        let mut count = 0;
+        for star in self
+            .sources
+            .iter_mut()
+            .filter(|d| d.class.is_stellar() && !d.truncated)
+            .take(2048)
+        {
+            let end = |sign: f64| {
+                edge(|offset| {
+                    let along = sign * (half + offset);
+                    let mut sum = 0.;
+                    for j in -2..=2 {
+                        let across = j as f64 * spacing;
+                        let x = (star.x + c * along - s * across).round();
+                        let y = (star.y + s * along + c * across).round();
+                        if !(0. ..w as f64).contains(&x) || !(0. ..h as f64).contains(&y) {
+                            return None;
+                        }
+                        let v = data[y as usize * w + x as usize];
+                        if !v.is_finite() {
+                            return None;
+                        }
+                        sum += ((v - sky) / noise).clamp(-1., 5.) as f64;
+                    }
+                    Some(sum / 5.)
+                })
+            };
+            let (Some(left), Some(right)) = (end(-1.), end(1.)) else {
+                continue;
+            };
+            // Opposite outward shifts translate the center. Reject inconsistent lengths.
+            if (left + right).abs() < WINDOW as f64 {
+                let shift = 0.5 * (0.5 * (right - left)).clamp(-6., 6.);
+                star.x += c * shift;
+                star.y += s * shift;
+                count += 1;
+            }
+        }
+        count
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,6 +228,59 @@ mod tests {
                 pixels[y * SIDE + x] = 200.;
             }
         }
+    }
+
+    #[test]
+    fn both_edges_must_support_the_center() {
+        let mut data = background();
+        let mut d = crate::detect(&data, SIDE, SIDE, &Default::default()).unwrap();
+        d.census.mode = crate::FrameMode::Trails;
+        d.trail = Some(crate::FrameTrail {
+            length: 40.,
+            angle: 0.,
+            width: 1.5,
+            sigma_length: 1.,
+            sigma_angle: 0.,
+            fitted: 5,
+        });
+        let star = crate::Detected {
+            x: 76.,
+            y: 80.,
+            sigma_px: 1.,
+            sigma_along: 1.,
+            sigma_across: 1.,
+            flux: 1000.,
+            snr: 10.,
+            p_star: 1.,
+            sigma_major: 12.,
+            sigma_minor: 1.5,
+            theta: 0.,
+            class: crate::Class::Star,
+            streak: None,
+            truncated: false,
+        };
+        d.sources = vec![
+            star,
+            crate::Detected {
+                truncated: true,
+                ..star
+            },
+        ];
+        for y in 78..=82 {
+            data[y * SIDE + 54..y * SIDE + 107].fill(200.);
+        }
+        data[80 * SIDE + 113] = 1e6;
+        assert_eq!(d.recenter_clipped_trails(&data, SIDE, SIDE), 1);
+        assert!((d.sources[0].x - 78.).abs() < 0.5);
+        assert_eq!(d.sources[0].y, star.y);
+        assert_eq!(d.sources[1].x, star.x);
+        d.sources[0] = star;
+        for y in 78..=82 {
+            data[y * SIDE + 107..(y + 1) * SIDE].fill(200.);
+        }
+        assert_eq!(d.recenter_clipped_trails(&data, SIDE, SIDE), 0);
+        assert_eq!(d.sources[0], star);
+        assert_eq!(d.recenter_clipped_trails(&data[..100], SIDE, SIDE), 0);
     }
 
     #[test]

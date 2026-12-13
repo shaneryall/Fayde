@@ -407,6 +407,13 @@ def test_image_retry_recovers_the_sky_under_bright_hits(tmp_path):
     assert r["retried_after_clipping"]["angle_deg"] == pytest.approx(35)
     assert r["retried_after_clipping"]["clipped_pixels"] > 10_000
     assert r["detection"]["mode"] == "trails"
+    assert r["detection"]["recentered_trails"] >= 40
+    assert r["rms_px"] < 1.0
+    for pair in r["pairs"]:
+        tx, ty = tan_project(pair["ra_deg"], pair["dec_deg"])
+        dx, dy = pair["residual_px"]
+        assert pair["x"] - dx == pytest.approx(tx + 1, abs=0.5)
+        assert pair["y"] - dy == pytest.approx(ty + 1, abs=0.5)
     assert r["matches"] >= 40
     assert r["crval_deg"] == pytest.approx(CRVAL, abs=0.0002)
     assert sum(s["hypotheses"] for s in r["search"]) == r["hypotheses_tested"]
