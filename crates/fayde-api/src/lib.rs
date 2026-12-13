@@ -831,7 +831,8 @@ pub fn detect_sources(
     image: &fayde_fits::Image,
     o: &DetectOptions,
 ) -> Result<(Vec<Source>, Value), String> {
-    let result = detect_image(image, o, DetectionReport::Full, None)?;
+    let result =
+        detect_image(image, o, DetectionReport::Full, None, None)?.expect("unlimited detection");
     Ok((result.sources, result.report))
 }
 
@@ -840,7 +841,8 @@ struct ImageDetection {
     sources: Vec<Source>,
     mode: FrameMode,
     wider_fwhm: Option<f64>,
-    trail: Option<(f64, f64)>,
+    trail: Option<fayde_detect::FrameTrail>,
+    saturation: Option<f64>,
     report: Value,
 }
 
@@ -856,7 +858,8 @@ fn detect_image(
     o: &DetectOptions,
     detail: DetectionReport,
     original: Option<&[f32]>,
-) -> Result<ImageDetection, String> {
+    deadline: Option<std::time::Instant>,
+) -> Result<Option<ImageDetection>, String> {
     use fayde_detect::Class;
     let hdr = |keys: &[&str]| {
         keys.iter().find_map(|k| {
@@ -918,8 +921,11 @@ fn detect_image(
         (data, removed, pat)
     });
     let pixels = cleaned.as_ref().map_or(&image.data, |c| &c.0);
-    let mut r =
-        fayde_detect::detect(pixels, image.width, image.height, &p).map_err(|e| e.to_string())?;
+    let Some(mut r) = fayde_detect::detect_until(pixels, image.width, image.height, &p, deadline)
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(None);
+    };
 
     let smear = match o.charge_transfer {
         Some(c) => {
@@ -966,19 +972,19 @@ fn detect_image(
     let seconds = started.elapsed().as_secs_f64();
     let mode = r.census.mode;
     let wider_fwhm = r.wider_retry_fwhm();
-    let trail = r.trail.and_then(|t| {
-        let angle = t.angle.to_degrees();
-        (t.length.is_finite() && angle.is_finite()).then_some((t.length, angle))
-    });
+    let trail = r
+        .trail
+        .filter(|t| t.length.is_finite() && t.angle.to_degrees().is_finite());
     if detail == DetectionReport::None {
-        return Ok(ImageDetection {
+        return Ok(Some(ImageDetection {
+            saturation,
             centers: None,
             sources,
             mode,
             wider_fwhm,
             trail,
             report: Value::Null,
-        });
+        }));
     }
     let fits = |x: f64, y: f64| PixelConvention::Fits.from_internal(PixelPos::new(x, y));
     let finite = |v: f64| v.is_finite().then_some(v);
@@ -1132,14 +1138,15 @@ fn detect_image(
                 .collect(),
         );
     }
-    Ok(ImageDetection {
+    Ok(Some(ImageDetection {
+        saturation,
         centers,
         sources,
         mode,
         wider_fwhm,
         trail,
         report,
-    })
+    }))
 }
 
 pub fn retry_as_points(detection: &Value) -> bool {

@@ -159,6 +159,12 @@ fit with the new positions. It keeps the new fit only if it passes verification,
 log odds, reduces the RMS residual and has at least 90% as many matches. Fayde skips this step
 when the instrument profile corrects for charge transfer.
 
+After a successful clipping retry, look for `detection.original_trail.length_px` to get the
+median length measured on the original image. Each usable match has an `original_trail` entry
+in `pairs` with the length and an estimate of the total flux above the background. The estimate
+assumes nearly uniform brightness along a straight trail. Nearby stars, background gradients
+and changes in tracking speed can bias it. Check the original image before using the flux.
+
 Set `--fwhm` or `--no-trails` to skip both the wider filter and the clipping step. All searches
 share the time and hypothesis limits.
 
@@ -508,7 +514,10 @@ options:
 
 - Use `--max-hypotheses` to limit the work independently of the computer's speed.
 - Use `--deadline` to limit elapsed search time. For image input the clock starts after the
-  initial source detection. Fayde checks the deadline before and after each new detection.
+  initial source detection. During a retry, Fayde checks the deadline between detection passes
+  and during trail fitting. A step already in progress, such as building a pattern index tier,
+  can take the search past the deadline. An interrupted detection adds a `deadline` stage with
+  zero hypotheses to `search`.
 
 Each `search` stage in the report ends with an `outcome`: `solved`, `exhausted`, `deadline`,
 `hypothesis limit`, or `retry budget`. When Fayde finds no solution, the report names the stage

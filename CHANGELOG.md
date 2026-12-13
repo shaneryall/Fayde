@@ -7,6 +7,12 @@ because the index files and their hashes date from 0.1.0.
 
 ## Unreleased
 
+- Image solves can stop during a retry's trail detection when the search deadline expires.
+  The report names the interrupted stage. Rust users can set a deadline with
+  `fayde_detect::detect_until`.
+- After clipping, image solves estimate trail lengths and fluxes from the original image
+  for suitable matches. See `pairs[].original_trail` and `detection.original_trail`. Rust users
+  can call `FrameTrail::original_photometry`.
 - After solving a filtered image, Fayde can refine long trail centers from both ends in the
   original image. The report counts the shifts in `detection.recentered_trails`. For Rust
   users, see `Detection::recenter_clipped_trails` and `solve_auto_after_with_centers`.

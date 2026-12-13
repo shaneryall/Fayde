@@ -1,4 +1,6 @@
 //! Suppress isolated bright hits before measuring the width and direction of trailed stars.
+//! The filter and the original-pixel measurements are Fayde's choices. A median across
+//! slices limits the influence of isolated hits on the flux estimate. See docs/references.md.
 
 use fayde_core::Portable;
 
@@ -212,6 +214,122 @@ impl crate::Detection {
     }
 }
 
+/// A straight trail measured on the original image after clipping.
+#[derive(Debug, Clone, Copy)]
+pub struct TrailPhotometry {
+    pub length_px: f64,
+    /// Estimated total signal above the local background in image units.
+    pub flux: f64,
+}
+
+impl crate::FrameTrail {
+    /// Estimates the length and flux of a nearly uniform trail at a zero-based center.
+    /// Supply the original pixels, dimensions and any known saturation level. Incomplete,
+    /// faint or uneven profiles can give `None`. Blended stars can bias both measurements.
+    pub fn original_photometry(
+        &self,
+        data: &[f32],
+        (w, h): (usize, usize),
+        (x, y): (f64, f64),
+        saturation: Option<f64>,
+    ) -> Option<TrailPhotometry> {
+        if w.checked_mul(h)? != data.len()
+            || !(16. ..=512.).contains(&self.length)
+            || !(0.3..=8.).contains(&self.width)
+            || !self.angle.is_finite()
+        {
+            return None;
+        }
+        let (s, c) = self.angle.psin_cos();
+        let radius = (2.5 * self.width).ceil() as i32;
+        let half = (self.length * 0.5).round() as i32;
+        let reach = half + 2 * REACH as i32;
+        // Interpolate at unit spacing so a diagonal trail has the same aperture area.
+        let sample = |u: f64, v: f64| {
+            let (xx, yy) = (x + c * u - s * v, y + s * u + c * v);
+            if !(xx >= 0. && yy >= 0. && xx + 1. < w as f64 && yy + 1. < h as f64) {
+                return None;
+            }
+            let i = yy as usize * w + xx as usize;
+            let a = [i, i + 1, i + w, i + w + 1].map(|j| f64::from(data[j]));
+            if a.iter()
+                .any(|&v| !v.is_finite() || saturation.is_some_and(|limit| v >= limit))
+            {
+                return None;
+            }
+            let (dx, dy) = (xx.fract(), yy.fract());
+            Some((1. - dy) * ((1. - dx) * a[0] + dx * a[1]) + dy * ((1. - dx) * a[2] + dx * a[3]))
+        };
+        let mut slices = vec![Vec::new(); (2 * radius + 1) as usize];
+        let mut sky = Vec::new();
+        for u in -reach..=reach {
+            for v in -radius..=radius {
+                slices[(v + radius) as usize].push(sample(u as f64, v as f64)?);
+            }
+            for sign in [-1., 1.] {
+                sky.push(sample(
+                    u as f64,
+                    sign * (radius as f64 + 2. * self.width + 1.),
+                )?);
+            }
+        }
+        let bg = crate::stats::median(&mut sky)?;
+        for v in &mut sky {
+            *v = (*v - bg).abs();
+        }
+        // For Gaussian sky noise, 1 / Φ⁻¹(0.75) converts the median absolute deviation to σ.
+        let noise = 1.4826 * crate::stats::median(&mut sky)?;
+        let core = (reach - half / 2) as usize..=(reach + half / 2) as usize;
+        let mut signal = 0.;
+        let mut ratios = Vec::new();
+        for slice in &slices {
+            let level = crate::stats::median(&mut slice[core.clone()].to_vec())? - bg;
+            signal += level;
+            if level > 3. * noise {
+                ratios.push((slice, level));
+            }
+        }
+        if ratios.len() < 3 || signal <= 5. * noise * (slices.len() as f64).sqrt() {
+            return None;
+        }
+        // A hit in one wing can dominate the sum. Give each bright row one vote.
+        let mut profile = Vec::new();
+        let mut votes = Vec::with_capacity(ratios.len());
+        for j in 0..slices[0].len() {
+            votes.clear();
+            votes.extend(ratios.iter().map(|(row, level)| (row[j] - bg) / level));
+            profile.push(crate::stats::median(&mut votes)?);
+        }
+        let mut deviations: Vec<_> = profile[core].iter().map(|v| (v - 1.).abs()).collect();
+        if crate::stats::median(&mut deviations)? > 0.3 {
+            return None;
+        }
+        let end = |sign: i32| {
+            let at = |u: i32| {
+                let j = (reach + sign * u) as usize;
+                let mut three = [profile[j - 1], profile[j], profile[j + 1]];
+                three.sort_unstable_by(f64::total_cmp);
+                three[1]
+            };
+            for u in half / 2..reach - 2 {
+                if at(u) >= 0.5 && at(u + 1) < 0.5 && at(u + 2) < 0.5 {
+                    return Some(u as f64 + (at(u) - 0.5) / (at(u) - at(u + 1)));
+                }
+            }
+            None
+        };
+        let (a, b) = (end(-1)?, end(1)?);
+        let length_px = a + b;
+        if (a - b).abs() > 16. || (length_px - self.length).abs() > 32. {
+            return None;
+        }
+        Some(TrailPhotometry {
+            length_px,
+            flux: signal * length_px,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,6 +345,36 @@ mod tests {
             for x in 10..SIDE - 10 {
                 pixels[y * SIDE + x] = 200.;
             }
+        }
+    }
+
+    #[test]
+    fn raw_flux_and_length_survive_an_isolated_hit() {
+        use crate::synth::{Scene, Star, Trail};
+        let mut scene = Scene::new(SIDE, SIDE);
+        scene.stars.push(Star {
+            x: 80.2,
+            y: 80.1,
+            flux: 100_000.,
+        });
+        for angle in [0., 0.7, std::f64::consts::FRAC_PI_2] {
+            scene.trail = Some(Trail { length: 50., angle });
+            let mut data: Vec<_> = scene.model().iter().map(|&v| v as f32).collect();
+            data[80 * SIDE + 80] += 1e6;
+            let clipped = crate::FrameTrail {
+                length: 38.,
+                angle,
+                width: 1.5,
+                sigma_length: 1.,
+                sigma_angle: 0.,
+                fitted: 5,
+            };
+            let measure = |xy, limit| clipped.original_photometry(&data, (SIDE, SIDE), xy, limit);
+            let p = measure((80.2, 80.1), None).unwrap();
+            assert!((p.length_px - 50.).abs() < 0.5, "{p:?}");
+            assert!((p.flux / 100_000. - 1.).abs() < 0.03, "{p:?}");
+            assert!(measure((80.2, 80.1), Some(65535.)).is_none());
+            assert!(measure((1., 1.), None).is_none());
         }
     }
 

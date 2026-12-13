@@ -122,6 +122,18 @@ same checks, follow these steps:
    The catalog tests use a synthetic star table. To run them with UCAC4 too, set up the catalog
    and the oracle file as described in the next procedure.
 
+To compare two installed wheels, run `scripts/benchmark_images.py` with each wheel in turn.
+Supply a text file with one FITS path per line and set `--catalog`. Save the first run's JSON
+output and pass that file to the second run with `--baseline`. Use the same images in the same
+order, catalog, instrument profile, deadline and seed. Check catalog contents separately if
+the catalog has no fingerprint.
+
+The comparison reports lost and gained solutions by frame number, starting at 1. It exits
+with status 1 for lost solutions, a solved random control, fewer controls or more timeouts.
+It also checks the 95th percentile of elapsed time and the median RMS and along-trail residuals
+on frames with both measurements. By default, `--max-slowdown` allows a 25% time increase
+and `--max-error-increase` allows each median residual to increase by 0.1 pixel.
+
 Astropy generates the synthetic FITS fixtures in `tests/fixtures/fits/` and the TAN vectors
 in `crates/fayde-wcs/tests/fixtures/`. The vector fixture ships with the WCS crate.
 

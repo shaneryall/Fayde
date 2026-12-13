@@ -86,6 +86,7 @@ pub(crate) struct TrailSource {
 }
 
 pub(crate) struct Input<'a> {
+    pub deadline: Option<std::time::Instant>,
     pub raw: &'a [f32],
     pub orig: &'a [f32],
     pub s: &'a [f32],
@@ -106,6 +107,13 @@ pub(crate) struct Input<'a> {
     pub sigma_floor: f64,
     pub prior: Option<f64>,
     pub streaks: Vec<([f64; 4], f64, f64, bool, f64, f64)>,
+}
+
+impl Input<'_> {
+    pub fn expired(&self) -> bool {
+        self.deadline
+            .is_some_and(|end| std::time::Instant::now() >= end)
+    }
 }
 
 pub(crate) struct Output {
@@ -1709,7 +1717,7 @@ fn clean_census(
         return Some(out);
     }
     let start = start?;
-    if census.regions.0 < original_regions {
+    if inp.expired() || census.regions.0 < original_regions {
         return None;
     }
     let trail = refine(&comps, &geometry_pixels(&prepared), start)?;
@@ -1736,7 +1744,7 @@ pub(crate) fn run(inp: &Input, valid: Option<&[bool]>) -> Output {
                 .take(MIN_MODE_VOTES)
                 .count()
                 == MIN_MODE_VOTES);
-    if retry {
+    if retry && !inp.expired() {
         let regions = if start.is_some() { census.regions.0 } else { 0 };
         if let Some(out) = clean_census(inp, valid, cosmic, regions) {
             return out;
@@ -1745,7 +1753,7 @@ pub(crate) fn run(inp: &Input, valid: Option<&[bool]>) -> Output {
     if let Some(out) = kernel_output(inp, &comps, &mut census) {
         return out;
     }
-    if let Some(start) = start {
+    if let Some(start) = start.filter(|_| !inp.expired()) {
         if let Some(trail) = refine(&comps, &geometry_pixels(inp), start) {
             return measure_trails(inp, census, trail);
         }
@@ -2160,6 +2168,9 @@ fn measure_with(
     };
     let mut first: Vec<Measured> = Vec::new();
     for &(sx, sy, z) in &kept {
+        if inp.expired() {
+            break;
+        }
         let (x0, y0, conc) = start(sx as f64, sy as f64);
         if let Some(m) = measure(x0, y0, z, conc, &[]) {
             let best = if m.point.chi2 < m.trail.chi2 {
@@ -2226,6 +2237,9 @@ fn measure_with(
     let reach_v = 6.0 * width + 4.0;
     let mut measured: Vec<Measured> = Vec::new();
     for (i, m) in first.iter().enumerate() {
+        if inp.expired() {
+            break;
+        }
         let (x, y) = (all[i].0, all[i].1);
         let others: Vec<Neighbour> = all
             .iter()

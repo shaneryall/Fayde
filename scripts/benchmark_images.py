@@ -45,6 +45,60 @@ def timed_out(report):
     return any(stage["outcome"] == "deadline" for stage in report["search"])
 
 
+def frame_result(report, control, elapsed):
+    trail = report["detection"].get("trail")
+    along = None
+    if report["solved"] and trail and report["pairs"]:
+        theta = math.radians(trail["angle_deg"])
+        c, s = math.cos(theta), math.sin(theta)
+        along = statistics.median(
+            abs(c * dx + s * dy) for dx, dy in (p["residual_px"] for p in report["pairs"])
+        )
+    return {
+        "solved": report["solved"], "timeout": timed_out(report), "seconds": elapsed,
+        "rms_px": report.get("rms_px"), "along_px": along, "matches": report.get("matches"),
+        "random_solved": control["solved"] if control is not None else None,
+        "random_timeout": timed_out(control) if control is not None else None,
+    }
+
+
+def compare(before, after, max_slowdown, max_error_increase):
+    for key in ("frames_sha256", "frames", "catalog", "instrument_sha256", "seed",
+                "deadline_seconds"):
+        if before[key] != after[key]:
+            raise ValueError(f"baseline differs in {key}")
+    if len(before["results"]) != after["frames"]:
+        raise ValueError("baseline has the wrong number of results")
+    pairs = list(zip(before["results"], after["results"], strict=True))
+    # Report one-based frame numbers in input order, excluding blank lines and comments.
+    lost = [i for i, (a, b) in enumerate(pairs, 1) if a["solved"] and not b["solved"]]
+    gained = [i for i, (a, b) in enumerate(pairs, 1) if b["solved"] and not a["solved"]]
+    failures = []
+    if lost:
+        failures.append("lost solutions")
+    if after["random_solved"]:
+        failures.append("random control solved")
+    if after["random_controls"] < before["random_controls"]:
+        failures.append("fewer random controls")
+    for key in ("image_timeouts", "random_timeouts"):
+        if after[key] > before[key]:
+            failures.append(key)
+    if after["seconds_p95"] > before["seconds_p95"] * (1 + max_slowdown):
+        failures.append("seconds_p95")
+    metrics = {}
+    for key in ("rms_px", "along_px"):
+        common = [(a[key], b[key]) for a, b in pairs
+                  if a[key] is not None and b[key] is not None]
+        if not common:
+            continue
+        old, new = (statistics.median(v) for v in zip(*common))
+        metrics[key] = {"frames": len(common), "before": old, "after": new}
+        if new > old + max_error_increase:
+            failures.append(key)
+    return {"baseline_commit": before["commit"], "lost": lost, "gained": gained,
+            "paired_medians": metrics, "failures": failures}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("frames", type=Path, help="Text file with one FITS path per line")
@@ -52,9 +106,24 @@ def main():
     parser.add_argument("--instrument")
     parser.add_argument("--deadline", type=float, default=3.0)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--baseline", type=Path, help="Compare with a previous JSON report")
+    parser.add_argument("--max-slowdown", type=float, default=0.25,
+                        help="Allowed fractional increase in 95th percentile time (default 0.25)")
+    parser.add_argument("--max-error-increase", type=float, default=0.1,
+                        help="Allowed increase in each paired median residual in pixels (default 0.1)")
     args = parser.parse_args()
     if not math.isfinite(args.deadline) or args.deadline <= 0:
         parser.error("--deadline must be a positive, finite number of seconds")
+    if any(not math.isfinite(x) or x < 0 for x in (args.max_slowdown, args.max_error_increase)):
+        parser.error("comparison limits must be finite and nonnegative")
+    baseline = None
+    if args.baseline:
+        try:
+            baseline = json.loads(args.baseline.read_text())
+        except (OSError, ValueError) as exc:
+            parser.error(f"cannot read baseline ({exc})")
+        if not isinstance(baseline, dict) or not isinstance(baseline.get("results"), list):
+            parser.error("baseline needs per-frame results from benchmark_images.py")
     paths = [args.frames.parent / s.strip() for s in args.frames.read_text().splitlines()
              if s.strip() and not s.lstrip().startswith("#")]
     if not paths:
@@ -69,7 +138,7 @@ def main():
 
     solver = fayde.Solver(args.catalog, indexes=[])
     rng = random.Random(args.seed)
-    seconds, residuals = [], []
+    seconds, residuals, results = [], [], []
     image_timeouts = controls = false_positives = control_timeouts = 0
     for path in paths:
         start = time.perf_counter()
@@ -80,12 +149,13 @@ def main():
         if report["solved"]:
             residuals.append(report["rms_px"])
         control = random_control(solver, report, rng, args.deadline)
+        results.append(frame_result(report, control, seconds[-1]))
         if control is not None:
             controls += 1
             false_positives += int(control["solved"])
             control_timeouts += int(timed_out(control))
     seconds.sort()
-    print(json.dumps({
+    summary = {
         "version": fayde.__version__, "commit": fayde.commit,
         "catalog": {k: v for k, v in report["identity"]["catalog"].items()
                     if k in ("name", "release", "fingerprint")},
@@ -101,7 +171,17 @@ def main():
         "seconds_p95": seconds[math.ceil(0.95 * len(seconds)) - 1],
         "rms_px_median": statistics.median(residuals) if residuals else None,
         "process_peak_rss_bytes": peak_rss_bytes(),
-    }, indent=2, allow_nan=False))
+        "results": results,
+    }
+    if baseline is not None:
+        try:
+            summary["comparison"] = compare(baseline, summary, args.max_slowdown,
+                                            args.max_error_increase)
+        except (ValueError, KeyError, TypeError) as exc:
+            parser.error(f"incompatible baseline ({exc})")
+    print(json.dumps(summary, indent=2, allow_nan=False))
+    if baseline is not None and summary["comparison"]["failures"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

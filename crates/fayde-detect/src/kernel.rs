@@ -574,6 +574,9 @@ struct Region {
 fn correlate(image: &Image, template: &Template, region: Region, filtered: &mut [f32]) {
     let (w, h) = (image.input.w, image.input.h);
     for &Tap { x, y, value } in &template.taps {
+        if image.input.expired() {
+            return;
+        }
         let x0 = region.x0.max((-x).max(0) as usize);
         let x1 = region.x1.min(w.saturating_sub(x.max(0) as usize));
         let y0 = region.y0.max((-y).max(0) as usize);
@@ -791,6 +794,9 @@ fn measure(
         let mut filtered = vec![0.0; w * h];
         for (region, template) in regions {
             correlate(&image, template, *region, &mut filtered);
+            if input.expired() {
+                return None;
+            }
         }
         let mesh = Mesh::build(&filtered, w, h, input.mesh_tile.max(2 * lag), lag, None);
         let mut seeds: Vec<_> = peaks::find(&filtered, w, h, &mesh, threshold as f32, None)
@@ -803,6 +809,9 @@ fn measure(
         seeds.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.1.cmp(&b.1)).then(a.0.cmp(&b.0)));
         candidates += seeds.len();
         for (x, y, _) in seeds.into_iter().take(MAX_SEEDS) {
+            if input.expired() {
+                return None;
+            }
             if detections
                 .iter()
                 .any(|f| (f.x - x as f64).abs() < 2.0 && (f.y - y as f64).abs() < 2.0)
@@ -900,6 +909,9 @@ pub(crate) enum Verdict {
 pub(crate) const CURVED_REASON: &str = "the trails curve, and too few stars show the curve clearly";
 
 pub(crate) fn run(inp: &Input, components: &[Component], census: &Census) -> Option<Verdict> {
+    if inp.expired() {
+        return None;
+    }
     let mut built = None;
     if census.mode != FrameMode::Trails
         && census.elongated_share >= 0.5

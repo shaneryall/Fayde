@@ -38,6 +38,8 @@ pub struct PreparedImage {
 }
 
 struct ImageAttempt {
+    trail: Option<fayde_detect::FrameTrail>,
+    saturation: Option<f64>,
     centers: Option<Vec<[f64; 2]>>,
     built: Built,
     mode: FrameMode,
@@ -67,7 +69,8 @@ impl PreparedImage {
         if request.header.is_none() {
             request.header = Some(image.header.clone());
         }
-        let first = ImageAttempt::new(&image, &request, &detect, None)?;
+        let first =
+            ImageAttempt::new(&image, &request, &detect, None, None)?.expect("unlimited detection");
         Ok(Self {
             image,
             request,
@@ -97,11 +100,11 @@ impl PreparedImage {
             first.wider_fwhm.filter(|_| automatic).map(Retry::Wider)
         };
         let started = Instant::now();
-        let remaining = || {
-            self.request
-                .deadline
-                .map(|limit| limit.saturating_sub(started.elapsed()))
-        };
+        let deadline = self
+            .request
+            .deadline
+            .and_then(|limit| started.checked_add(limit));
+        let remaining = || deadline.map(|end| end.saturating_duration_since(Instant::now()));
         let mut outcome = first.solve(solver, 0);
         let first_stages = match &outcome {
             Ok(Outcome::Abstained { search, .. }) => search.len(),
@@ -117,7 +120,7 @@ impl PreparedImage {
                 hypotheses_tested,
                 search,
                 best_log_odds,
-                ..
+                reason,
             }) = &mut outcome
             else {
                 break;
@@ -129,13 +132,29 @@ impl PreparedImage {
             }
             let mut options = self.detect;
             let mut original = None;
+            let detecting = Instant::now();
+            let mut timed_out = |label: &str| {
+                let stage = format!("{label} retry: detection");
+                *reason = format!("deadline reached during {stage}, {:.2} s after the start, {} hypotheses tested", started.elapsed().as_secs_f64(), hypotheses_tested);
+                search.push(fayde_solve::StageTrace {
+                    stage,
+                    hypotheses: 0,
+                    seconds: detecting.elapsed().as_secs_f64(),
+                    outcome: "deadline",
+                });
+            };
             let (field, label, mut note) = match pass {
                 Retry::Clip => {
-                    let Some(filtered) = fayde_detect::suppress_trail_clutter(
+                    let filtered = fayde_detect::suppress_trail_clutter(
                         &image.data,
                         image.width,
                         image.height,
-                    ) else {
+                    );
+                    if remaining() == Some(Duration::ZERO) {
+                        timed_out("clipping");
+                        break;
+                    }
+                    let Some(filtered) = filtered else {
                         break;
                     };
                     original = Some(std::mem::replace(&mut image.data, filtered.pixels));
@@ -172,12 +191,20 @@ impl PreparedImage {
                     )
                 }
             };
-            if remaining() == Some(Duration::ZERO) {
+            let Some(mut next) = ImageAttempt::new(
+                &image,
+                &self.request,
+                &options,
+                original.as_deref(),
+                deadline,
+            )?
+            else {
+                timed_out(label);
                 break;
-            }
-            let mut next = ImageAttempt::new(&image, &self.request, &options, original.as_deref())?;
+            };
             next.built.request.policy.deadline = remaining();
             if next.built.request.policy.deadline == Some(Duration::ZERO) {
+                timed_out(label);
                 break;
             }
             let retry = next.solve(solver, *hypotheses_tested);
@@ -197,8 +224,11 @@ impl PreparedImage {
                     hypotheses_tested: total,
                     search: stages,
                     best_log_odds: best,
-                    ..
+                    reason: retry_reason,
                 }) => {
+                    if stages.last().is_some_and(|s| s.outcome == "deadline") {
+                        *reason = format!("{retry_reason} ({label} retry)");
+                    }
                     *hypotheses_tested = total;
                     *best_log_odds = best
                         .into_iter()
@@ -216,9 +246,59 @@ impl PreparedImage {
                     Err(error)
                 }
             };
-            return Ok(next.solve_report(solver, result, notes));
+            let trail = next.trail;
+            let saturation = next.saturation;
+            let (built, mut report) = next.solve_report(solver, result, notes);
+            if let (Some(data), Some(t)) = (original, trail) {
+                add_photometry(&mut report, &built, &data, t, saturation, deadline);
+            }
+            return Ok((built, report));
         }
         Ok(first.solve_report(solver, outcome, notes))
+    }
+}
+
+fn add_photometry(
+    report: &mut Report,
+    built: &Built,
+    data: &[f32],
+    t: fayde_detect::FrameTrail,
+    saturation: Option<f64>,
+    deadline: Option<Instant>,
+) {
+    let Some(solution) = report.solution.as_ref() else {
+        return;
+    };
+    let Some(pairs) = report.json["pairs"].as_array_mut() else {
+        return;
+    };
+    let frame = built.request.frame;
+    let mut lengths = Vec::new();
+    for (pair, m) in pairs.iter_mut().zip(&solution.matches).take(512) {
+        if deadline.is_some_and(|end| Instant::now() >= end) {
+            break;
+        }
+        let source = &built.request.sources[m.source];
+        if source.truncated || m.inlier_prob <= 0.5 {
+            continue;
+        }
+        if let Some(p) = t.original_photometry(
+            data,
+            (frame.width as usize, frame.height as usize),
+            (source.x, source.y),
+            saturation,
+        ) {
+            pair["original_trail"] = json!({"length_px": p.length_px, "flux": p.flux});
+            lengths.push(p.length_px);
+        }
+    }
+    if lengths.len() >= 3 {
+        lengths.sort_unstable_by(f64::total_cmp);
+        let n = lengths.len();
+        report.json["detection"]["original_trail"] = json!({
+            "length_px": (lengths[(n-1)/2]+lengths[n/2])*0.5,
+            "measured": n,
+        });
     }
 }
 
@@ -277,24 +357,41 @@ impl ImageAttempt {
         request: &RequestOptions,
         detect: &DetectOptions,
         original: Option<&[f32]>,
-    ) -> Result<Self, ImageRequestError> {
-        let detection = detect_image(image, detect, crate::DetectionReport::Summary, original)
-            .map_err(ImageRequestError::Detect)?;
+        deadline: Option<Instant>,
+    ) -> Result<Option<Self>, ImageRequestError> {
+        let Some(detection) = detect_image(
+            image,
+            detect,
+            crate::DetectionReport::Summary,
+            original,
+            deadline,
+        )
+        .map_err(ImageRequestError::Detect)?
+        else {
+            return Ok(None);
+        };
         let mut opts = request.clone();
-        use_trail(&mut opts, detection.trail);
+        use_trail(
+            &mut opts,
+            detection.trail.map(|t| (t.length, t.angle.to_degrees())),
+        );
         let size = (
             u32::try_from(image.width).ok(),
             u32::try_from(image.height).ok(),
         );
         let built =
             build_request(detection.sources, size, &opts).map_err(ImageRequestError::Request)?;
-        Ok(Self {
+        Ok(Some(Self {
+            trail: detection.trail.filter(|_| {
+                detection.mode == FrameMode::Trails && detect.charge_transfer.is_none()
+            }),
+            saturation: detection.saturation,
             centers: detection.centers,
             built,
             mode: detection.mode,
             wider_fwhm: detection.wider_fwhm,
             detection: detection.report,
-        })
+        }))
     }
 }
 

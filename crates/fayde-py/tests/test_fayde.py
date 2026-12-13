@@ -409,11 +409,25 @@ def test_image_retry_recovers_the_sky_under_bright_hits(tmp_path):
     assert r["detection"]["mode"] == "trails"
     assert r["detection"]["recentered_trails"] >= 40
     assert r["rms_px"] < 1.0
+    measured = [p["original_trail"] for p in r["pairs"] if "original_trail" in p]
+    original_trail = r["detection"]["original_trail"]
+    assert original_trail["measured"] == len(measured) >= 20
+    assert original_trail["length_px"] == pytest.approx(np.median([p["length_px"] for p in measured]))
+    # The synthetic profile has a flat segment and two half-Gaussian ends.
+    sigma = 1.1
+    assert original_trail["length_px"] == pytest.approx(40 + 2.355 * sigma, abs=2)
+    ratios = []
     for pair in r["pairs"]:
         tx, ty = tan_project(pair["ra_deg"], pair["dec_deg"])
         dx, dy = pair["residual_px"]
         assert pair["x"] - dx == pytest.approx(tx + 1, abs=0.5)
         assert pair["y"] - dy == pytest.approx(ty + 1, abs=0.5)
+        if "original_trail" in pair:
+            j = np.argmin(np.hypot(np.array(x) - tx, np.array(y) - ty))
+            area = math.sqrt(2 * math.pi) * sigma
+            expected = (240 + 750 * flux[j] / max(flux)) * area * (40 + area)
+            ratios.append(pair["original_trail"]["flux"] / expected)
+    assert np.median(np.abs(np.array(ratios) - 1)) < 0.1
     assert r["matches"] >= 40
     assert r["crval_deg"] == pytest.approx(CRVAL, abs=0.0002)
     assert sum(s["hypotheses"] for s in r["search"]) == r["hypotheses_tested"]

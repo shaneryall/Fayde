@@ -42,7 +42,7 @@ use filter::Kernel;
 use mesh::{ClippedBackground, Mesh};
 use peaks::Peak;
 
-pub use clutter::{suppress_trail_clutter, FilteredTrails};
+pub use clutter::{suppress_trail_clutter, FilteredTrails, TrailPhotometry};
 pub use kernel::FrameKernel;
 pub use streak::Streak;
 pub use trail::{Census, FrameMode, FrameTrail};
@@ -222,6 +222,19 @@ pub fn detect(
     height: usize,
     opt: &DetectOptions,
 ) -> Result<Detection, DetectError> {
+    Ok(detect_until(data, width, height, opt, None)?.expect("unlimited detection"))
+}
+
+/// Runs detection with an optional deadline. Checks between passes and during trail fits
+/// can stop the work early. An expired deadline gives `Ok(None)` and discards partial results.
+pub fn detect_until(
+    data: &[f32],
+    width: usize,
+    height: usize,
+    opt: &DetectOptions,
+    deadline: Option<std::time::Instant>,
+) -> Result<Option<Detection>, DetectError> {
+    let expired = || deadline.is_some_and(|end| std::time::Instant::now() >= end);
     if width.checked_mul(height) != Some(data.len()) {
         return Err(DetectError::BadShape(format!(
             "{} pixels given for a {width} × {height} image",
@@ -261,6 +274,9 @@ pub fn detect(
         return bad("trail_angle");
     }
 
+    if expired() {
+        return Ok(None);
+    }
     let clipped = ClippedBackground::estimate(data, width, height, opt.mesh);
     let valid = clipped
         .as_ref()
@@ -325,6 +341,9 @@ pub fn detect(
     let mut measured = false;
     if opt.psf_sigma.is_none() {
         while passes < 3 {
+            if expired() {
+                return Ok(None);
+            }
             let Some(v) = measure_psf(&pass) else { break };
             psf = Some(v);
             measured = true;
@@ -355,10 +374,24 @@ pub fn detect(
     let undersampled = pass.bin == 1
         && psf_var <= UNDERSAMPLED_VAR
         && (opt.psf_sigma.is_some() || (measured && psf_var > PSF_VAR_FLOOR));
+    if expired() {
+        return Ok(None);
+    }
     let mut det = finish(&mut pass, psf_var, measured, passes, undefined, opt);
+    if expired() {
+        return Ok(None);
+    }
     if opt.trails {
         if pass.bin == 1 {
-            trails(&pass, &mut det, psf_var, opt, valid.as_deref(), true);
+            trails(
+                &pass,
+                &mut det,
+                psf_var,
+                opt,
+                valid.as_deref(),
+                true,
+                deadline,
+            );
         } else {
             let full = match first.take() {
                 Some(f) => f,
@@ -366,7 +399,7 @@ pub fn detect(
             };
             let b = pass.bin as f64;
             let var = (psf_var * b * b - (b * b - 1.0) / 12.0).max(0.05);
-            trails(&full, &mut det, var, opt, valid.as_deref(), false);
+            trails(&full, &mut det, var, opt, valid.as_deref(), false, deadline);
         }
     }
     if matches!(det.census.mode, FrameMode::Points | FrameMode::Refused) {
@@ -379,7 +412,7 @@ pub fn detect(
         det.sources
             .truncate(source_limit(&det.sources, opt.max_sources));
     }
-    Ok(det)
+    Ok((!expired()).then_some(det))
 }
 
 fn source_limit(sources: &[Detected], max_sources: usize) -> usize {
@@ -401,6 +434,7 @@ fn trails(
     opt: &DetectOptions,
     valid: Option<&[bool]>,
     point_classes: bool,
+    deadline: Option<std::time::Instant>,
 ) {
     debug_assert_eq!(pass.bin, 1, "the trail pass runs at full resolution");
     let (w, h) = (pass.w, pass.h);
@@ -454,6 +488,7 @@ fn trails(
         }
     }
     let input = trail::Input {
+        deadline,
         raw: &pass.raw,
         orig: &pass.raw,
         s: &pass.s,
@@ -1383,6 +1418,19 @@ fn sharp_in_raw(p: &Peak, pass: &Pass, psf_minor: f64) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_expired_detection_returns_no_partial_sources() {
+        let data = vec![100.; 128 * 128];
+        let opts = crate::DetectOptions::default();
+        let deadline = std::time::Instant::now();
+        assert!(crate::detect_until(&data, 128, 128, &opts, Some(deadline))
+            .unwrap()
+            .is_none());
+        assert!(crate::detect_until(&data, 128, 128, &opts, None)
+            .unwrap()
+            .is_some());
+    }
+
     use super::*;
     use synth::Rng;
 
