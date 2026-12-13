@@ -34,6 +34,9 @@ def test_solve_report_schema(tmp_path):
     validator.validate(report)
     assert not validator.is_valid(dict(report, crval_deg=[150.0]))
     assert not validator.is_valid(dict(report, matches=-1))
+    without_error_estimate = report.copy()
+    del without_error_estimate["worst_sigma_arcsec"]
+    assert not validator.is_valid(without_error_estimate)
     miss = solver.solve(x, y, max_hypotheses=0, **args)
     assert not miss["solved"] and not miss.get("error")
     validator.validate(miss)

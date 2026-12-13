@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://shaneryall.github.io/Fayde/reference/solve-v1.schema.json",
+  "$id": "https://shaneryall.github.io/Fayde/0.8/reference/solve-v1.schema.json",
   "title": "Fayde solve report, version 1",
   "type": "object",
   "required": ["solved", "priors", "identity"],
@@ -8,7 +8,10 @@
     {
       "properties": {"solved": {"const": true}, "error": {"const": false}},
       "required": ["method", "crval_deg", "pixel_scale_arcsec", "roll_deg", "matches",
-                   "rms_px", "log_odds", "hypotheses_tested", "search", "wcs_cards", "pairs"]
+                   "rms_px", "log_odds", "hypotheses_tested", "search", "wcs_cards", "pairs",
+                   "sip_order", "parity", "centre_sigma_arcsec", "worst_sigma_arcsec", "loo_rms_px",
+                   "nfa", "error_scale", "index_hash", "seconds", "prior_violated", "violated_priors",
+                   "solved_by_stage", "relaxed_priors", "covariance"]
     },
     {
       "properties": {"solved": {"const": false}, "error": {"const": false}},

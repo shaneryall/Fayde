@@ -91,12 +91,12 @@ catalog chosen for the frame: the tiles, even when a search beyond their bands r
 needs a band you haven't downloaded fails with the `fayde data download` command that fetches
 it.
 
-Frames with a pointing don't need pattern indexes of their own when their diagonal, at the
-scale you give, is 0.125° to 5.7°. During the solve, Fayde builds patterns from the catalog
-around the pointing for the field sizes from 0.125° to 2.83° that no loaded index serves, when
-the pointing radius is at most 15 times the field. A frame for which no such field size remains
-needs a pattern index. Frames without a pointing need pattern indexes for their size, which you
-build from the deep catalog, or the WCS of an earlier frame of the same pass. For more
+With a pointing and a precise pixel scale, Fayde can match star pairs without an index.
+For a pattern search around the pointing, Fayde can build patterns from the catalog for
+field sizes from 0.125° to 2.83° that no loaded index serves, when the pointing radius is
+at most 15 times the field. Outside that range, a pattern search needs a suitable index.
+Without a pointing, use an index for the image size or the WCS of an earlier frame of
+the same pass. For more
 information, see [Build pattern indexes](index-set.md) and
 [Solve the next frame of a pass](usage.md#solve-the-next-frame-of-a-pass).
 

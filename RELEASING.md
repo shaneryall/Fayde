@@ -168,8 +168,9 @@ The [publishing workflow](.github/workflows/publish.yml) publishes these files:
 - The crates.io registry receives the crates from the tagged commit in dependency order. The
   Python package, `fayde-py`, goes to PyPI.
 
-If the job stops, check which crates reached crates.io and rerun the workflow for the same
-tag. It obtains a fresh token and skips versions already published.
+If the crates.io job stops, check which crates reached crates.io. Rerun the workflow for the
+same tag and select only crates.io if PyPI succeeded. The crates.io job obtains a fresh token
+and skips crate versions already published. PyPI rejects duplicate uploads.
 
 After each registry accepts the version, the workflow installs and checks that version. It uses
 `pip install` on every supported platform and `cargo install` on Linux.

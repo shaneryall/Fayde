@@ -13,8 +13,9 @@ solver errors. It allows extra fields so readers can accept additions to the rep
 The `fayde solve` and `fayde refit` commands use the same report fields. The fields present
 depend on the outcome:
 
-- With a solution, the report has `solved` set to `true` and the fields in the following table,
-  except `reason`, `error`, `best_log_odds`, `warnings`, and `detection`.
+- With a solution, the report has `solved` set to `true` and includes the fitted WCS, matches,
+  and search history. Retry fields appear only for searches that ran. Trail measurements
+  depend on the detections and the winning search.
 - When a search finishes without a solution, the report has `solved` set to `false`, `reason`,
   `best_log_odds`, `hypotheses_tested`, `search`, `priors`, and `identity`.
 - After a solver error, the report has `solved` set to `false`, `error` set to `true`, `reason`,
