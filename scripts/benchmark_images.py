@@ -45,6 +45,29 @@ def timed_out(report):
     return any(stage["outcome"] == "deadline" for stage in report["search"])
 
 
+def read_trails(path, count):
+    if path is None:
+        return [{} for _ in range(count)]
+    rows = []
+    for line_number, line in enumerate(path.read_text().splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line == "-":
+            rows.append({})
+            continue
+        try:
+            length, angle = map(float, line.split())
+            if not (length > 0 and math.isfinite(length) and math.isfinite(angle)):
+                raise ValueError
+        except ValueError as exc:
+            raise ValueError(f"{path}:{line_number}: expected positive length and finite angle") from exc
+        rows.append({"trail_length": length, "trail_angle": angle})
+    if len(rows) != count:
+        raise ValueError(f"{path}: expected {count} trail entries, found {len(rows)}")
+    return rows
+
+
 def frame_result(report, control, elapsed):
     trail = report["detection"].get("trail")
     along = None
@@ -56,6 +79,10 @@ def frame_result(report, control, elapsed):
         )
     return {
         "solved": report["solved"], "timeout": timed_out(report), "seconds": elapsed,
+        "catalog": {key: report["identity"]["catalog"].get(key)
+                    for key in ("name", "release", "fingerprint", "reference_epoch")},
+        "retries": [k for k in report if k.startswith("retried_")],
+        "fit_source_limit": report["detection"].get("fit_source_limit"),
         "rms_px": report.get("rms_px"), "along_px": along, "matches": report.get("matches"),
         "random_solved": control["solved"] if control is not None else None,
         "random_timeout": timed_out(control) if control is not None else None,
@@ -70,6 +97,19 @@ def compare(before, after, max_slowdown, max_error_increase):
     if len(before["results"]) != after["frames"]:
         raise ValueError("baseline has the wrong number of results")
     pairs = list(zip(before["results"], after["results"], strict=True))
+    for i, (a, b) in enumerate(pairs, 1):
+        if a.get("motion") != b.get("motion"):
+            raise ValueError(f"frame {i} has different trail inputs")
+        # Older runs recorded only the final catalog, without its reference epoch.
+        if "catalog" not in a and "catalog" in b:
+            current = {key: b["catalog"].get(key) for key in before["catalog"]}
+            if before["catalog"] != current:
+                raise ValueError(f"frame {i} has different catalog metadata")
+        elif a.get("catalog") != b.get("catalog"):
+            raise ValueError(f"frame {i} has different catalog metadata")
+        if (before["random_controls"] == after["random_controls"]
+                and (a.get("random_solved") is None) != (b.get("random_solved") is None)):
+            raise ValueError(f"frame {i} has different random control coverage")
     # Report one-based frame numbers in input order, excluding blank lines and comments.
     lost = [i for i, (a, b) in enumerate(pairs, 1) if a["solved"] and not b["solved"]]
     gained = [i for i, (a, b) in enumerate(pairs, 1) if b["solved"] and not a["solved"]]
@@ -104,6 +144,8 @@ def main():
     parser.add_argument("frames", type=Path, help="Text file with one FITS path per line")
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--instrument")
+    parser.add_argument("--trails", type=Path,
+                        help="One trail length in pixels and angle in degrees per frame, or - to omit")
     parser.add_argument("--deadline", type=float, default=3.0)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--baseline", type=Path, help="Compare with a previous JSON report")
@@ -128,6 +170,10 @@ def main():
              if s.strip() and not s.lstrip().startswith("#")]
     if not paths:
         parser.error("the frame list is empty")
+    try:
+        trails = read_trails(args.trails, len(paths))
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     digest = hashlib.sha256()
     for path in paths:
         with path.open("rb") as file:
@@ -140,16 +186,16 @@ def main():
     rng = random.Random(args.seed)
     seconds, residuals, results = [], [], []
     image_timeouts = controls = false_positives = control_timeouts = 0
-    for path in paths:
+    for path, motion in zip(paths, trails, strict=True):
         start = time.perf_counter()
         report = solver.solve_image(path, instrument=args.instrument, no_header_wcs=True,
-                                    deadline=args.deadline)
+                                    deadline=args.deadline, **motion)
         seconds.append(time.perf_counter() - start)
         image_timeouts += int(timed_out(report))
         if report["solved"]:
             residuals.append(report["rms_px"])
         control = random_control(solver, report, rng, args.deadline)
-        results.append(frame_result(report, control, seconds[-1]))
+        results.append(dict(frame_result(report, control, seconds[-1]), motion=motion or None))
         if control is not None:
             controls += 1
             false_positives += int(control["solved"])

@@ -107,7 +107,7 @@ pub(crate) fn run(args: &[&str], mode: Mode) -> Result<(), String> {
     };
     crate::check_output_path(path)?;
     if let Ok(catalog) = crate::catalog_path(&o) {
-        crate::check_output_against_input(path, &catalog, "the catalogue")?;
+        crate::check_catalog_output(path, &catalog)?;
     }
     for key in [
         "wcs",
@@ -124,9 +124,7 @@ pub(crate) fn run(args: &[&str], mode: Mode) -> Result<(), String> {
             crate::check_output_against_input(path, input, &format!("the --{key} input"))?;
         }
     }
-    for input in index_paths(&o) {
-        crate::check_output_against_input(path, &input, "an --index input")?;
-    }
+    check_index_and_data_output(path, &o, mode)?;
     let result = solve_once(&o, mode, Some(path));
     if result.is_err() {
         match std::fs::remove_file(path) {
@@ -136,6 +134,63 @@ pub(crate) fn run(args: &[&str], mode: Mode) -> Result<(), String> {
         }
     }
     result
+}
+
+fn check_index_and_data_output(
+    path: &str,
+    o: &HashMap<String, String>,
+    mode: Mode,
+) -> Result<(), String> {
+    if !std::path::Path::new(path).exists() {
+        return Ok(());
+    }
+    let indexes = index_paths(o);
+    for input in &indexes {
+        crate::check_output_against_input(path, input, "an --index input")?;
+        let dir = std::path::Path::new(input);
+        if dir.is_dir() {
+            let set = fayde_index::set::SetManifest::read(dir).map_err(|e| e.to_string())?;
+            check_tier_output(path, dir, &set)?;
+        }
+    }
+    // The solver can also open deeper catalogs and automatically selected tiers.
+    // Protect them before a failed solve can remove an existing output.
+    if let Some(dir) = fayde_api::data::data_dir() {
+        for catalog in fayde_api::data::catalogs(&dir.path) {
+            if catalog.is_file() {
+                crate::check_output_against_input(
+                    path,
+                    &catalog.to_string_lossy(),
+                    "a data catalog",
+                )?;
+            } else if let Ok(set) = fayde_catalog::tiles::TileManifest::read(&catalog) {
+                crate::check_tile_output(path, &catalog, &set)?;
+            }
+        }
+        if indexes.is_empty() && mode == Mode::Solve && !o.contains_key("no-index") {
+            for (folder, set) in fayde_api::data::tier_sets(&dir.path) {
+                check_tier_output(path, &folder, &set)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_tier_output(
+    path: &str,
+    dir: &std::path::Path,
+    set: &fayde_index::set::SetManifest,
+) -> Result<(), String> {
+    for file in
+        std::iter::once(fayde_index::set::MANIFEST).chain(set.tiers.iter().map(|t| t.file.as_str()))
+    {
+        crate::check_output_against_input(
+            path,
+            &dir.join(file).to_string_lossy(),
+            "part of an index set",
+        )?;
+    }
+    Ok(())
 }
 
 fn output_path(o: &HashMap<String, String>, mode: Mode) -> Option<&str> {

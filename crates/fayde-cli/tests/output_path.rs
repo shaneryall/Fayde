@@ -56,6 +56,57 @@ fn index_build_preserves_the_catalogue() {
 }
 
 #[test]
+fn a_failed_solve_keeps_catalogue_and_index_members() {
+    let d = scratch("input-members");
+    let zones = d.join("zones");
+    let set = d.join("indexes");
+    std::fs::create_dir(&zones).unwrap();
+    std::fs::create_dir(&set).unwrap();
+    let zone = zones.join("z001");
+    let tier = set.join("tier-1.000.fidx");
+    let manifest = set.join("index-set.json");
+    std::fs::write(&zone, "zone").unwrap();
+    std::fs::write(&tier, "tier").unwrap();
+    std::fs::write(&manifest, r#"{"version":1,"catalog_name":"UCAC4","catalog_release":"2012","tiers":[{"file":"tier-1.000.fidx","fov_deg":1,"bytes":4,"content_hash":"0000000000000000"}]}"#).unwrap();
+    for path in [&zone, &tier, &manifest] {
+        let original = std::fs::read(path).unwrap();
+        for explicit in [true, false] {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_fayde"));
+            cmd.env("FAYDE_DATA", &d)
+                .args(["solve", "--catalog"])
+                .arg(&zones)
+                .arg("--sources")
+                .arg(d.join("missing.xyls"))
+                .arg("-o")
+                .arg(path);
+            if explicit {
+                cmd.arg("--index").arg(&set);
+            }
+            let r = cmd.output().unwrap();
+            let err = String::from_utf8_lossy(&r.stderr);
+            assert!(
+                !r.status.success() && err.contains("write elsewhere"),
+                "{err}"
+            );
+            assert_eq!(std::fs::read(path).unwrap(), original);
+        }
+    }
+    let r = fayde(&[
+        "calibrate",
+        "--charge-transfer",
+        "--catalog",
+        zones.to_str().unwrap(),
+        "--solved",
+        "missing.tsv",
+        "-o",
+        zone.to_str().unwrap(),
+    ]);
+    assert!(String::from_utf8_lossy(&r.stderr).contains("part of the catalogue"));
+    assert_eq!(std::fs::read(&zone).unwrap(), b"zone");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn an_error_before_the_solve_removes_a_stale_output() {
     let d = scratch("stale");
     let out = d.join("frame.wcs");

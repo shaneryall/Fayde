@@ -275,7 +275,9 @@ impl PreparedImage {
                     best_log_odds: best,
                     reason: retry_reason,
                 }) => {
-                    if stages.last().is_some_and(|s| s.outcome == "deadline") {
+                    // A retry may be the first detection with enough sources to search.
+                    // A later empty detection must not hide why that search stopped.
+                    if !stages.is_empty() {
                         *reason = format!("{retry_reason} ({label} retry)");
                     }
                     *hypotheses_tested = total;

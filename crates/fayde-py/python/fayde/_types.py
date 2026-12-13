@@ -19,7 +19,16 @@ class Stage(TypedDict):
     outcome: str
 
 
-class Pair(TypedDict):
+class OriginalTrail(TypedDict):
+    length_px: float
+    flux: float
+
+
+class _PairMeasurements(TypedDict, total=False):
+    original_trail: OriginalTrail
+
+
+class Pair(_PairMeasurements):
     """A matched source and catalogue star."""
 
     source: int
@@ -127,7 +136,7 @@ class Report(TypedDict, total=False):
     confident_matches: int
     references: int
     sources: int
-    detection: Dict[str, Any]
+    detection: ImageDetection
     priors: Dict[str, Any]
     identity: Identity
     retried_as_points: Dict[str, Any]
@@ -314,9 +323,7 @@ class DetectKernel(TypedDict):
     regions: int
 
 
-class DetectReport(TypedDict, total=False):
-    """:func:`fayde.detect` report."""
-
+class _DetectionSummary(TypedDict, total=False):
     image: DetectImage
     fwhm_px: float
     fwhm_estimated: bool
@@ -332,16 +339,39 @@ class DetectReport(TypedDict, total=False):
     kernel_sigma_px: float
     passes: int
     undefined_pixels: int
-    masked_pixels: int
-    fit_source_limit: int
     seconds: float
     streaks: List[DetectedStreak]
     mode: Literal["points", "trails", "kernel", "refused"]
     census: DetectCensus
-    trail: Optional[DetectTrail]
     kernel: Optional[DetectKernel]
     charge_transfer: Optional[DetectChargeTransfer]
     periodic_pattern: Optional[DetectPattern]
     warnings: List[str]
+
+
+class SuppliedTrail(TypedDict):
+    length_px: float
+    angle_deg: float
+    fitted: Literal[0]
+    origin: Literal["supplied"]
+
+
+class TrailSummary(TypedDict):
+    length_px: float
+    measured: int
+
+
+class ImageDetection(_DetectionSummary, total=False):
+    trail: Optional[DetectTrail | SuppliedTrail]
+    original_trail: TrailSummary
+    recentered_trails: int
+    masked_pixels: int
+    fit_source_limit: int
+
+
+class DetectReport(_DetectionSummary, total=False):
+    """:func:`fayde.detect` report."""
+
+    trail: Optional[DetectTrail]
     sources: List[DetectedSource]
     rejected: List[DetectedSource]

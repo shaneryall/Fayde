@@ -37,7 +37,11 @@ pub(crate) fn run(args: &[&str]) -> Result<(), String> {
         crate::check_output_against_input(path, list_path, "the --solved input")?;
     }
     let solver = if transfer {
-        Some(fayde_api::Solver::open(&crate::catalog_path(&o)?, &[])?)
+        let catalog = crate::catalog_path(&o)?;
+        if let Some(path) = out_path {
+            crate::check_catalog_output(path, &catalog)?;
+        }
+        Some(fayde_api::Solver::open(&catalog, &[])?)
     } else {
         None
     };

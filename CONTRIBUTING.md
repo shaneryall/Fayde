@@ -125,8 +125,14 @@ same checks, follow these steps:
 To compare two installed wheels, run `scripts/benchmark_images.py` with each wheel in turn.
 Supply a text file with one FITS path per line and set `--catalog`. Save the first run's JSON
 output and pass that file to the second run with `--baseline`. Use the same images in the same
-order, catalog, instrument profile, deadline and seed. Check catalog contents separately if
-the catalog has no fingerprint.
+order, catalog, instrument profile, deadline and seed. The comparison checks the catalog
+for each frame. Check catalog contents separately if the catalog has no fingerprint.
+
+To exercise the guided searches, give both runs the same `--trails` file. For each frame,
+write one line with the trail length in pixels and the angle in degrees from +x toward +y,
+separated by a space. Write `-` for a frame without a supplied trail. Both lists skip blank
+lines and lines starting with `#`. Each result lists the retries and records `fit_source_limit`
+when the solver uses a fit to the strongest detections.
 
 The comparison reports lost and gained solutions by frame number, starting at 1. It exits
 with status 1 for lost solutions, a solved random control, fewer controls or more timeouts.

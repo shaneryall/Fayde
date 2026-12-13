@@ -7,6 +7,11 @@ because the index files and their hashes date from 0.1.0.
 
 ## Unreleased
 
+- `solve` and `refit` protect catalog and pattern index files inside input folders when
+  writing or removing a WCS file. Charge-transfer calibration also protects the input catalog.
+- When an image retry searches but finds no solution, the report gives the reason from the
+  last search. The Python report types include the measurements from the original image and
+  the fields for guided searches.
 - Guided trail searches can refit a solution when weak detections raise the position error.
   The report adds `detection.fit_source_limit` when the second fit wins. Rust users can call
   `fayde_solve::solve_auto_after_with_ranked_refit`.

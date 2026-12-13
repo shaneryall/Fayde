@@ -490,8 +490,14 @@ def test_faint_trails_solve_with_supplied_motion(tmp_path, scene):
     assert limited["hypotheses_tested"] == 1
     assert "retried_with_masked_trails" not in limited
     assert ("retried_with_trail_prior" in limited) == (scene == "hits")
+    assert limited["search"][-1]["outcome"] == "hypothesis limit"
+    assert "hypothesis limit" in limited["reason"]
+    if scene == "hits":
+        assert "guided trail retry" in limited["reason"]
     wrong = solver.solve_image(img, **dict(motion, ra=CRVAL[0]+90))
     assert not wrong["solved"] and not wrong[field]["solved"]
+    assert "no hypothesis passed verification" in wrong["reason"]
+    assert ("masked trail retry" if scene == "hits" else "guided trail retry") in wrong["reason"]
 
 
 def test_sequence_mode_from_a_previous_frame(solver, frame):

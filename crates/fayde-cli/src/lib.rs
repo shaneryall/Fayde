@@ -218,13 +218,18 @@ Scale, roll, parity
   --no-priors              drop every prior
   --relax-priors-on-failure  retry once with wider hard limits, within a budget of hypotheses
 Frame
-  --trail-length <px> --trail-angle <deg>   trail of every source (truncated sources)
+  --trail-length <px> --trail-angle <deg>
+                           shared trail, measured from +x toward +y. Sets the uncertainty
+                           along truncated trails. With solve --image, lengths from 16 to
+                           160 pixels can guide a retry after other searches fail.
+                           --no-trails or --fwhm disables this retry.
   --epoch <year>           Julian year, 1800-2200  default: header (mid-exposure), else 2000
 Search and fit
   --pixel-error <px>       centroid 1-sigma of sources without SIGMA     default 1.0
   --accept-log-odds <x>    acceptance threshold    default ln(1e9) = 20.7
   --max-hypotheses <n>     hypothesis budget       default 5000000
-  --deadline <s>           wall-clock budget from the start            default none
+  --deadline <s>           search time including retries, after initial image detection
+                           default: no limit
   --max-sip-order <n>      highest SIP order tried (BIC chooses), up to 9   default 3
 Sequence (solve only)
   --previous-wcs <prev.wcs>  solved WCS of an earlier frame of the same pass and image size:
@@ -452,6 +457,23 @@ pub(crate) fn seconds(
         .transpose()
 }
 
+fn check_tile_output(
+    out: &str,
+    dir: &std::path::Path,
+    set: &fayde_catalog::tiles::TileManifest,
+) -> Result<(), String> {
+    for file in std::iter::once(fayde_catalog::tiles::MANIFEST)
+        .chain(set.tiles.iter().map(|t| t.file.as_str()))
+    {
+        check_output_against_input(
+            out,
+            &dir.join(file).to_string_lossy(),
+            "part of the catalogue",
+        )?;
+    }
+    Ok(())
+}
+
 fn check_catalog_output(out: &str, catalog: &str) -> Result<(), String> {
     use fayde_catalog::{open::detect, tiles, tycho2, ucac4, Format};
     use std::path::Path;
@@ -467,7 +489,7 @@ fn check_catalog_output(out: &str, catalog: &str) -> Result<(), String> {
         Format::Fcat | Format::Table => same(&path),
         Format::Tiles => {
             let set = tiles::TileManifest::read(&path).map_err(|e| e.to_string())?;
-            same(&path.join(tiles::MANIFEST)) || set.tiles.iter().any(|t| same(&path.join(&t.file)))
+            return check_tile_output(out, &path, &set);
         }
         Format::Tycho2 => {
             let files = tycho2::Files::find(&path);
