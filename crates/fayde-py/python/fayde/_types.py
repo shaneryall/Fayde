@@ -133,6 +133,7 @@ class Report(TypedDict, total=False):
     retried_as_points: Dict[str, Any]
     retried_with_wider_filter: Dict[str, Any]
     retried_after_clipping: Dict[str, Any]
+    retried_with_trail_prior: Dict[str, Any]
 
 
 class AtStar(TypedDict):

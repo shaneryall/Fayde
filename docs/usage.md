@@ -147,7 +147,7 @@ small. Fayde tries a width of about 5.65 pixels when it measures a trail length 
 star width of at most 1.5 pixels and the first pass used unbinned pixels and a narrower width.
 
 If the image remains unsolved, Fayde checks whether bright pixels line up along several
-parallel tracks. When they do, Fayde can make one last attempt on a copy of the image. It
+parallel tracks. When they do, Fayde can make another attempt on a copy of the image. It
 limits bright peaks that lack support along the tracks, then measures the star width and
 trail direction again. The report records this step in `retried_after_clipping`. The filter
 can shorten the measured trails and reduce their flux. Use the original image for photometry.
@@ -181,6 +181,20 @@ reports an error if you give `--trail-length` without `--trail-angle`.
 With `fayde solve`, `fayde verify`, or `fayde refit`, give `--trail-length` in pixels and
 `--trail-angle` together, or neither. With `--image`, the angle also guides detection. The two
 values replace the measured or recorded trail in the solve.
+
+For faint trails, supplying both values lets `fayde solve --image` try one more search after
+the other attempts fail. Fayde sums light along the supplied path on the original image,
+limiting the contribution from each pixel. If the motion is nearly uniform, multiply the
+angular speed across the image in arcseconds per second by the exposure in seconds and
+divide by the scale in arcseconds per pixel. Measure the direction in image coordinates
+from +x toward +y. A reversal of 180° gives the same path.
+
+The retry covers lengths from 16 to 160 pixels. It requires at least four candidate centers
+and uses the remaining time and hypothesis budget. It skips profiles with charge-transfer
+or periodic pattern corrections and images with `--fwhm` or `--no-trails`. The default peak
+threshold for this filter is 4σ and the initial position error is 2 pixels. You can set
+them with `--detect-threshold` and `--pixel-error`. The report records the search in
+`retried_with_trail_prior`.
 
 ### Detect streaks without a catalog
 

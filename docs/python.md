@@ -85,6 +85,9 @@ If an image shows star trails in more than one direction, give the expected dire
 `fayde.detect` with `trail_angle`, in degrees from +x toward +y. Fayde still measures the
 trail from the image. With `solve_image`, give `trail_length` and `trail_angle` together. The
 angle guides detection, and the two values replace the measured trail in the solve.
+For lengths of 16 to 160 pixels, the solver can also use both values to
+[search for faint trails](usage.md#detect-stars-without-solving) after earlier attempts fail.
+Check `retried_with_trail_prior` in the report to see whether it tried this search.
 
 The Python interface follows the command line:
 

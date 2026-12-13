@@ -4,7 +4,7 @@
 
 use fayde_core::Portable;
 
-use crate::stats::median_sigma;
+use crate::{filter, mesh::Mesh, peaks, stats::median_sigma, trail::aimed_box};
 
 const BINS: usize = 36;
 const REACH: usize = 12;
@@ -70,18 +70,22 @@ fn direction(data: &[f32], w: usize, h: usize, high: f32) -> Option<usize> {
     (across.len() >= MIN_LINES).then_some(best)
 }
 
-fn background_noise(data: &[f32], w: usize, h: usize) -> Option<(f32, f32)> {
+fn sky_sample(data: &[f32], w: usize, h: usize) -> Option<Vec<f32>> {
     if w.checked_mul(h)? != data.len() || w <= 2 * REACH || h <= 2 * REACH {
         return None;
     }
-    let mut sample: Vec<_> = data
+    let sample = data
         .chunks_exact(w)
         .step_by(h.div_ceil(256))
         .flat_map(|row| row.iter().step_by(w.div_ceil(256)))
         .copied()
         .filter(|v| v.is_finite())
         .collect();
-    let (sky, noise) = median_sigma(&mut sample)?;
+    Some(sample)
+}
+
+fn background_noise(data: &[f32], w: usize, h: usize) -> Option<(f32, f32)> {
+    let (sky, noise) = median_sigma(&mut sky_sample(data, w, h)?)?;
     (noise.is_finite() && noise > 0.0).then_some((sky, noise))
 }
 
@@ -127,6 +131,140 @@ pub fn suppress_trail_clutter(data: &[f32], w: usize, h: usize) -> Option<Filter
         pixels,
         angle: angle(bin),
         clipped,
+    })
+}
+
+/// Candidate centers in decreasing order of response to a supplied trail shape.
+pub struct GuidedTrails {
+    pub centers: Vec<[f64; 2]>,
+    pub background: f32,
+    pub noise: f32,
+}
+
+/// Finds up to 100 zero-based centers using a supplied length in pixels and an angle in
+/// radians from +x toward +y. The threshold is in units of the filtered background noise.
+/// Invalid images, a constant sample, an expired deadline or a length outside 16 to 160
+/// pixels give `None`. If the median absolute deviation is zero, the filter scales pixels
+/// by the median nonzero absolute deviation and reports zero sky noise.
+pub fn guided_trails(
+    data: &[f32],
+    w: usize,
+    h: usize,
+    length: f64,
+    angle: f64,
+    threshold: f64,
+    deadline: Option<std::time::Instant>,
+) -> Option<GuidedTrails> {
+    let expired = || deadline.is_some_and(|end| std::time::Instant::now() >= end);
+    if !(16. ..=160.).contains(&length)
+        || !angle.is_finite()
+        || !threshold.is_finite()
+        || threshold < crate::MIN_THRESHOLD
+    {
+        return None;
+    }
+    if expired() {
+        return None;
+    }
+    let mut sample = sky_sample(data, w, h)?;
+    let (background, noise) = median_sigma(&mut sample)?;
+    let scale = if noise == 0. {
+        // A clipped sky can occupy most of the image. median_sigma leaves absolute
+        // deviations in the sample. Use the nonzero ones only for scaling the filter.
+        sample.retain(|v| *v > 0.);
+        if sample.is_empty() {
+            return None;
+        }
+        let mid = sample.len() / 2;
+        *sample.select_nth_unstable_by(mid, f32::total_cmp).1
+    } else {
+        noise
+    };
+    if !scale.is_finite() {
+        return None;
+    }
+    let (s, c) = angle.psin_cos();
+    let mx = 0.5 * length * c.abs() + 2.;
+    let my = 0.5 * length * s.abs() + 2.;
+    if 2. * mx >= w as f64 || 2. * my >= h as f64 {
+        return None;
+    }
+    // A single hit can outshine a whole trail. Bound each pixel before summing along it.
+    let normalized: Vec<_> = data
+        .iter()
+        .map(|&v| {
+            if v.is_finite() {
+                ((v - background) / scale).clamp(-1., 2.)
+            } else {
+                0.
+            }
+        })
+        .collect();
+    let mut smoothed = Vec::new();
+    filter::smooth(
+        &normalized,
+        w,
+        h,
+        &filter::Kernel::gaussian(0.6),
+        &mut Vec::new(),
+        &mut smoothed,
+    );
+    drop(normalized);
+    if expired() {
+        return None;
+    }
+    let response = aimed_box(&smoothed, w, h, angle, length);
+    drop(smoothed);
+    if expired() {
+        return None;
+    }
+    let mesh = Mesh::build(&response, w, h, 128, 12, None);
+    let mut candidates: Vec<_> = peaks::find(&response, w, h, &mesh, threshold as f32, None)
+        .into_iter()
+        .filter(|&(x, y)| {
+            x as f64 > mx
+                && (w - 1 - x) as f64 > mx
+                && y as f64 > my
+                && (h - 1 - y) as f64 > my
+                && data[y * w + x].is_finite()
+        })
+        .map(|(x, y)| {
+            let (bg, n) = mesh.at_px(x, y);
+            peaks::measure(&response, w, x, y, bg.into(), n.into())
+        })
+        .collect();
+    if expired() {
+        return None;
+    }
+    let order = |a: &peaks::Peak, b: &peaks::Peak| {
+        b.height
+            .total_cmp(&a.height)
+            .then(a.iy.cmp(&b.iy))
+            .then(a.ix.cmp(&b.ix))
+    };
+    if candidates.len() > 500 {
+        candidates.select_nth_unstable_by(500, order);
+        candidates.truncate(500);
+    }
+    candidates.sort_unstable_by(order);
+    let mut centers: Vec<[f64; 2]> = Vec::new();
+    for p in candidates {
+        // Nearby maxima along a single bright line would seed duplicate matches.
+        if centers.iter().any(|&[x, y]| {
+            let (dx, dy) = (x - p.x, y - p.y);
+            (dx * c + dy * s).abs() <= 0.75 * length && (dy * c - dx * s).abs() <= 4.
+        }) {
+            continue;
+        }
+        centers.push([p.x, p.y]);
+        if centers.len() == 100 {
+            break;
+        }
+    }
+    (!expired()).then_some(GuidedTrails {
+        centers,
+        background,
+        noise,
     })
 }
 
@@ -346,6 +484,40 @@ mod tests {
                 pixels[y * SIDE + x] = 200.;
             }
         }
+    }
+
+    #[test]
+    fn guided_filter_requires_usable_motion_and_sky() {
+        let data = background();
+        let run = |pixels: &[f32], l, a, limit| guided_trails(pixels, SIDE, SIDE, l, a, 4., limit);
+        assert!(run(&data, 0., 0., None).is_none());
+        assert!(run(&data, 40., f64::NAN, None).is_none());
+        assert!(run(&data, 40., 0., Some(std::time::Instant::now())).is_none());
+        assert!(run(&data[1..], 40., 0., None).is_none());
+        assert!(run(&vec![1.; SIDE * SIDE], 40., 0., None).is_none());
+    }
+
+    #[test]
+    fn guided_trails_on_a_clipped_sky_preserve_the_measured_noise() {
+        let mut data = vec![13.; SIDE * SIDE];
+        for y in (20..140).step_by(22) {
+            data[y * SIDE + 60..y * SIDE + 101].fill(17.);
+        }
+        data[0] = f32::NAN;
+        let detect = |pixels: &[f32]| guided_trails(pixels, SIDE, SIDE, 41., 0., 4., None).unwrap();
+        let peaks = detect(&data);
+        assert_eq!((peaks.background, peaks.noise), (13., 0.));
+        for y in (20..140).step_by(22) {
+            assert!(peaks
+                .centers
+                .iter()
+                .any(|[x, cy]| { (x - 80.).abs() < 1. && (cy - y as f64).abs() < 1. }));
+        }
+        assert!(suppress_trail_clutter(&data, SIDE, SIDE).is_none());
+        for v in &mut data {
+            *v = (*v - 13.) * 8.;
+        }
+        assert_eq!(detect(&data).centers, peaks.centers);
     }
 
     #[test]

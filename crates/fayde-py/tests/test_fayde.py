@@ -437,6 +437,45 @@ def test_image_retry_recovers_the_sky_under_bright_hits(tmp_path):
         assert "retried_after_clipping" not in limited
 
 
+@pytest.mark.parametrize("clipped", [False, True])
+def test_faint_trails_solve_with_supplied_motion(tmp_path, clipped):
+    np = pytest.importorskip("numpy")
+    catalog = synthetic_catalog(tmp_path)
+    solver = fayde.Solver(catalog[0], indexes=[])
+    x, y, _ = project_frame(catalog)
+    img = 500 + 25 * np.random.default_rng(82).standard_normal((SIZE, SIZE))
+    for sx, sy in zip(x, y):
+        ix, iy = int(sx), int(sy)
+        patch = np.s_[max(0, iy - 22):iy + 23, max(0, ix - 26):ix + 27]
+        yy, xx = np.mgrid[patch]
+        dx, dy = xx - sx, yy - sy
+        along = np.maximum(abs(dx * 0.8 + dy * 0.6) - 20, 0)
+        across = dy * 0.8 - dx * 0.6
+        img[patch] += 37.5 * np.exp(-(along**2 + across**2) / 2)
+    if clipped:
+        img = np.maximum(img - 512.5, 0)
+        assert np.count_nonzero(img) < img.size / 2
+    original = img.copy()
+    unassisted = solver.solve_image(img, **PRIORS)
+    assert not unassisted["solved"] and "retried_with_trail_prior" not in unassisted
+    motion = dict(PRIORS, trail_length=42, trail_angle=37)
+    r = solver.solve_image(img, **motion)
+    assert r["solved"] and r["retried_with_trail_prior"]["solved"]
+    assert r["detection"]["trail"]["origin"] == "supplied"
+    assert (r["detection"]["noise"] == 0) == clipped
+    assert r["detection"]["count"] == r["retried_with_trail_prior"]["count"]
+    assert r["matches"] >= 45 and r["rms_px"] < 2
+    assert r["crval_deg"] == pytest.approx(CRVAL, abs=0.0002)
+    assert sum(t["hypotheses"] for t in r["search"]) == r["hypotheses_tested"]
+    assert np.array_equal(img, original)
+    for options in (dict(no_trails=True), dict(fwhm=3), dict(max_sources=3),
+                    dict(deadline=0.), dict(max_hypotheses=1)):
+        limited = solver.solve_image(img, **dict(motion, **options))
+        assert "retried_with_trail_prior" not in limited
+    wrong = solver.solve_image(img, **dict(motion, ra=CRVAL[0]+90))
+    assert not wrong["solved"] and not wrong["retried_with_trail_prior"]["solved"]
+
+
 def test_sequence_mode_from_a_previous_frame(solver, frame):
     x, y, flux = frame
     cards = solver.solve(x, y, flux=flux, **PRIORS)["wcs_cards"]

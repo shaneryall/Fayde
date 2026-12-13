@@ -59,6 +59,7 @@ position error at the sampled positions across the frame.
 | `retried_as_points` | Present only after `fayde solve --image` measures the stars in `trails` or `kernel` mode, finds no solution, and solves again with the stars measured as points. `solved` says whether that retry found a solution, and `trails_census` holds the census from the first detection. If the retry ends in an error, `first_search` and `first_hypotheses_tested` describe the first attempt. |
 | `retried_with_wider_filter` | Present when an image solve tries a wider filter after a failed search. `solved` gives the result, `first_census` and `first_fwhm_px` describe the original detection, and `fwhm_px` gives the width requested for the retry. On error, `first_search` and `first_hypotheses_tested` describe the first attempt. |
 | `retried_after_clipping` | Present when an image solve repeats the search after limiting bright peaks along parallel tracks. `angle_deg` gives the filter direction from +x toward +y, `clipped_pixels` counts the pixels whose values fell, `first_census` describes the original detection, and `solved` gives the retry result. On error, `first_search` and `first_hypotheses_tested` cover all earlier attempts. |
+| `retried_with_trail_prior` | Present when the solver searches with centers found by summing light along the supplied trail. `length_px` and `angle_deg` describe the path in pixels and degrees from +x toward +y. `count` gives the number of candidates, `first_census` describes the original detection and `solved` gives the retry result. |
 | `detection.recentered_trails` | Present when the solution uses centers measured from both ends of trails in the original image. Counts all shifted stars, including those without a catalog match. The reported trail length still comes from the filtered image. |
 | `pairs[].original_trail` | After a clipping retry, `length_px` and `flux` estimate the trail length in pixels and the total signal above the background in original image units. Fayde considers up to the first 512 matches while time remains, skipping truncated sources and matches with `inlier_prob` at or below 0.5. It skips this step with charge-transfer correction. |
 | `detection.original_trail` | Present with at least three usable measurements on the original image. `length_px` gives their median and `measured` counts them. The filtered length remains in `detection.trail.length_px`. |
@@ -78,6 +79,16 @@ The report also has `matches`, `confident_matches`, `rms_px`, `references`, `sou
 The `fayde detect` command prints a detection report. The `detection` field in a
 `fayde solve --image` report omits the `sources` and `rejected` lists and the detection
 report's separate `identity` field.
+
+When `retried_with_trail_prior.solved` is true, `detection` gives a shorter summary with the
+image dimensions and HDU, candidate count, sky background and noise, threshold and elapsed
+seconds. The mode is `trails`. The `trail` object gives the supplied length and angle, with
+`origin` set to `supplied` and `fitted` set to zero. Look for the first detection's census
+in `retried_with_trail_prior.first_census`.
+
+If clipping leaves most sampled pixels at the same value, `detection.noise` can be zero.
+The guided filter then uses the median nonzero absolute deviation to scale pixels. It skips
+the retry if all sampled pixels have the same value.
 
 The `mode` field is `points`, `trails`, `kernel`, or `refused`. For more information about these
 values, see [Detect stars without solving](usage.md#detect-stars-without-solving). The `census`

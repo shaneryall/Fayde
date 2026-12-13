@@ -51,6 +51,7 @@ enum Retry {
     Points,
     Wider(f64),
     Clip,
+    Guided(fayde_solve::Trail),
 }
 
 impl PreparedImage {
@@ -112,7 +113,23 @@ impl PreparedImage {
         };
         let mut notes = serde_json::Map::new();
         let mut image = self.image;
-        for pass in [fallback, automatic.then_some(Retry::Clip)]
+        // Use only the supplied geometry. The first detection may have measured a different trail.
+        let guided = self
+            .request
+            .trail_length
+            .zip(self.request.trail_angle)
+            .filter(|_| {
+                automatic
+                    && self.detect.charge_transfer.is_none()
+                    && self.detect.periodic_pattern.is_none()
+            })
+            .map(|(length_px, angle)| {
+                Retry::Guided(fayde_solve::Trail {
+                    length_px,
+                    angle: angle.to_radians(),
+                })
+            });
+        for pass in [fallback, automatic.then_some(Retry::Clip), guided]
             .into_iter()
             .flatten()
         {
@@ -144,6 +161,15 @@ impl PreparedImage {
                 });
             };
             let (field, label, mut note) = match pass {
+                Retry::Guided(trail) => (
+                    "retried_with_trail_prior",
+                    "guided trail",
+                    json!({
+                        "length_px": trail.length_px,
+                        "angle_deg": trail.angle.to_degrees(),
+                        "first_census": first.detection["census"],
+                    }),
+                ),
                 Retry::Clip => {
                     let filtered = fayde_detect::suppress_trail_clutter(
                         &image.data,
@@ -155,7 +181,7 @@ impl PreparedImage {
                         break;
                     }
                     let Some(filtered) = filtered else {
-                        break;
+                        continue;
                     };
                     original = Some(std::mem::replace(&mut image.data, filtered.pixels));
                     (
@@ -191,22 +217,32 @@ impl PreparedImage {
                     )
                 }
             };
-            let Some(mut next) = ImageAttempt::new(
-                &image,
-                &self.request,
-                &options,
-                original.as_deref(),
-                deadline,
-            )?
-            else {
-                timed_out(label);
-                break;
+            let attempt = if let Retry::Guided(trail) = pass {
+                ImageAttempt::guided(&image, &self.request, &options, trail, deadline)?
+            } else {
+                ImageAttempt::new(
+                    &image,
+                    &self.request,
+                    &options,
+                    original.as_deref(),
+                    deadline,
+                )?
             };
-            next.built.request.policy.deadline = remaining();
-            if next.built.request.policy.deadline == Some(Duration::ZERO) {
+            if let Some(raw) = original {
+                image.data = raw;
+            }
+            let budget = remaining();
+            if budget == Some(Duration::ZERO) {
                 timed_out(label);
                 break;
             }
+            let Some(mut next) = attempt else {
+                continue;
+            };
+            if matches!(pass, Retry::Guided(_)) {
+                note["count"] = json!(next.built.request.sources.len());
+            }
+            next.built.request.policy.deadline = budget;
             let retry = next.solve(solver, *hypotheses_tested);
             note["solved"] = json!(matches!(retry, Ok(Outcome::Solved(_))));
             notes.insert(field.into(), note);
@@ -249,8 +285,8 @@ impl PreparedImage {
             let trail = next.trail;
             let saturation = next.saturation;
             let (built, mut report) = next.solve_report(solver, result, notes);
-            if let (Some(data), Some(t)) = (original, trail) {
-                add_photometry(&mut report, &built, &data, t, saturation, deadline);
+            if let (Retry::Clip, Some(t)) = (pass, trail) {
+                add_photometry(&mut report, &built, &image.data, t, saturation, deadline);
             }
             return Ok((built, report));
         }
@@ -303,6 +339,65 @@ fn add_photometry(
 }
 
 impl ImageAttempt {
+    fn guided(
+        image: &Image,
+        request: &RequestOptions,
+        detect: &DetectOptions,
+        trail: fayde_solve::Trail,
+        deadline: Option<Instant>,
+    ) -> Result<Option<Self>, ImageRequestError> {
+        let start = Instant::now();
+        let threshold = detect.threshold.unwrap_or(4.);
+        let Some(mut peaks) = fayde_detect::guided_trails(
+            &image.data,
+            image.width,
+            image.height,
+            trail.length_px,
+            trail.angle,
+            threshold,
+            deadline,
+        ) else {
+            return Ok(None);
+        };
+        if let Some(limit) = detect.max_sources.filter(|n| *n != 0) {
+            peaks.centers.truncate(limit);
+        }
+        if peaks.centers.len() < 4 {
+            return Ok(None);
+        }
+        let sources = peaks
+            .centers
+            .into_iter()
+            .map(|[x, y]| fayde_solve::Source::at(x, y))
+            .collect();
+        let mut opts = request.clone();
+        // Peaks of long line sums are less precise than round stars. The fit can
+        // estimate the scatter because these are defaults, not measured uncertainties.
+        opts.pixel_error.get_or_insert(2.);
+        let built = build_request(
+            sources,
+            (image.width.try_into().ok(), image.height.try_into().ok()),
+            &opts,
+        )
+        .map_err(ImageRequestError::Request)?;
+        let detection = json!({
+            "image": {"width": image.width, "height": image.height, "hdu": image.hdu},
+            "count": built.request.sources.len(), "mode":"trails",
+            "trail": {"length_px":trail.length_px, "angle_deg":trail.angle.to_degrees(), "fitted":0, "origin":"supplied"},
+            "threshold_sigma":threshold,"background":peaks.background,"noise":peaks.noise,
+            "seconds": start.elapsed().as_secs_f64(),
+        });
+        Ok(Some(Self {
+            built,
+            detection,
+            mode: FrameMode::Trails,
+            wider_fwhm: None,
+            trail: None,
+            saturation: None,
+            centers: None,
+        }))
+    }
+
     fn solve(&mut self, solver: &Solver, tested: u64) -> Result<Outcome, fayde_solve::SolveError> {
         let catalog = solver.catalog_for(&self.built);
         let req = &mut self.built.request;

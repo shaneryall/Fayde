@@ -7,6 +7,11 @@ because the index files and their hashes date from 0.1.0.
 
 ## Unreleased
 
+- For faint trails, give `fayde solve --image` or Python's `Solver.solve_image` the expected
+  trail length and angle. If earlier searches fail, Fayde can sum light along that path and
+  retry, even when clipping leaves most pixels at the same value. The report adds
+  `retried_with_trail_prior`. Rust users can call
+  `fayde_detect::guided_trails`.
 - Image solves can stop during a retry's trail detection when the search deadline expires.
   The report names the interrupted stage. Rust users can set a deadline with
   `fayde_detect::detect_until`.
