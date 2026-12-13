@@ -7,6 +7,7 @@ because the index files and their hashes date from 0.1.0.
 
 ## Unreleased
 
+- Validate JSON reports from `fayde solve` against `docs/reference/solve-v1.schema.json`.
 - `solve` and `refit` protect catalog and pattern index files inside input folders when
   writing or removing a WCS file. Charge-transfer calibration also protects the input catalog.
 - When an image retry searches but finds no solution, the report gives the reason from the

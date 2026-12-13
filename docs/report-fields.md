@@ -6,6 +6,10 @@ For command examples, see [Use the command line](usage.md).
 
 ## Solve report
 
+Use the [solve report JSON Schema](reference/solve-v1.schema.json) to check the structure of
+a JSON report from `fayde solve`. Version 1 covers solutions, unsuccessful searches, and
+solver errors. It allows extra fields so readers can accept additions to the report.
+
 The `fayde solve` and `fayde refit` commands use the same report fields. The fields present
 depend on the outcome:
 

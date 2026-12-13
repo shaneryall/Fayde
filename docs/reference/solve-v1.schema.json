@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaneryall.github.io/Fayde/reference/solve-v1.schema.json",
+  "title": "Fayde solve report, version 1",
+  "type": "object",
+  "required": ["solved", "priors", "identity"],
+  "oneOf": [
+    {
+      "properties": {"solved": {"const": true}, "error": {"const": false}},
+      "required": ["method", "crval_deg", "pixel_scale_arcsec", "roll_deg", "matches",
+                   "rms_px", "log_odds", "hypotheses_tested", "search", "wcs_cards", "pairs"]
+    },
+    {
+      "properties": {"solved": {"const": false}, "error": {"const": false}},
+      "required": ["reason", "best_log_odds", "hypotheses_tested", "search"]
+    },
+    {
+      "properties": {"solved": {"const": false}, "error": {"const": true}},
+      "required": ["error", "reason"]
+    }
+  ],
+  "properties": {
+    "priors": {"type": "object"},
+    "identity": {
+      "type": "object",
+      "required": ["fayde", "catalog", "indexes"],
+      "properties": {
+        "fayde": {
+          "type": "object",
+          "required": ["version", "commit"],
+          "properties": {"version": {"type": "string"}, "commit": {"type": "string"}}
+        },
+        "catalog": {
+          "type": "object",
+          "required": ["name", "release", "location", "reference_epoch", "fingerprint", "solve_epoch_julian_year"],
+          "properties": {
+            "name": {"type": "string"},
+            "release": {"type": "string"},
+            "location": {"type": "string"},
+            "reference_epoch": {"type": "string"},
+            "fingerprint": {"type": ["string", "null"]},
+            "solve_epoch_julian_year": {"type": ["number", "null"]}
+          }
+        },
+        "indexes": {"type": "array", "items": {"type": "object", "required": ["path", "content_hash", "fov_deg", "stars", "patterns", "epoch_year"]}}
+      }
+    },
+    "reason": {"type": "string"},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "method": {"type": "string"},
+    "crval_deg": {"$ref": "#/$defs/coordinates"},
+    "pixel_scale_arcsec": {"type": "number", "exclusiveMinimum": 0},
+    "roll_deg": {"type": "number"},
+    "sip_order": {"$ref": "#/$defs/count"},
+    "parity": {"type": "string"},
+    "centre_sigma_arcsec": {"type": "number"},
+    "worst_sigma_arcsec": {"type": "number"},
+    "loo_rms_px": {"type": ["number", "null"]},
+    "log_odds": {"type": "number"},
+    "best_log_odds": {"type": ["number", "null"]},
+    "nfa": {"type": "number"},
+    "hypotheses_tested": {"$ref": "#/$defs/count"},
+    "matches": {"$ref": "#/$defs/count"},
+    "rms_px": {"type": "number", "minimum": 0},
+    "error_scale": {"type": "number"},
+    "index_hash": {"type": ["string", "null"]},
+    "seconds": {"type": "number", "minimum": 0},
+    "prior_violated": {"type": "boolean"},
+    "violated_priors": {"type": "array", "items": {"type": "string"}},
+    "relaxed_priors": {"type": "boolean"},
+    "solved_by_stage": {"type": ["string", "null"]},
+    "search": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["stage", "hypotheses", "seconds", "outcome"],
+        "properties": {
+          "stage": {"type": "string"},
+          "hypotheses": {"$ref": "#/$defs/count"},
+          "seconds": {"type": "number", "minimum": 0},
+          "outcome": {"type": "string"}
+        }
+      }
+    },
+    "wcs_cards": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "covariance": {"type": "object", "required": ["terms", "matrix_rad2", "norm_px", "crpix_fits"]},
+    "pairs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "x", "y", "star_id", "ra_deg", "dec_deg", "mag", "predicted_x", "predicted_y", "residual_px", "inlier_prob"],
+        "properties": {
+          "source": {"$ref": "#/$defs/count"},
+          "x": {"type": "number"},
+          "y": {"type": "number"},
+          "star_id": {"$ref": "#/$defs/count"},
+          "ra_deg": {"type": "number"},
+          "dec_deg": {"type": "number"},
+          "mag": {"type": ["number", "null"]},
+          "predicted_x": {"type": "number"},
+          "predicted_y": {"type": "number"},
+          "residual_px": {"$ref": "#/$defs/coordinates"},
+          "inlier_prob": {"type": "number", "minimum": 0, "maximum": 1},
+          "original_trail": {"type": "object", "required": ["length_px", "flux"]}
+        }
+      }
+    },
+    "detection": {"type": "object"},
+    "retried_as_points": {"type": "object"},
+    "retried_with_wider_filter": {"type": "object"},
+    "retried_after_clipping": {"type": "object"},
+    "retried_with_trail_prior": {"type": "object"},
+    "retried_with_masked_trails": {"type": "object"}
+  },
+  "$defs": {
+    "coordinates": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "count": {"type": "integer", "minimum": 0}
+  }
+}
