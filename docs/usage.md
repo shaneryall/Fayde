@@ -141,6 +141,13 @@ records the retry outcome in `solved` and the original census in `trails_census`
 to read the catalog, the report carries the error and its reason, plus the first attempt's search
 trace and hypothesis count.
 
+If the first search in `points` or `refused` mode fails, Fayde can try a wider filter. Short
+trails can break into several peaks, and sharp spots can make the estimated star width too
+small. Fayde tries a width of about 5.65 pixels when it measures a trail length or estimates a
+star width of at most 1.5 pixels and the first pass used unbinned pixels and a narrower width.
+Set `--fwhm` or `--no-trails` to skip this retry. An image solve makes at most one retry with
+new detections. Both searches share the time and hypothesis limits.
+
 The `fayde solve --image` command passes a measured trail to the solver. With `-o`,
 `fayde detect` records the measured trail in the source list, and `fayde solve --sources`
 passes that trail to the solver. For more information about the keywords that hold the trail,

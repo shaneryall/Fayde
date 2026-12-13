@@ -46,13 +46,17 @@ def catalog(request, tmp_path_factory):
     if request.param == "UCAC4":
         cones = json.loads(ORACLE.read_text())["cones"]
         return UCAC4, next(c for c in cones if c["name"] == "z461_j2000")["stars"]
+    return synthetic_catalog(tmp_path_factory.mktemp("sky"))
+
+
+def synthetic_catalog(folder):
     rng = random.Random(7)
     stars = [
         dict(ra_deg=150 + rng.uniform(-0.2, 0.2), dec_deg=2 + rng.uniform(-0.2, 0.2),
              mag=rng.uniform(9, 13))
         for _ in range(160)
     ]
-    path = tmp_path_factory.mktemp("sky") / "stars.csv"
+    path = folder / "stars.csv"
     path.write_text("ra,dec,mag,epoch\n" + "".join(
         f"{s['ra_deg']},{s['dec_deg']},{s['mag']},2016\n" for s in stars
     ))
@@ -61,6 +65,10 @@ def catalog(request, tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def frame(catalog):
+    return project_frame(catalog)
+
+
+def project_frame(catalog):
     _, stars = catalog
     stars = sorted(stars, key=lambda s: s["mag"] if s["mag"] is not None else 99)
     xs, ys, flux = [], [], []
@@ -333,6 +341,38 @@ def test_solve_image(solver, frame, with_trails):
     else:
         assert "retried_as_points" not in r
         assert r["detection"]["streaks"] == []
+
+
+def test_wider_filter_recovers_short_trails_within_the_search_budget(tmp_path):
+    np = pytest.importorskip("numpy")
+    catalog = synthetic_catalog(tmp_path)
+    solver = fayde.Solver(catalog[0], indexes=[])
+    x, y, flux = project_frame(catalog)
+    img = 500.0 + 5.0 * np.random.default_rng(17).standard_normal((SIZE, SIZE))
+    for sx, sy, f in zip(x, y, flux):
+        a, b = int(sx), int(sy)
+        patch = np.s_[max(0, b - 10):b + 11, max(0, a - 20):a + 21]
+        yy, xx = np.mgrid[patch]
+        along = np.maximum(abs(xx - sx) - 8, 0)
+        img[patch] += 300 * f / max(flux) * np.exp(-(along**2 + (yy - sy)**2) / (2 * 0.9**2))
+
+    r = solver.solve_image(img, **PRIORS)
+    assert r["solved"] and r["retried_with_wider_filter"]["solved"]
+    assert r["matches"] >= 40
+    assert r["crval_deg"] == pytest.approx(CRVAL, abs=0.0001)
+    assert r["pixel_scale_arcsec"] == pytest.approx(SCALE, abs=0.001)
+    assert sum(s["hypotheses"] for s in r["search"]) == r["hypotheses_tested"]
+    assert "retried_as_points" not in r
+
+    for options in (dict(max_hypotheses=1), dict(deadline=1e-8), dict(no_trails=True),
+                    dict(fwhm=2.1, ra=130)):
+        limited = solver.solve_image(img, **dict(PRIORS, **options))
+        assert not limited["solved"]
+        assert "retried_with_wider_filter" not in limited
+
+    missed = solver.solve_image(img, **dict(PRIORS, ra=130))
+    assert not missed["solved"] and not missed["retried_with_wider_filter"]["solved"]
+    assert any(s["stage"].startswith("wider filter retry: ") for s in missed["search"])
 
 
 def test_sequence_mode_from_a_previous_frame(solver, frame):

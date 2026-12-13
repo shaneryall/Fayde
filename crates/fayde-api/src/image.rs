@@ -40,6 +40,7 @@ pub struct PreparedImage {
 struct ImageAttempt {
     built: Built,
     mode: FrameMode,
+    wider_fwhm: Option<f64>,
     detection: Value,
 }
 
@@ -78,9 +79,11 @@ impl PreparedImage {
         operation: &Operation,
     ) -> Result<(Built, Report), ImageRequestError> {
         let first = self.first;
-        if !matches!(operation, Operation::Solve)
-            || !FrameMode::POINT_RETRY_MODES.contains(&first.mode)
-        {
+        let points = FrameMode::POINT_RETRY_MODES.contains(&first.mode);
+        let wider = first
+            .wider_fwhm
+            .filter(|_| self.detect.fwhm.is_none() && !self.detect.points_only);
+        if !matches!(operation, Operation::Solve) || (!points && wider.is_none()) {
             let report = solver.run(&first.built, operation);
             return Ok(first.with_report(report));
         }
@@ -114,18 +117,38 @@ impl PreparedImage {
         {
             return Ok(first.solve_report(solver, outcome));
         }
-        let points = DetectOptions {
-            points_only: true,
+        let options = DetectOptions {
+            points_only: points,
+            fwhm: wider.or(self.detect.fwhm),
             ..self.detect
         };
-        let mut second = ImageAttempt::new(&self.image, &self.request, &points)?;
+        let mut second = ImageAttempt::new(&self.image, &self.request, &options)?;
         second.built.request.policy.deadline = remaining();
         if second.built.request.policy.deadline == Some(Duration::ZERO) {
             return Ok(first.solve_report(solver, outcome));
         }
 
         let retry = solve(&second, *hypotheses_tested);
-        let note = json!({"solved": matches!(retry, Ok(Outcome::Solved(_))), "trails_census": first.detection["census"]});
+        let solved = matches!(retry, Ok(Outcome::Solved(_)));
+        let (field, label, note) = if let Some(fwhm) = wider {
+            (
+                "retried_with_wider_filter",
+                "wider filter",
+                json!({
+                    "solved": solved, "fwhm_px": fwhm,
+                    "first_fwhm_px": first.detection["fwhm_px"],
+                    "first_census": first.detection["census"],
+                }),
+            )
+        } else {
+            (
+                "retried_as_points",
+                "point",
+                json!({
+                    "solved": solved, "trails_census": first.detection["census"],
+                }),
+            )
+        };
         let selected = match retry {
             Ok(Outcome::Solved(mut solution)) => {
                 for stage in search.iter_mut() {
@@ -149,22 +172,21 @@ impl PreparedImage {
                     .chain(*best_log_odds)
                     .max_by(f64::total_cmp);
                 search.extend(stages.into_iter().map(|mut stage| {
-                    stage.stage = format!("point retry: {}", stage.stage);
+                    stage.stage = format!("{label} retry: {}", stage.stage);
                     stage
                 }));
                 first
             }
             Err(error) => {
                 let (built, mut report) = second.solve_report(solver, Err(error));
-                report.json["retried_as_points"] = note;
-                report.json["retried_as_points"]["first_search"] = crate::trace_json(search);
-                report.json["retried_as_points"]["first_hypotheses_tested"] =
-                    json!(*hypotheses_tested);
+                report.json[field] = note;
+                report.json[field]["first_search"] = crate::trace_json(search);
+                report.json[field]["first_hypotheses_tested"] = json!(*hypotheses_tested);
                 return Ok((built, report));
             }
         };
         let (built, mut report) = selected.solve_report(solver, outcome);
-        report.json["retried_as_points"] = note;
+        report.json[field] = note;
         Ok((built, report))
     }
 }
@@ -207,6 +229,7 @@ impl ImageAttempt {
         Ok(Self {
             built,
             mode: detection.mode,
+            wider_fwhm: detection.wider_fwhm,
             detection: detection.report,
         })
     }

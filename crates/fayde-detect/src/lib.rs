@@ -155,6 +155,18 @@ pub struct Detection {
 }
 
 impl Detection {
+    /// Suggest a wider filter for a failed image solve when short trails or sharp hits
+    /// may have biased the width estimate. Try twice the initial filter width, in pixels.
+    pub fn wider_retry_fwhm(&self) -> Option<f64> {
+        let sigma = self.stats.psf_sigma;
+        let narrow = self.stats.psf_measured && sigma * sigma <= HIT_MODE_VAR;
+        (matches!(self.census.mode, FrameMode::Points | FrameMode::Refused)
+            && self.stats.bin == 1
+            && sigma < 2.0 * FIRST_SIGMA
+            && (self.census.shapes.is_some() || narrow))
+            .then_some(2.0 * FIRST_SIGMA * FWHM_PER_SIGMA)
+    }
+
     /// Iterate detections eligible for plate solving, including saturated and extended sources.
     pub fn stars(&self) -> impl Iterator<Item = &Detected> {
         self.sources.iter().filter(|s| s.class.is_stellar())

@@ -838,6 +838,7 @@ pub fn detect_sources(
 struct ImageDetection {
     sources: Vec<Source>,
     mode: FrameMode,
+    wider_fwhm: Option<f64>,
     trail: Option<(f64, f64)>,
     report: Value,
 }
@@ -953,6 +954,7 @@ fn detect_image(
         })
         .collect();
     let mode = r.census.mode;
+    let wider_fwhm = r.wider_retry_fwhm();
     let trail = r.trail.and_then(|t| {
         let angle = t.angle.to_degrees();
         (t.length.is_finite() && angle.is_finite()).then_some((t.length, angle))
@@ -961,6 +963,7 @@ fn detect_image(
         return Ok(ImageDetection {
             sources,
             mode,
+            wider_fwhm,
             trail,
             report: Value::Null,
         });
@@ -1120,6 +1123,7 @@ fn detect_image(
     Ok(ImageDetection {
         sources,
         mode,
+        wider_fwhm,
         trail,
         report,
     })

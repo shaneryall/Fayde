@@ -131,6 +131,7 @@ class Report(TypedDict, total=False):
     priors: Dict[str, Any]
     identity: Identity
     retried_as_points: Dict[str, Any]
+    retried_with_wider_filter: Dict[str, Any]
 
 
 class AtStar(TypedDict):

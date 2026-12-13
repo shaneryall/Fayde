@@ -7,6 +7,9 @@ because the index files and their hashes date from 0.1.0.
 
 ## Unreleased
 
+- When short trails or sharp spots interfere with star detection, `fayde solve --image` and
+  Python's `Solver.solve_image` can retry with a wider filter after a failed search. The retry
+  uses the remaining time and hypothesis budget. The report adds `retried_with_wider_filter`.
 - Breaking change. Rebuild indexes made directly from text tables. Fayde now checks the table
   contents as well as the file name to avoid using an index from a different table.
 - The table reader keeps columns aligned when a quoted field contains a separator or a line

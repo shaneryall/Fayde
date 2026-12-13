@@ -57,6 +57,7 @@ position error at the sampled positions across the frame.
 | `detection` | The detection report without its source lists or its separate `identity` field. For more information about its fields, see [Detection report](#detection-report). |
 | `identity` | The Fayde version and commit, the catalog and the solve epoch, and the pattern indexes with their content hashes |
 | `retried_as_points` | Present only after `fayde solve --image` measures the stars in `trails` or `kernel` mode, finds no solution, and solves again with the stars measured as points. `solved` says whether that retry found a solution, and `trails_census` holds the census from the first detection. If the retry ends in an error, `first_search` and `first_hypotheses_tested` describe the first attempt. |
+| `retried_with_wider_filter` | Present when an image solve tries a wider filter after a failed search. `solved` gives the result, `first_census` and `first_fwhm_px` describe the original detection, and `fwhm_px` gives the width requested for the retry. On error, `first_search` and `first_hypotheses_tested` describe the first attempt. |
 
 `identity.catalog.reference_epoch` gives the epoch of the stored star positions, such as
 `J2016.0`, or `per star` if the catalog has no single reference epoch.
