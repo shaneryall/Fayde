@@ -13,6 +13,9 @@ To solve an image with the local catalog and check the result, follow these step
    fayde solve --image FRAME --catalog CATALOG -o OUTPUT
    ```
 
+   If you used `fayde data download`, omit `--catalog CATALOG` to use the data folder
+   unless a [catalog environment variable](#set-the-catalog-once) takes precedence.
+
    Replace the following:
 
    - `FRAME`: The path to the FITS image, for example `frame.fits`
@@ -49,12 +52,10 @@ that it can't write to `OUTPUT`, or if `OUTPUT` is one of the input files.
 
 ### Set the catalog once
 
-To leave out `--catalog`, set the `FAYDE_CATALOG` environment variable to the path to the
-catalog. Each `fayde` command that has a `--catalog` option uses the variable when you leave out
-the option. A `--catalog` option on the command line takes precedence. In Python,
-`fayde.Solver()` without a catalog also uses the variable. When neither the option nor the
-variable names a catalog, Fayde uses the one in its data folder, which `fayde data download`
-fills. For more information, see [Download data for solving](data.md).
+For `fayde solve` and Python's `fayde.Solver()`, you can set `FAYDE_CATALOG` to the path
+to the catalog. An explicit catalog takes precedence. Without either, Fayde checks the
+older `FAYDE_UCAC4` variable, then the data folder. For more information, see
+[Download data for solving](data.md). For `fayde data pack`, always supply `--catalog`.
 
 On Linux or macOS, set the variable for the current terminal session:
 
@@ -430,10 +431,9 @@ with no stripes, the fitted amplitude is near zero and the frame barely changes.
 
 ### Solve without a pointing or scale
 
-When you know the pointing and have a precise pixel scale, Fayde needs only the catalog. In
-that case, add `--no-index`. Without it, Fayde searches the pattern indexes that you name or that
-the data folder holds, but only if it finds no solution around the pointing. This extra search
-delays the report when a frame has no solution.
+With a pointing and a precise pixel scale, Fayde can match pairs of stars against the
+catalog. Use `--no-index` to skip stored indexes. If pair matching fails, Fayde can still
+build patterns around the pointing.
 
 When you know the pointing but not a precise scale, Fayde builds patterns from the catalog
 around the pointing during the solve, for field sizes from 0.125° to 2.83°: frames whose

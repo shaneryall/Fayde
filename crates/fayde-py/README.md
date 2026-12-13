@@ -52,7 +52,8 @@ if report["solved"]:
 Replace `/path/to/catalog` with the path to your star catalog, such as a UCAC4 or Tycho-2
 directory or a Gaia CSV file, and `frame.fits` with the path to your FITS image. If the
 `FAYDE_CATALOG` environment variable contains the path to the catalog, you can omit the catalog
-argument: `fayde.Solver()`. Without the variable, `fayde.Solver()` opens the catalog and indexes
+argument: `fayde.Solver()`. If neither `FAYDE_CATALOG` nor the older `FAYDE_UCAC4`
+variable is set, `fayde.Solver()` opens the catalog and indexes
 that the `fayde data download` command fetched.
 
 The `image` argument accepts the path to a FITS file, a 2-D NumPy array, or an Astropy HDU. For
@@ -66,9 +67,8 @@ source list, check the WCS, fit the WCS again, and find catalog stars at the sou
 use these methods:
 
 ```python
-solver = fayde.Solver("/path/to/catalog", indexes=["allsky"])
-report = solver.solve(x, y, flux=flux, header=hdr, instrument="profiles/example.json",
-                      deadline=5.0)
+solver = fayde.Solver("/path/to/catalog")
+report = solver.solve(x, y, flux=flux, header=hdr, deadline=5.0)
 if report["solved"]:
     cards = report["wcs_cards"]
     check = solver.verify(x, y, cards, header=hdr)

@@ -6,8 +6,8 @@ r"""The example report in the README's quick start: `fayde solve` on a frame dra
 
     uv run scripts/make_readme_example.py --fayde FAYDE --catalog CATALOG -o OUT
 
-FAYDE is the `fayde` command to run, for example `target/release/fayde`. CATALOG is the catalog
-that the quick start downloads; give `--fov 0.7` for UCAC4. OUT is a directory for the frame,
+FAYDE is the `fayde` command to run, for example `target/release/fayde`. For the README example, CATALOG
+is the Tycho-2 directory. For UCAC4, give `--fov 0.7`. OUT is a directory for the frame,
 the solution and the full report.
 
 The script asks FAYDE for the catalog stars in the field (`fayde verify --at-sources` on a grid

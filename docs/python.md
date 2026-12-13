@@ -19,7 +19,8 @@ if report["solved"]:
 Replace `/path/to/catalog` with the path to your star catalog, such as a UCAC4 or Tycho-2
 directory or a Gaia CSV file, and `frame.fits` with the path to your FITS image. If the
 `FAYDE_CATALOG` environment variable contains the path to the catalog, you can omit the catalog
-argument: `fayde.Solver()`. Without the variable, `fayde.Solver()` opens the catalog and tier
+argument: `fayde.Solver()`. If neither `FAYDE_CATALOG` nor the older `FAYDE_UCAC4`
+variable is set, `fayde.Solver()` opens the catalog and tier
 sets that `fayde data download` put in the data folder, which `fayde.data_dir()` returns. For
 more information, see [Download data for solving](data.md).
 
@@ -34,9 +35,8 @@ frame from these positions, check the WCS, fit the WCS again, and find catalog s
 source positions, use these methods:
 
 ```python
-solver = fayde.Solver("/path/to/catalog", indexes=["allsky"])
-report = solver.solve(x, y, flux=flux, header=hdr, instrument="profiles/example.json",
-                      deadline=5.0)
+solver = fayde.Solver("/path/to/catalog")
+report = solver.solve(x, y, flux=flux, header=hdr, deadline=5.0)
 if report["solved"]:
     cards = report["wcs_cards"]
     check = solver.verify(x, y, cards, header=hdr)

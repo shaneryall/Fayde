@@ -13,9 +13,11 @@ An index works only with a catalog of the same name and data release as the one 
 from, such as Gaia DR3 at any magnitude limit, or the same UCAC4. If you switch catalogs, for
 example from UCAC4 to Tycho-2, build new indexes. A catalog imported without `--release` pairs
 only with the indexes built from that file. If you build directly from a text table, Fayde
-checks the file name without its extension and a fingerprint of the text. Rebuild indexes
-made from text tables before Fayde recorded this fingerprint. For a tier set, use a new
-output folder so that the old manifest doesn't conflict with the new catalog identifier.
+checks the file name without its extension and a fingerprint of the text.
+
+When upgrading from 0.7, rebuild indexes made directly from text tables or from `.fcat`
+files with a named release. For a tier set, use a fresh output folder. Converting an index
+preserves the old catalog identifier, so conversion alone can't fix an identity mismatch.
 
 An index finds patterns best in images whose diagonal is about 1 to 2 times the field of view
 that it was built for. To cover a range of image sizes, build a tier set: one index, or tier, for
@@ -105,7 +107,7 @@ In the report, `solved_correct` counts the simulated frames solved at their true
 
 ## Convert an index to format 3
 
-Earlier versions of Fayde build format 2 indexes. You can keep using a format 2 index. For a
+You can keep using a format 2 index if its catalog identifier still matches. For a
 smaller file and faster lookups, convert it to format 3. Format 3 sorts patterns by shape and
 preserves the stars, patterns, and lookup results. The all-sky indexes `allsky-1.0.fidx` and
 `allsky-1.3.fidx` take about 40% as much disk space in format 3. To build an index for a
@@ -259,6 +261,6 @@ the pattern options used on this page, and `--region`:
 | `--epoch` | The epoch that the star positions are propagated to, as a Julian year |
 | `--oversampling` | The mean number of lattice fields that cover each point of the sky |
 | `--patterns-per-field` | The largest number of patterns formed in each lattice field |
-| `--region RA,DEC,RADIUS` | Builds a regional index instead of an all-sky index, with `RA`, `DEC`, and `RADIUS` in degrees. A regional build takes minutes, which makes it useful for tests |
+| `--region RA,DEC,RADIUS` | Builds a regional index instead of an all-sky index, with `RA`, `DEC`, and `RADIUS` in degrees. Use a regional build to test a small area |
 
 For more information about the algorithms, see [References](references.md).

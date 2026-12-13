@@ -1,9 +1,10 @@
 # Download data for solving
 
-Fayde matches the stars in your image against a star catalog. When the image has no pointing or
-pixel scale, Fayde also needs pattern indexes. `fayde data download` fetches a catalog and the
-pattern indexes built from it in one step, and puts them in Fayde's data folder. `fayde solve`
-and the Python `fayde.Solver` use that folder when you don't name a catalog or index.
+Fayde matches the stars in your image against a star catalog. Without a pointing,
+Fayde also needs pattern indexes. With a pointing it can build patterns during the solve
+for [some image sizes](usage.md#solve-without-a-pointing-or-scale).
+`fayde data download` puts a catalog and its pattern indexes in Fayde's data folder.
+`fayde solve` and the Python `fayde.Solver` use that folder when you don't name a catalog or index.
 
 ## Download the default data
 
@@ -73,7 +74,10 @@ fayde data download gaia-dr3-g17 --around RA,DEC,RADIUS
 ```
 
 Replace `RA` and `DEC` with the target's right ascension and declination, and `RADIUS` with the
-angular radius around the target that your frames cover, all in degrees. The command downloads
+angular radius of the search region, all in degrees. Start with the pointing radius (2° by
+default) plus the image diagonal at the pixel scale increased by 3σ. If the scale is unknown,
+add 1° instead. Fayde also allows for proper motion when it checks coverage. If the report
+still lists the main catalog for a narrow field, try a larger radius. The command downloads
 the bands of declination that the region touches, with 0.5° to spare at each edge. To add the
 bands around another target, run the command again with that target. To download every band,
 leave out `--around`.
@@ -169,8 +173,8 @@ set `FAYDE_DATA` to `FOLDER`. The command prints the line that sets it.
 
 Fayde chooses the catalog and the pattern indexes separately:
 
-- The catalog is the one that `--catalog` names, else the one that `FAYDE_CATALOG` names, else
-  the catalog in the data folder. When the data folder holds several catalogs, Fayde uses the
+- Fayde checks `--catalog`, then `FAYDE_CATALOG`, then the older `FAYDE_UCAC4` variable,
+  then the data folder. When the folder holds several catalogs, Fayde uses the
   catalog of the pack with tier sets that `fayde data download` installed last, and a narrow
   frame can use a deeper one, as
   [Download data for narrow images](#download-data-for-narrow-images) describes.
@@ -186,9 +190,8 @@ fayde solve --image FRAME -o OUTPUT
 
 Replace `FRAME` with the FITS image and `OUTPUT` with the WCS file to write.
 
-To solve with the catalog alone, without the pattern indexes, add `--no-index`. Use it when the
-header gives a pointing and a precise pixel scale and you don't want Fayde to try the indexes
-after the search around the pointing finds nothing.
+To skip stored pattern indexes, add `--no-index`. With a pointing, Fayde can still build
+local patterns from the catalog if it finds no solution by matching pairs of stars.
 
 In Python, `fayde.Solver()` opens the data folder's catalog and tier sets:
 
@@ -240,8 +243,9 @@ Replace the following:
 - `CATALOG.fcat`: the catalog file.
 - `TIER_SET`: the folder of the tier set built from that catalog, which holds `index-set.json`.
 - `RELEASE`: the folder to write. It receives `fayde-data.json` and every file of the pack.
-- `NAME`: a name for the pack, such as `gaia-dr3-g15`, of at most 64 ASCII letters, digits,
-  `.`, `_`, and `-`, starting with a letter or digit.
+- `NAME`: a name for the pack, such as `gaia-dr3-g15`, of at most 58 ASCII letters, digits,
+  `.`, `_`, and `-`, starting with a letter or digit. The `-tiers` suffix brings the folder
+  name to at most 64 characters.
 
 The command checks every file in full first. Serve the `RELEASE` folder from a web server, or
 share it as a folder. On each computer that needs the data, run:

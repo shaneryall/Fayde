@@ -406,7 +406,9 @@ Each scale band is built offline from a `Catalog` and stored in one `.fidx` file
   folder with a manifest (`index-set.json`) that lists each file's length and content hash. A
   solve can load several indexes or sets, searched as §5.3 describes;
   [`index-set.md`](../index-set.md) lists a recommended set.
-- The pattern hash table follows cedar-solve's design:
+- Format 3 stores patterns sorted by shape and can restrict lookups to sky cells near the
+  pointing. See [Convert an index to format 3](../index-set.md#convert-an-index-to-format-3).
+- The format 2 pattern hash table follows cedar-solve's design:
   - lattice fields with a fixed number of patterns per field, chosen brightest first in
     breadth-first combination order;
   - the key is 5 sorted edge ratios, binned;
