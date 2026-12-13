@@ -87,7 +87,8 @@ trail from the image. With `solve_image`, give `trail_length` and `trail_angle` 
 angle guides detection, and the two values replace the measured trail in the solve.
 For lengths of 16 to 160 pixels, the solver can also use both values to
 [search for faint trails](usage.md#detect-stars-without-solving) after earlier attempts fail.
-Check `retried_with_trail_prior` in the report to see whether it tried this search.
+Check `retried_with_trail_prior` and `retried_with_masked_trails` in the report to see which
+searches ran.
 
 The Python interface follows the command line:
 

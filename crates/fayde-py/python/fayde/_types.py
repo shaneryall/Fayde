@@ -134,6 +134,7 @@ class Report(TypedDict, total=False):
     retried_with_wider_filter: Dict[str, Any]
     retried_after_clipping: Dict[str, Any]
     retried_with_trail_prior: Dict[str, Any]
+    retried_with_masked_trails: Dict[str, Any]
 
 
 class AtStar(TypedDict):
@@ -331,6 +332,7 @@ class DetectReport(TypedDict, total=False):
     kernel_sigma_px: float
     passes: int
     undefined_pixels: int
+    masked_pixels: int
     seconds: float
     streaks: List[DetectedStreak]
     mode: Literal["points", "trails", "kernel", "refused"]

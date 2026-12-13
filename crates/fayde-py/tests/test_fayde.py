@@ -437,13 +437,14 @@ def test_image_retry_recovers_the_sky_under_bright_hits(tmp_path):
         assert "retried_after_clipping" not in limited
 
 
-@pytest.mark.parametrize("clipped", [False, True])
-def test_faint_trails_solve_with_supplied_motion(tmp_path, clipped):
+@pytest.mark.parametrize("scene", ["faint", "clipped", "hits"])
+def test_faint_trails_solve_with_supplied_motion(tmp_path, scene):
     np = pytest.importorskip("numpy")
     catalog = synthetic_catalog(tmp_path)
     solver = fayde.Solver(catalog[0], indexes=[])
     x, y, _ = project_frame(catalog)
     img = 500 + 25 * np.random.default_rng(82).standard_normal((SIZE, SIZE))
+    amplitude = 25 if scene == "hits" else 37.5
     for sx, sy in zip(x, y):
         ix, iy = int(sx), int(sy)
         patch = np.s_[max(0, iy - 22):iy + 23, max(0, ix - 26):ix + 27]
@@ -451,29 +452,46 @@ def test_faint_trails_solve_with_supplied_motion(tmp_path, clipped):
         dx, dy = xx - sx, yy - sy
         along = np.maximum(abs(dx * 0.8 + dy * 0.6) - 20, 0)
         across = dy * 0.8 - dx * 0.6
-        img[patch] += 37.5 * np.exp(-(along**2 + across**2) / 2)
-    if clipped:
+        img[patch] += amplitude * np.exp(-(along**2 + across**2) / 2)
+    if scene == "hits":
+        hits = np.random.default_rng(331).random(img.shape) < 0.3
+        img[hits] += 1500
+    if scene == "clipped":
         img = np.maximum(img - 512.5, 0)
         assert np.count_nonzero(img) < img.size / 2
     original = img.copy()
     unassisted = solver.solve_image(img, **PRIORS)
     assert not unassisted["solved"] and "retried_with_trail_prior" not in unassisted
+    assert "retried_with_masked_trails" not in unassisted
     motion = dict(PRIORS, trail_length=42, trail_angle=37)
     r = solver.solve_image(img, **motion)
-    assert r["solved"] and r["retried_with_trail_prior"]["solved"]
+    field = "retried_with_trail_prior"
+    if scene == "hits":
+        assert not r[field]["solved"]
+        field = "retried_with_masked_trails"
+        assert r[field]["masked_pixels"] == np.count_nonzero(hits)
+        assert r["detection"]["masked_pixels"] == r[field]["masked_pixels"]
+    else:
+        assert "retried_with_masked_trails" not in r
+    assert r["solved"] and r[field]["solved"]
     assert r["detection"]["trail"]["origin"] == "supplied"
-    assert (r["detection"]["noise"] == 0) == clipped
-    assert r["detection"]["count"] == r["retried_with_trail_prior"]["count"]
+    assert (r["detection"]["noise"] == 0) == (scene == "clipped")
+    assert r["detection"]["count"] == r[field]["count"]
     assert r["matches"] >= 45 and r["rms_px"] < 2
     assert r["crval_deg"] == pytest.approx(CRVAL, abs=0.0002)
     assert sum(t["hypotheses"] for t in r["search"]) == r["hypotheses_tested"]
     assert np.array_equal(img, original)
     for options in (dict(no_trails=True), dict(fwhm=3), dict(max_sources=3),
-                    dict(deadline=0.), dict(max_hypotheses=1)):
+                    dict(deadline=0.)):
         limited = solver.solve_image(img, **dict(motion, **options))
         assert "retried_with_trail_prior" not in limited
+        assert "retried_with_masked_trails" not in limited
+    limited = solver.solve_image(img, **dict(motion, max_hypotheses=1))
+    assert limited["hypotheses_tested"] == 1
+    assert "retried_with_masked_trails" not in limited
+    assert ("retried_with_trail_prior" in limited) == (scene == "hits")
     wrong = solver.solve_image(img, **dict(motion, ra=CRVAL[0]+90))
-    assert not wrong["solved"] and not wrong["retried_with_trail_prior"]["solved"]
+    assert not wrong["solved"] and not wrong[field]["solved"]
 
 
 def test_sequence_mode_from_a_previous_frame(solver, frame):

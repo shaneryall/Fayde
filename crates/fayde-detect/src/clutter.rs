@@ -155,6 +155,40 @@ pub fn guided_trails(
     threshold: f64,
     deadline: Option<std::time::Instant>,
 ) -> Option<GuidedTrails> {
+    filter_guided_trails(
+        data,
+        [w, h],
+        length,
+        angle,
+        threshold,
+        GuidedFilter::Clip,
+        deadline,
+    )
+    .map(|(peaks, _)| peaks)
+}
+
+/// How to limit bright pixels before summing along a supplied trail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuidedFilter {
+    /// Limit each pixel's contribution as in [`guided_trails`].
+    Clip,
+    /// Replace pixels more than six noise units above the sky with the sky level.
+    /// Skip the search if fewer than 1% of pixels qualify.
+    Mask,
+}
+
+/// Like [`guided_trails`], with a choice of filter and dimensions given as `[width, height]`.
+/// Returns the peaks and the number of pixels masked in the filter. The input stays intact.
+pub fn filter_guided_trails(
+    data: &[f32],
+    [w, h]: [usize; 2],
+    length: f64,
+    angle: f64,
+    threshold: f64,
+    filter: GuidedFilter,
+    deadline: Option<std::time::Instant>,
+) -> Option<(GuidedTrails, usize)> {
+    let mask_hits = filter == GuidedFilter::Mask;
     let expired = || deadline.is_some_and(|end| std::time::Instant::now() >= end);
     if !(16. ..=160.).contains(&length)
         || !angle.is_finite()
@@ -189,23 +223,31 @@ pub fn guided_trails(
     if 2. * mx >= w as f64 || 2. * my >= h as f64 {
         return None;
     }
+    let mut masked = 0;
     // A single hit can outshine a whole trail. Bound each pixel before summing along it.
     let normalized: Vec<_> = data
         .iter()
         .map(|&v| {
-            if v.is_finite() {
-                ((v - background) / scale).clamp(-1., 2.)
-            } else {
-                0.
+            if !v.is_finite() {
+                return 0.;
             }
+            let value = (v - background) / scale;
+            if mask_hits && value > 6. {
+                masked += 1;
+                return 0.;
+            }
+            value.clamp(-1., 2.)
         })
         .collect();
+    if (mask_hits && masked < data.len().div_ceil(100)) || expired() {
+        return None;
+    }
     let mut smoothed = Vec::new();
     filter::smooth(
         &normalized,
         w,
         h,
-        &filter::Kernel::gaussian(0.6),
+        &filter::Kernel::gaussian(if mask_hits { 1. } else { 0.6 }),
         &mut Vec::new(),
         &mut smoothed,
     );
@@ -261,11 +303,14 @@ pub fn guided_trails(
             break;
         }
     }
-    (!expired()).then_some(GuidedTrails {
-        centers,
-        background,
-        noise,
-    })
+    (!expired()).then_some((
+        GuidedTrails {
+            centers,
+            background,
+            noise,
+        },
+        masked,
+    ))
 }
 
 const WINDOW: usize = 8;
@@ -495,6 +540,31 @@ mod tests {
         assert!(run(&data, 40., 0., Some(std::time::Instant::now())).is_none());
         assert!(run(&data[1..], 40., 0., None).is_none());
         assert!(run(&vec![1.; SIDE * SIDE], 40., 0., None).is_none());
+    }
+
+    #[test]
+    fn masked_filter_requires_one_percent_bright_pixels() {
+        let mut data = background();
+        let required = data.len().div_ceil(100);
+        data[..required - 1].fill(500.);
+        let detect = |pixels: &[f32], deadline| {
+            filter_guided_trails(
+                pixels,
+                [SIDE, SIDE],
+                40.,
+                0.,
+                4.,
+                GuidedFilter::Mask,
+                deadline,
+            )
+        };
+        assert!(detect(&data, None).is_none());
+        data[required - 1] = f32::NAN;
+        assert!(detect(&data, None).is_none());
+        data[required - 1] = 500.;
+        let (_, masked) = detect(&data, None).unwrap();
+        assert_eq!(masked, required);
+        assert!(detect(&data, Some(std::time::Instant::now())).is_none());
     }
 
     #[test]

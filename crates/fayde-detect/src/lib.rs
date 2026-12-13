@@ -43,7 +43,8 @@ use mesh::{ClippedBackground, Mesh};
 use peaks::Peak;
 
 pub use clutter::{
-    guided_trails, suppress_trail_clutter, FilteredTrails, GuidedTrails, TrailPhotometry,
+    filter_guided_trails, guided_trails, suppress_trail_clutter, FilteredTrails, GuidedFilter,
+    GuidedTrails, TrailPhotometry,
 };
 pub use kernel::FrameKernel;
 pub use streak::Streak;

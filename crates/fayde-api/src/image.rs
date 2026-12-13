@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use fayde_detect::FrameMode;
+use fayde_detect::{FrameMode, GuidedFilter};
 use fayde_fits::{header_priors, Image};
 use fayde_solve::{solve_auto_after, Outcome};
 use serde_json::{json, Value};
@@ -51,7 +51,7 @@ enum Retry {
     Points,
     Wider(f64),
     Clip,
-    Guided(fayde_solve::Trail),
+    Guided(fayde_solve::Trail, GuidedFilter),
 }
 
 impl PreparedImage {
@@ -123,15 +123,18 @@ impl PreparedImage {
                     && self.detect.charge_transfer.is_none()
                     && self.detect.periodic_pattern.is_none()
             })
-            .map(|(length_px, angle)| {
-                Retry::Guided(fayde_solve::Trail {
-                    length_px,
-                    angle: angle.to_radians(),
-                })
+            .map(|(length_px, angle)| fayde_solve::Trail {
+                length_px,
+                angle: angle.to_radians(),
             });
-        for pass in [fallback, automatic.then_some(Retry::Clip), guided]
-            .into_iter()
-            .flatten()
+        for pass in [
+            fallback,
+            automatic.then_some(Retry::Clip),
+            guided.map(|t| Retry::Guided(t, GuidedFilter::Clip)),
+            guided.map(|t| Retry::Guided(t, GuidedFilter::Mask)),
+        ]
+        .into_iter()
+        .flatten()
         {
             let Ok(Outcome::Abstained {
                 hypotheses_tested,
@@ -161,15 +164,21 @@ impl PreparedImage {
                 });
             };
             let (field, label, mut note) = match pass {
-                Retry::Guided(trail) => (
-                    "retried_with_trail_prior",
-                    "guided trail",
-                    json!({
-                        "length_px": trail.length_px,
-                        "angle_deg": trail.angle.to_degrees(),
-                        "first_census": first.detection["census"],
-                    }),
-                ),
+                Retry::Guided(trail, filter) => {
+                    let (field, label) = match filter {
+                        GuidedFilter::Clip => ("retried_with_trail_prior", "guided trail"),
+                        GuidedFilter::Mask => ("retried_with_masked_trails", "masked trail"),
+                    };
+                    (
+                        field,
+                        label,
+                        json!({
+                            "length_px": trail.length_px,
+                            "angle_deg": trail.angle.to_degrees(),
+                            "first_census": first.detection["census"],
+                        }),
+                    )
+                }
                 Retry::Clip => {
                     let filtered = fayde_detect::suppress_trail_clutter(
                         &image.data,
@@ -217,8 +226,8 @@ impl PreparedImage {
                     )
                 }
             };
-            let attempt = if let Retry::Guided(trail) = pass {
-                ImageAttempt::guided(&image, &self.request, &options, trail, deadline)?
+            let attempt = if let Retry::Guided(trail, filter) = pass {
+                ImageAttempt::guided(&image, &self.request, &options, trail, filter, deadline)?
             } else {
                 ImageAttempt::new(
                     &image,
@@ -239,8 +248,11 @@ impl PreparedImage {
             let Some(mut next) = attempt else {
                 continue;
             };
-            if matches!(pass, Retry::Guided(_)) {
+            if matches!(pass, Retry::Guided(..)) {
                 note["count"] = json!(next.built.request.sources.len());
+                if let Some(masked) = next.detection.get("masked_pixels") {
+                    note["masked_pixels"] = masked.clone();
+                }
             }
             next.built.request.policy.deadline = budget;
             let retry = next.solve(solver, *hypotheses_tested);
@@ -344,17 +356,18 @@ impl ImageAttempt {
         request: &RequestOptions,
         detect: &DetectOptions,
         trail: fayde_solve::Trail,
+        filter: GuidedFilter,
         deadline: Option<Instant>,
     ) -> Result<Option<Self>, ImageRequestError> {
         let start = Instant::now();
         let threshold = detect.threshold.unwrap_or(4.);
-        let Some(mut peaks) = fayde_detect::guided_trails(
+        let Some((mut peaks, masked)) = fayde_detect::filter_guided_trails(
             &image.data,
-            image.width,
-            image.height,
+            [image.width, image.height],
             trail.length_px,
             trail.angle,
             threshold,
+            filter,
             deadline,
         ) else {
             return Ok(None);
@@ -371,22 +384,28 @@ impl ImageAttempt {
             .map(|[x, y]| fayde_solve::Source::at(x, y))
             .collect();
         let mut opts = request.clone();
-        // Peaks of long line sums are less precise than round stars. The fit can
-        // estimate the scatter because these are defaults, not measured uncertainties.
-        opts.pixel_error.get_or_insert(2.);
+        // Keep the tighter initial tolerance after removing bright hits. The fit
+        // can estimate the scatter because these are defaults, not measured errors.
+        opts.pixel_error.get_or_insert(match filter {
+            GuidedFilter::Clip => 2.,
+            GuidedFilter::Mask => 1.,
+        });
         let built = build_request(
             sources,
             (image.width.try_into().ok(), image.height.try_into().ok()),
             &opts,
         )
         .map_err(ImageRequestError::Request)?;
-        let detection = json!({
+        let mut detection = json!({
             "image": {"width": image.width, "height": image.height, "hdu": image.hdu},
             "count": built.request.sources.len(), "mode":"trails",
             "trail": {"length_px":trail.length_px, "angle_deg":trail.angle.to_degrees(), "fitted":0, "origin":"supplied"},
             "threshold_sigma":threshold,"background":peaks.background,"noise":peaks.noise,
             "seconds": start.elapsed().as_secs_f64(),
         });
+        if masked > 0 {
+            detection["masked_pixels"] = json!(masked);
+        }
         Ok(Some(Self {
             built,
             detection,

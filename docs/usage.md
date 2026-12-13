@@ -182,19 +182,24 @@ With `fayde solve`, `fayde verify`, or `fayde refit`, give `--trail-length` in p
 `--trail-angle` together, or neither. With `--image`, the angle also guides detection. The two
 values replace the measured or recorded trail in the solve.
 
-For faint trails, supplying both values lets `fayde solve --image` try one more search after
+For faint trails, supplying both values lets `fayde solve --image` search along the trail after
 the other attempts fail. Fayde sums light along the supplied path on the original image,
 limiting the contribution from each pixel. If the motion is nearly uniform, multiply the
 angular speed across the image in arcseconds per second by the exposure in seconds and
 divide by the scale in arcseconds per pixel. Measure the direction in image coordinates
 from +x toward +y. A reversal of 180° gives the same path.
 
-The retry covers lengths from 16 to 160 pixels. It requires at least four candidate centers
-and uses the remaining time and hypothesis budget. It skips profiles with charge-transfer
-or periodic pattern corrections and images with `--fwhm` or `--no-trails`. The default peak
-threshold for this filter is 4σ and the initial position error is 2 pixels. You can set
-them with `--detect-threshold` and `--pixel-error`. The report records the search in
-`retried_with_trail_prior`.
+If bright hits obscure the trails and the search fails, Fayde can try again with those
+pixels masked. It replaces pixels more than six noise units above the sky with the sky level
+in the filter. At least 1% of the image pixels must meet this condition.
+
+Both guided searches cover lengths from 16 to 160 pixels. Each requires at least four
+candidate centers and uses the remaining time and hypothesis budget. Fayde skips both for
+profiles with charge-transfer or periodic pattern corrections and images with `--fwhm` or
+`--no-trails`. The default peak threshold is 4σ. The initial position error defaults to
+2 pixels for the first guided search and 1 pixel for the masked search. You can set these
+values with `--detect-threshold` and `--pixel-error`. The report records each search in
+`retried_with_trail_prior` or `retried_with_masked_trails`.
 
 ### Detect streaks without a catalog
 
