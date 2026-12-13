@@ -20,6 +20,9 @@ path = "src/lib.rs"
 name = "fayde"
 path = "src/main.rs"
 
+[features]
+fuzzing = []
+
 [dependencies]
 fayde-core.workspace = true
 fayde-api.workspace = true

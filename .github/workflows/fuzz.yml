@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - "crates/fayde-cli/**"
       - "crates/fayde-fits/**"
       - "crates/fayde-wcs/**"
       - "crates/fayde-index/**"
@@ -25,9 +26,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [fits_image, wcs_header, pattern_index, source_list, instrument_profile, fcat, tile_manifest]
+        target: [fits_image, wcs_header, pattern_index, source_list, instrument_profile, fcat, tile_manifest, index_set, data_index]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Rust nightly and cargo-fuzz
         run: |
           rustup toolchain install nightly --profile minimal --no-self-update

@@ -411,7 +411,16 @@ fn folder(
 
 fn read_index(path: &Path) -> Result<DataIndex, String> {
     let text = std::fs::read_to_string(path).map_err(io_err(path))?;
-    let index: DataIndex = serde_json::from_str(&text)
+    parse_index(&text, path)
+}
+
+#[cfg(feature = "fuzzing")]
+pub fn check_data_index(text: &str) -> Result<(), String> {
+    parse_index(text, Path::new(DATA_INDEX)).map(|_| ())
+}
+
+fn parse_index(text: &str, path: &Path) -> Result<DataIndex, String> {
+    let index: DataIndex = serde_json::from_str(text)
         .map_err(|e| format!("{}: not a Fayde data index ({e})", path.display()))?;
     if index.version != INDEX_VERSION {
         return Err(format!(
@@ -791,6 +800,7 @@ fn download(args: &[&str]) -> Result<(), String> {
     };
     check_pack(pack)?;
     let hash_of = |t: &TierEntry| pack.tiers.file_hashes[&t.file].clone();
+    // Match the rounding margin for three-decimal tier fields in set::tier_fovs.
     let in_range = |t: &&TierEntry| {
         fov.is_none_or(|(lo, hi)| t.fov_deg >= lo * 0.995 && t.fov_deg <= hi * 1.005)
     };

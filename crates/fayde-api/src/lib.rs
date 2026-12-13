@@ -1417,7 +1417,7 @@ mod tests {
         .unwrap();
         assert!(b.request.priors.pointing.is_none());
         assert_eq!(b.request.priors.scale.unwrap().arcsec_per_px, 2.0);
-        assert!(b.request.priors.parity.is_some());
+        assert_eq!(b.request.priors.parity, Some(fayde_wcs::Parity::Positive));
         assert_eq!(b.priors["instrument"], "cam");
     }
 
@@ -1599,7 +1599,10 @@ mod tests {
             None,
         )
         .unwrap();
-        assert!(b.request.previous.is_some());
+        assert_eq!(
+            b.request.previous.as_ref().unwrap(),
+            &Wcs::from_header(&solved(1024)).unwrap()
+        );
         assert!(b
             .warnings
             .iter()

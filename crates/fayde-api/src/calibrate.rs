@@ -785,7 +785,10 @@ mod tests {
         );
         let p =
             InstrumentProfile::from_json(&json!({ "charge_transfer": term }).to_string()).unwrap();
-        assert!(p.charge_transfer.is_some());
+        let parsed = p.charge_transfer.unwrap();
+        assert_eq!(parsed.axis, TransferAxis::Y);
+        assert_eq!(parsed.readout_edge, ReadoutEdge::Low);
+        assert!((parsed.per_year - 0.02).abs() < 0.006);
 
         let (term, _) =
             calibrate_charge_transfer(&smeared(TransferAxis::X, ReadoutEdge::High, 0.2, 0.0))

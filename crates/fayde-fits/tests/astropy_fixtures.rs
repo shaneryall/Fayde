@@ -62,7 +62,10 @@ fn mixed_cd_pc_gives_no_scale() {
     let p = header_priors(&f.primary().header);
     assert!(p.scale_arcsec.is_none());
     assert_eq!(p.warnings.len(), 1);
-    assert!(p.pointing.is_some());
+    let (pointing, source) = p.pointing.unwrap();
+    assert_eq!(source, "CRVAL1/CRVAL2");
+    let expected = SkyPos::from_degrees(80.9212084123, 0.121863492816).unwrap();
+    assert!(pointing.separation(expected) < 1e-12);
 }
 
 #[test]

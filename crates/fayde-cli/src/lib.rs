@@ -19,6 +19,9 @@ mod calibrate_cmd;
 mod catalog_cmd;
 mod compare;
 mod data_cmd;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub use data_cmd::check_data_index;
 mod detect_cmd;
 mod download;
 mod solve_cmd;
