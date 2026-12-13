@@ -81,7 +81,8 @@ following actions:
 2. Builds the `fayde` command for Linux (x86_64 and 64-bit Arm, glibc 2.17 or later), macOS
    (Apple silicon and Intel), and Windows (x86_64). Each archive also contains `README.md`,
    `CHANGELOG.md`, `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES.md`, `CITATION.cff`, the Markdown
-   pages at the top level of `docs`, and the `profiles` directory.
+   pages at the top level of `docs`, the `profiles` directory, and a CycloneDX inventory of
+   the binary's Rust dependencies in `fayde.cdx.json`.
 3. Builds one Python wheel for each platform and one source distribution.
 4. Runs each binary and installs and tests each wheel on its own platform. It also builds a
    wheel from the source distribution and tests it.
@@ -130,7 +131,7 @@ files in the GitHub release, start the separate publishing workflow.
 
 ### Set up the registries
 
-Before you publish to a registry for the first time, configure its publishing credentials:
+Configure the trusted publishers before running the registry workflow.
 
 1. In the repository on GitHub, go to **Settings > Environments**.
 
@@ -138,20 +139,16 @@ Before you publish to a registry for the first time, configure its publishing cr
 
 3. Create an environment named `crates-io`.
 
-   Use the names `pypi` and `crates-io` exactly as shown. The publishing workflow uses these
-   environments. It can't access a secret that you store in an environment with another name,
-   such as `crates.io`.
-
-4. Optional: Add yourself as a required reviewer to both environments. GitHub then asks for
-   your approval before a publishing job runs.
+4. Add a required reviewer to both environments so that publishing needs approval.
 
 5. On PyPI, add a trusted publisher for the project `fayde` with this repository, the workflow
    `publish.yml`, and the environment `pypi`. Trusted publishing doesn't require you to store
    a PyPI token.
 
-6. On crates.io, create an API token.
-
-7. In the `crates-io` environment, add the token as a secret named `CARGO_REGISTRY_TOKEN`.
+6. On crates.io, add a trusted publisher for each of the nine Fayde crates. Use the
+   repository `shaneryall/Fayde`, workflow `publish.yml`, and environment `crates-io`.
+   Check each entry against the [publishing workflow](.github/workflows/publish.yml).
+   The workflow requests a temporary token for the job.
 
 ### Publish a release to the registries
 
@@ -159,7 +156,7 @@ Publish the files from an existing GitHub release:
 
 1. Check the files in the GitHub release.
 2. In the repository on GitHub, go to **Actions > Publish to registries**.
-3. Click **Run workflow**.
+3. Click **Run workflow** and select the `main` branch.
 4. Enter the release tag.
 5. Select the registries to publish to.
 6. Click **Run workflow**.
@@ -171,10 +168,8 @@ The [publishing workflow](.github/workflows/publish.yml) publishes these files:
 - The crates.io registry receives the crates from the tagged commit in dependency order. The
   Python package, `fayde-py`, goes to PyPI.
 
-The first release publishes nine new crates. From one account, crates.io accepts five new
-crates at once and then one every 10 minutes. The first run therefore takes about 40 minutes.
-The workflow waits and retries when crates.io limits publishing. If a run stops, start the
-workflow again. It skips crate versions that crates.io already has.
+If the job stops, check which crates reached crates.io and rerun the workflow for the same
+tag. It obtains a fresh token and skips versions already published.
 
 After each registry accepts the version, the workflow installs and checks that version. It uses
 `pip install` on every supported platform and `cargo install` on Linux.

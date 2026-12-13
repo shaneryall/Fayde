@@ -51,13 +51,13 @@ wheels:linux:
   <<: *rust-cache
   before_script:
     - apt-get update -qq && apt-get install -y -qq python3-venv > /dev/null
-    - python3 -m venv /opt/maturin && /opt/maturin/bin/pip install -q "maturin[zig]>=1.7,<2"
+    - python3 -m venv /opt/maturin && /opt/maturin/bin/pip install -q --require-hashes -r scripts/ci/build.txt
     - export PATH="/opt/maturin/bin:$PATH"
     - rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
   script:
     - cd crates/fayde-py
     - for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
-        maturin build --release --zig --compatibility manylinux2014 --target $t -o "$CI_PROJECT_DIR/dist" || exit 1;
+        maturin build --release --locked --zig --compatibility manylinux2014 --target $t -o "$CI_PROJECT_DIR/dist" || exit 1;
       done
     - ls -l "$CI_PROJECT_DIR/dist"
   artifacts:
@@ -70,14 +70,16 @@ binaries:linux:
   <<: *rust-cache
   before_script:
     - apt-get update -qq && apt-get install -y -qq python3-venv > /dev/null
-    - python3 -m venv /opt/zb && /opt/zb/bin/pip install -q "cargo-zigbuild>=0.19,<1"
+    - python3 -m venv /opt/zb && /opt/zb/bin/pip install -q --require-hashes -r scripts/ci/build.txt
     - export PATH="/opt/zb/bin:$PATH"
     - rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+    - cargo install --locked cargo-cyclonedx@0.5.10
   script:
     - mkdir -p dist
     - for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
-        cargo zigbuild --release -p fayde-cli --target $t.2.17 || exit 1;
-        tar -czf "dist/fayde-${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}-$t.tar.gz" -C target/$t/release fayde -C "$CI_PROJECT_DIR" README.md CHANGELOG.md LICENSE NOTICE THIRD-PARTY-LICENSES.md CITATION.cff docs/*.md docs/images profiles || exit 1;
+        cargo zigbuild --release --locked -p fayde-cli --target $t.2.17 || exit 1;
+        python3 scripts/binary_sbom.py "$t" target/$t/release/fayde.cdx.json || exit 1;
+        tar -czf "dist/fayde-${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}-$t.tar.gz" -C target/$t/release fayde fayde.cdx.json -C "$CI_PROJECT_DIR" README.md CHANGELOG.md LICENSE NOTICE THIRD-PARTY-LICENSES.md CITATION.cff docs/*.md docs/reference/*.schema.json docs/images profiles || exit 1;
       done
     - ls -l dist
   artifacts:
@@ -89,7 +91,8 @@ test:wheel-linux:
   image: python:3.13-slim-bookworm
   needs: [wheels:linux]
   script:
-    - pip install -q pytest numpy mypy
+    - pip install -q --require-hashes -r scripts/ci/test.txt
+    - python -m ruff check crates/fayde-py scripts
     - pip install -q --no-index --find-links dist fayde
     - (cd crates/fayde-py/python && python -m mypy --strict fayde)
     - python -c "import fayde, platform; print(platform.machine(), fayde.__version__, fayde.commit)"
@@ -109,12 +112,12 @@ native:windows:
     - if: '$FAYDE_WINDOWS_RUNNER == "1"'
   script:
     - if ($env:FAYDE_UCAC4_DIR) { cargo test --workspace --release -- --include-ignored } else { cargo test --workspace --release }
-    - uv tool install "maturin>=1.7,<2"
-    - Set-Location crates/fayde-py
-    - maturin build --release -o "$env:CI_PROJECT_DIR/dist"
-    - Set-Location $env:CI_PROJECT_DIR
     - uv venv --python 3.13 .venv-ci
-    - uv pip install --python .venv-ci/Scripts/python.exe pytest numpy
+    - uv pip install --python .venv-ci/Scripts/python.exe --require-hashes -r scripts/ci/build.txt
+    - Set-Location crates/fayde-py
+    - ../../.venv-ci/Scripts/python.exe -m maturin build --release --locked -o "$env:CI_PROJECT_DIR/dist"
+    - Set-Location $env:CI_PROJECT_DIR
+    - uv pip install --python .venv-ci/Scripts/python.exe --require-hashes -r scripts/ci/test.txt
     - uv pip install --python .venv-ci/Scripts/python.exe --no-index --find-links dist fayde
     - .venv-ci/Scripts/python.exe -m pytest -q crates/fayde-py/tests
 
@@ -125,10 +128,10 @@ native:macos:
     - if: '$FAYDE_MACOS_RUNNER == "1"'
   script:
     - if [ -n "$FAYDE_UCAC4_DIR" ]; then cargo test --workspace --release -- --include-ignored; else cargo test --workspace --release; fi
-    - uv tool install "maturin>=1.7,<2"
-    - (cd crates/fayde-py && maturin build --release -o "$CI_PROJECT_DIR/dist")
     - uv venv --python 3.13 .venv-ci
-    - uv pip install --python .venv-ci/bin/python pytest numpy
+    - uv pip install --python .venv-ci/bin/python --require-hashes -r scripts/ci/build.txt
+    - (cd crates/fayde-py && ../../.venv-ci/bin/python -m maturin build --release --locked -o "$CI_PROJECT_DIR/dist")
+    - uv pip install --python .venv-ci/bin/python --require-hashes -r scripts/ci/test.txt
     - uv pip install --python .venv-ci/bin/python --no-index --find-links dist fayde
     - .venv-ci/bin/python -m pytest -q crates/fayde-py/tests
 

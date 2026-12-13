@@ -7,6 +7,8 @@ because the index files and their hashes date from 0.1.0.
 
 ## Unreleased
 
+- Each CLI archive includes a CycloneDX inventory of the binary's Rust dependencies in
+  `fayde.cdx.json`.
 - Validate JSON reports from `fayde solve` against `docs/reference/solve-v1.schema.json`.
 - `solve` and `refit` protect catalog and pattern index files inside input folders when
   writing or removing a WCS file. Charge-transfer calibration also protects the input catalog.
