@@ -220,6 +220,11 @@ fn check_pack(pack: &Pack) -> Result<(), String> {
     let hashes = [&pack.catalog.fingerprint, &pack.catalog.file_hash]
         .into_iter()
         .chain(set.tiers.iter().map(|t| &t.content_hash))
+        .chain(
+            set.tiers
+                .iter()
+                .filter_map(|t| t.catalog_fingerprint.as_ref()),
+        )
         .chain(pack.tiers.file_hashes.values());
     if !hashes.into_iter().all(|h| hex(h)) {
         return fail("it gives a hash that isn't hexadecimal".into());
@@ -373,6 +378,8 @@ fn check_tier(
             set.catalog_release
         ));
     }
+    want.check_fov(&index)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     let hash = set::hash_hex(index.content_hash());
     if hash != want.content_hash {
         return Err(format!(

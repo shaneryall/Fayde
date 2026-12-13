@@ -1030,7 +1030,7 @@ fn catalog_tier_fovs(ctx: &Ctx<'_>, indexes: &[Index], pt: PointingPrior) -> Vec
                 Some([ra, dec, r]) => SkyPos::from_degrees(ra, dec)
                     .is_some_and(|c| c.separation(pt.centre) + pt.max_radius <= r.to_radians()),
             };
-            near && covers
+            near && covers && i.pattern_count() > 0
         })
     };
     fayde_index::set::tier_fovs(lo.max(CATALOG_TIER_MIN_DEG), hi.min(CATALOG_TIER_MAX_DEG))
@@ -1110,7 +1110,9 @@ fn plan(ctx: &Ctx<'_>, indexes: &[Index]) -> Vec<Stage> {
             radius: pt.max_radius,
         });
     }
-    let mut order: Vec<usize> = (0..indexes.len()).collect();
+    let mut order: Vec<usize> = (0..indexes.len())
+        .filter(|&i| indexes[i].pattern_count() > 0)
+        .collect();
     match pr.scale {
         Some(sc) => {
             let diag_deg = 2.0 * ctx.half_diag_px() * sc.arcsec_per_px / 3600.0;

@@ -42,6 +42,10 @@ pub struct TierEntry {
     pub bytes: u64,
     /// The index's content hash, as `fayde index info` prints it (16 hex digits).
     pub content_hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_fingerprint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_epoch: Option<f64>,
 }
 
 #[derive(Debug)]
@@ -139,12 +143,24 @@ impl SetManifest {
 
     /// Adds or replaces the tier for `index`, stored as `file`, and keeps the tiers in order.
     pub fn put(&mut self, file: &str, index: &Index, bytes: u64) {
+        self.put_from(file, index, bytes, None);
+    }
+
+    pub fn put_from(
+        &mut self,
+        file: &str,
+        index: &Index,
+        bytes: u64,
+        source: Option<&dyn fayde_catalog::Catalog>,
+    ) {
         self.tiers.retain(|t| t.file != file);
         self.tiers.push(TierEntry {
             file: file.into(),
             fov_deg: index.meta().params.fov_deg,
             bytes,
             content_hash: hash_hex(index.content_hash()),
+            catalog_fingerprint: source.and_then(|c| c.fingerprint()).map(str::to_owned),
+            catalog_epoch: source.and_then(|c| c.reference_epoch()),
         });
         self.tiers
             .sort_by(|a, b| a.fov_deg.total_cmp(&b.fov_deg).then(a.file.cmp(&b.file)));
@@ -181,6 +197,8 @@ impl SetManifest {
         let index = Index::open(&path).map_err(|e| SetError::Tier(path.clone(), e.to_string()))?;
         let hash = hash_hex(index.content_hash());
         let meta = index.meta();
+        tier.check_fov(&index)
+            .map_err(|e| SetError::Tier(path.clone(), e))?;
         if hash != tier.content_hash
             || meta.catalog_name != self.catalog_name
             || meta.catalog_release != self.catalog_release
@@ -198,6 +216,19 @@ impl SetManifest {
             ));
         }
         Ok(index)
+    }
+}
+
+impl TierEntry {
+    pub fn check_fov(&self, index: &Index) -> Result<(), String> {
+        let actual = index.meta().params.fov_deg;
+        if self.fov_deg != actual {
+            return Err(format!(
+                "field of view {actual}°, the manifest lists {}°",
+                self.fov_deg
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -237,6 +268,8 @@ mod tests {
             fov_deg: 1.0,
             bytes: 1,
             content_hash: "0".repeat(16),
+            catalog_fingerprint: None,
+            catalog_epoch: None,
         });
         m.write(&dir).unwrap();
         assert!(matches!(

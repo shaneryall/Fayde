@@ -90,6 +90,16 @@ pub struct Star {
 pub trait Catalog {
     fn id(&self) -> CatalogId;
 
+    /// The fingerprint of the source data, when the catalog records one.
+    fn fingerprint(&self) -> Option<&str> {
+        None
+    }
+
+    /// Julian year of the stored positions, or None if the epoch varies by star or is unknown.
+    fn reference_epoch(&self) -> Option<f64> {
+        None
+    }
+
     /// Return stars within the angular radius (radians) at the query epoch.
     fn cone(
         &self,
@@ -124,6 +134,14 @@ pub trait Catalog {
 }
 
 impl<C: Catalog + ?Sized> Catalog for Box<C> {
+    fn fingerprint(&self) -> Option<&str> {
+        (**self).fingerprint()
+    }
+
+    fn reference_epoch(&self) -> Option<f64> {
+        (**self).reference_epoch()
+    }
+
     fn id(&self) -> CatalogId {
         (**self).id()
     }
@@ -161,6 +179,14 @@ impl<C: Catalog + ?Sized> Catalog for Box<C> {
 }
 
 impl<C: Catalog + ?Sized> Catalog for &C {
+    fn fingerprint(&self) -> Option<&str> {
+        (**self).fingerprint()
+    }
+
+    fn reference_epoch(&self) -> Option<f64> {
+        (**self).reference_epoch()
+    }
+
     fn id(&self) -> CatalogId {
         (**self).id()
     }
@@ -220,6 +246,14 @@ impl Fallback<'_> {
 }
 
 impl Catalog for Fallback<'_> {
+    fn fingerprint(&self) -> Option<&str> {
+        self.deep.fingerprint()
+    }
+
+    fn reference_epoch(&self) -> Option<f64> {
+        self.deep.reference_epoch()
+    }
+
     fn id(&self) -> CatalogId {
         self.deep.id()
     }

@@ -7,6 +7,16 @@ because the index files and their hashes date from 0.1.0.
 
 ## Unreleased
 
+- Breaking change. Rebuild indexes made directly from text tables. Fayde now checks the table
+  contents as well as the file name to avoid using an index from a different table.
+- The table reader keeps columns aligned when a quoted field contains a separator or a line
+  break, or when the first field in a tab-separated row is empty. Import affected tables again
+  and rebuild their indexes.
+- `fayde index build` refuses to overwrite catalog files. When you resume a tier build, it
+  checks the catalog fingerprint and reference epoch if available. Fayde rejects tiers whose
+  field of view differs from the manifest and skips indexes with no patterns during a solve.
+- Solve reports give the catalog's reference epoch and include its fingerprint when available.
+  The Rust `Catalog` trait adds default methods `reference_epoch` and `fingerprint`.
 - Opening a pattern index takes less than a second and about 66 MB of memory, because Fayde
   maps the pattern table from the file instead of copying it. Processes that use the same index
   share it in the operating system's file cache. On a 20-core 64-bit Arm Linux computer, opening

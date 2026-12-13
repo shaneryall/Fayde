@@ -233,6 +233,9 @@ bar-separated. This covers downloads from the Gaia archive, VizieR, Astropy, TOP
 spreadsheet. The table needs right ascension and declination, in degrees or as sexagesimal text.
 Include a magnitude column too: Fayde uses it to pick the brightest stars.
 
+If a field contains a separator or a line break, enclose the field in double quotes. Write a
+double quote inside that field as two double quotes.
+
 Fayde also uses proper motions, position errors, an epoch column, and a numeric star identifier
 when the table has them.
 

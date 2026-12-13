@@ -869,6 +869,10 @@ fn read_range(
 }
 
 impl Catalog for Ucac4Catalog {
+    fn reference_epoch(&self) -> Option<f64> {
+        Some(2000.0)
+    }
+
     fn id(&self) -> CatalogId {
         CatalogId {
             name: "UCAC4".into(),

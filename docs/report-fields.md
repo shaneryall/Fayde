@@ -58,6 +58,11 @@ position error at the sampled positions across the frame.
 | `identity` | The Fayde version and commit, the catalog and the solve epoch, and the pattern indexes with their content hashes |
 | `retried_as_points` | Present only after `fayde solve --image` measures the stars in `trails` or `kernel` mode, finds no solution, and solves again with the stars measured as points. `solved` says whether that retry found a solution, and `trails_census` holds the census from the first detection. If the retry ends in an error, `first_search` and `first_hypotheses_tested` describe the first attempt. |
 
+`identity.catalog.reference_epoch` gives the epoch of the stored star positions, such as
+`J2016.0`, or `per star` if the catalog has no single reference epoch.
+`identity.catalog.fingerprint` identifies the source table or `.fcat` file. For a tile set,
+it identifies the file that Fayde split into tiles. The value is `null` for UCAC4 and Tycho-2.
+
 When `fayde verify` scores a WCS, `accepted` is `true` when `log_odds` reaches `threshold`.
 The report also has `matches`, `confident_matches`, `rms_px`, `references`, `sources`, `pairs`,
 `priors`, and `identity`. If you ask for stars near a position, see

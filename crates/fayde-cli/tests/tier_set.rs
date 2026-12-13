@@ -14,8 +14,8 @@ fn fayde(args: &[&str]) -> (bool, String, String) {
     )
 }
 
-fn scratch() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("fayde-tier-set-{}", std::process::id()));
+fn scratch(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("fayde-tier-set-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -43,7 +43,7 @@ fn star_table(path: &std::path::Path) {
 
 #[test]
 fn a_field_range_builds_one_index_per_tier_and_resumes() {
-    let d = scratch();
+    let d = scratch("range");
     let table = d.join("stars.csv");
     star_table(&table);
     let set = d.join("set");
@@ -85,6 +85,14 @@ fn a_field_range_builds_one_index_per_tier_and_resumes() {
     assert!(ok, "{err}");
     assert!(out.contains("\"verified\": true"), "{out}");
 
+    let path = set.join("index-set.json");
+    let mut wrong = manifest.clone();
+    wrong["tiers"][0]["fov_deg"] = 4.0.into();
+    std::fs::write(&path, wrong.to_string()).unwrap();
+    let (ok, _, err) = fayde(&["index", "info", s, "--verify"]);
+    assert!(!ok && err.contains("field of view"), "{err}");
+    std::fs::write(&path, manifest.to_string()).unwrap();
+
     let tier = set.join("tier-0.707.fidx");
     let bytes = std::fs::read(&tier).unwrap();
     std::fs::write(&tier, &bytes[..bytes.len() - 8]).unwrap();
@@ -107,5 +115,51 @@ fn a_field_range_builds_one_index_per_tier_and_resumes() {
     let (ok, _, err) = fayde(&narrow);
     assert!(!ok);
     assert!(err.contains("no tier field"), "{err}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn resuming_a_tier_uses_the_fingerprint_even_with_a_named_release() {
+    let d = scratch("depth");
+    let table = d.join("stars.csv");
+    star_table(&table);
+    let t = table.to_str().unwrap();
+    let source = d.join("sky.fcat");
+    let source = source.to_str().unwrap();
+    let target = d.join("depth");
+    let by_depth = [
+        "index",
+        "build",
+        "--catalog",
+        source,
+        "--fov",
+        "1:1",
+        "--region",
+        "150,2,1.5",
+        "-o",
+        target.to_str().unwrap(),
+    ];
+    let mut hashes = Vec::new();
+    for limit in ["10", "15"] {
+        let (ok, _, err) = fayde(&[
+            "catalog",
+            "import",
+            t,
+            "--release",
+            "R1",
+            "--mag-limit",
+            limit,
+            "-o",
+            source,
+        ]);
+        assert!(ok, "{err}");
+        let (ok, out, err) = fayde(&by_depth);
+        assert!(ok && !err.contains("already built"), "{err}");
+        let m: serde_json::Value = serde_json::from_str(&out).unwrap();
+        hashes.push(m["tiers"][0]["content_hash"].clone());
+        let (ok, _, err) = fayde(&by_depth);
+        assert!(ok && err.contains("already built"), "{err}");
+    }
+    assert_ne!(hashes[0], hashes[1]);
     let _ = std::fs::remove_dir_all(&d);
 }

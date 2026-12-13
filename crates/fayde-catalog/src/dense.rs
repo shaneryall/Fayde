@@ -170,6 +170,14 @@ impl DenseCatalog {
 }
 
 impl Catalog for DenseCatalog {
+    fn fingerprint(&self) -> Option<&str> {
+        self.id.release.strip_prefix("table-")
+    }
+
+    fn reference_epoch(&self) -> Option<f64> {
+        (self.epochs[0] == self.epochs[1]).then_some(self.epochs[0])
+    }
+
     fn id(&self) -> CatalogId {
         self.id.clone()
     }

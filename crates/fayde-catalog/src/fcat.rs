@@ -463,7 +463,7 @@ pub struct WriteMeta {
     pub license: String,
 }
 
-fn fnv(hash: &mut u64, bytes: &[u8]) {
+pub(crate) fn fnv(hash: &mut u64, bytes: &[u8]) {
     for b in bytes {
         *hash ^= u64::from(*b);
         *hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
@@ -893,6 +893,14 @@ impl FcatCatalog {
 }
 
 impl Catalog for FcatCatalog {
+    fn fingerprint(&self) -> Option<&str> {
+        Some(&self.manifest.fingerprint)
+    }
+
+    fn reference_epoch(&self) -> Option<f64> {
+        Some(self.manifest.epoch)
+    }
+
     /// The catalogue's name and its data release from the manifest, such as `Gaia DR3` and
     /// `DR3`, so that files of one release cut to other depths or split into tiles share an
     /// identity and the pattern indexes built from any of them. A file imported without a release

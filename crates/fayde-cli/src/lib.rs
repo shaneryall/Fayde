@@ -316,7 +316,7 @@ const INDEX_BUILD_HELP: &str = "fayde index build --catalog <path> --fov <deg> -
                                   to hi, in <folder> with a manifest; give the folder as --index.
                                   A tier serves frames whose diagonal is 1 to 2 times its field.
                                   Each tier's shortest edge is 4% of its field. Tiers already
-                                  built with the same options are kept
+                                  built from the same catalog with the same options are kept
   --epoch <year>                  star positions propagated to       default 2025
   --mag-limit <m>                 faintest magnitude                 default none
   --stars-per-fov <n>             stars kept per field of view       default 20
@@ -452,6 +452,47 @@ pub(crate) fn seconds(
         .transpose()
 }
 
+fn check_catalog_output(out: &str, catalog: &str) -> Result<(), String> {
+    use fayde_catalog::{open::detect, tiles, tycho2, ucac4, Format};
+    use std::path::Path;
+    check_output_against_input(out, catalog, "the catalogue")?;
+    let Ok(output) = std::fs::canonicalize(out) else {
+        return Ok(());
+    };
+    let Ok((format, path)) = detect(Path::new(catalog)) else {
+        return Ok(());
+    };
+    let same = |p: &Path| std::fs::canonicalize(p).is_ok_and(|p| p == output);
+    let collision = match format {
+        Format::Fcat | Format::Table => same(&path),
+        Format::Tiles => {
+            let set = tiles::TileManifest::read(&path).map_err(|e| e.to_string())?;
+            same(&path.join(tiles::MANIFEST)) || set.tiles.iter().any(|t| same(&path.join(&t.file)))
+        }
+        Format::Tycho2 => {
+            let files = tycho2::Files::find(&path);
+            files.main.iter().chain(&files.suppl_1).any(|p| same(p))
+        }
+        Format::Ucac4 => {
+            let zones = if path.join("u4b").is_dir() {
+                path.join("u4b")
+            } else {
+                path
+            };
+            let aux = zones.parent().unwrap_or(&zones).join("u4i");
+            same(&aux.join("u4index.unf"))
+                || same(&aux.join("u4hpm.dat"))
+                || (1..=ucac4::N_ZONES).any(|z| same(&zones.join(format!("z{z:03}"))))
+        }
+    };
+    if collision {
+        return Err(format!(
+            "-o {out} is part of the catalogue: write elsewhere"
+        ));
+    }
+    Ok(())
+}
+
 fn index_build(args: &[&str]) -> Result<(), String> {
     let o = options(
         args,
@@ -549,10 +590,19 @@ fn index_build(args: &[&str]) -> Result<(), String> {
             return Err("a tier set is built in format 3: leave out --format 2".into());
         }
         let tiers = tier_params(&p, lo, hi)?;
+        let folder = std::path::Path::new(out);
+        for file in tiers
+            .iter()
+            .map(|t| set::tier_file_name(t.fov_deg))
+            .chain([set::MANIFEST.to_string()])
+        {
+            check_catalog_output(&folder.join(file).to_string_lossy(), dir)?;
+        }
         let cat = fayde_catalog::open(dir).map_err(|e| e.to_string())?;
-        return build_tier_set(&*cat, &tiers, std::path::Path::new(out));
+        return build_tier_set(&*cat, &tiers, folder);
     }
     p.validate().map_err(|e| e.to_string())?;
+    check_catalog_output(out, dir)?;
     check_output_path(out)?;
     let cat = fayde_catalog::open(dir).map_err(|e| e.to_string())?;
     let t0 = Instant::now();
@@ -644,6 +694,10 @@ fn build_tier_set(
             .tiers
             .iter()
             .find(|t| t.file == file)
+            .filter(|t| {
+                t.catalog_fingerprint.as_deref() == cat.fingerprint()
+                    && (cat.fingerprint().is_none() || t.catalog_epoch == cat.reference_epoch())
+            })
             .and_then(|t| manifest.open_tier(dir, t).ok())
             .is_some_and(|index| index.meta().params == *p);
         if built {
@@ -656,7 +710,7 @@ fn build_tier_set(
         let bytes = std::fs::metadata(&path)
             .map_err(|e| format!("{}: {e}", path.display()))?
             .len();
-        manifest.put(&file, &index, bytes);
+        manifest.put_from(&file, &index, bytes, Some(cat));
         manifest.write(dir).map_err(|e| e.to_string())?;
     }
     out(&serde_json::to_string_pretty(&manifest).expect("json"))

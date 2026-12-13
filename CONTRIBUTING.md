@@ -119,8 +119,8 @@ same checks, follow these steps:
    python -m pytest -q crates/fayde-py/tests
    ```
 
-   The tests skip the catalog cases when the oracle file is missing. For these cases, set up the
-   catalog and the oracle file as described in the next procedure.
+   The catalog tests use a synthetic star table. To run them with UCAC4 too, set up the catalog
+   and the oracle file as described in the next procedure.
 
 Astropy generates the synthetic FITS fixtures in `tests/fixtures/fits/` and the TAN vectors
 in `crates/fayde-wcs/tests/fixtures/`. The vector fixture ships with the WCS crate.

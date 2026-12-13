@@ -1,14 +1,14 @@
 """Tests of the Python bindings.
 
-Need the UCAC4 zones and oracle the Rust data tests use (``FAYDE_UCAC4_DIR``, default
-``<repo>/data/ucac4``); skipped without them. The frame is synthesized from the oracle's stars
-through a known TAN WCS, so the solution can be checked against the truth.
+Project a fixed star table through a known TAN WCS. With the UCAC4 zones and oracle
+available, run the same cases against that catalog too.
 """
 
 import json
 import math
 import os
 import pathlib
+import random
 import threading
 
 import pytest
@@ -18,10 +18,6 @@ import fayde
 REPO = pathlib.Path(__file__).resolve().parents[3]
 UCAC4 = pathlib.Path(os.environ.get("FAYDE_UCAC4_DIR", REPO / "data" / "ucac4"))
 ORACLE = UCAC4 / "ucac4_oracle.json"
-
-pytestmark = pytest.mark.skipif(
-    not ORACLE.is_file(), reason=f"needs UCAC4 data and oracle at {UCAC4}"
-)
 
 CRVAL = (150.0, 2.0)
 SCALE = 1.5
@@ -45,10 +41,27 @@ def tan_project(ra, dec):
     return c + u, c + v
 
 
+@pytest.fixture(scope="module", params=["table"] + (["UCAC4"] if ORACLE.is_file() else []))
+def catalog(request, tmp_path_factory):
+    if request.param == "UCAC4":
+        cones = json.loads(ORACLE.read_text())["cones"]
+        return UCAC4, next(c for c in cones if c["name"] == "z461_j2000")["stars"]
+    rng = random.Random(7)
+    stars = [
+        dict(ra_deg=150 + rng.uniform(-0.2, 0.2), dec_deg=2 + rng.uniform(-0.2, 0.2),
+             mag=rng.uniform(9, 13))
+        for _ in range(160)
+    ]
+    path = tmp_path_factory.mktemp("sky") / "stars.csv"
+    path.write_text("ra,dec,mag,epoch\n" + "".join(
+        f"{s['ra_deg']},{s['dec_deg']},{s['mag']},2016\n" for s in stars
+    ))
+    return path, stars
+
+
 @pytest.fixture(scope="module")
-def frame():
-    cones = json.loads(ORACLE.read_text())["cones"]
-    stars = next(c for c in cones if c["name"] == "z461_j2000")["stars"]
+def frame(catalog):
+    _, stars = catalog
     stars = sorted(stars, key=lambda s: s["mag"] if s["mag"] is not None else 99)
     xs, ys, flux = [], [], []
     for s in stars:
@@ -64,8 +77,8 @@ def frame():
 
 
 @pytest.fixture(scope="module")
-def solver():
-    return fayde.Solver(UCAC4)
+def solver(catalog):
+    return fayde.Solver(catalog[0])
 
 
 PRIORS = dict(
@@ -80,7 +93,7 @@ PRIORS = dict(
 )
 
 
-def test_solves_and_reports_like_the_cli(solver, frame):
+def test_solves_and_reports_like_the_cli(solver, frame, catalog):
     x, y, flux = frame
     r = solver.solve(x, y, flux=flux, **PRIORS)
     assert r["solved"], r.get("reason")
@@ -89,7 +102,14 @@ def test_solves_and_reports_like_the_cli(solver, frame):
     for k in ("log_odds", "nfa", "search", "violated_priors", "solved_by_stage", "identity",
               "pairs", "wcs_cards", "covariance", "priors"):
         assert k in r, k
-    assert r["identity"]["catalog"]["name"].startswith("UCAC4")
+    identity = r["identity"]["catalog"]
+    if catalog[0] == UCAC4:
+        assert identity["name"] == "UCAC4"
+        assert identity["reference_epoch"] == "J2000.0"
+    else:
+        assert identity["name"] == "stars"
+        assert identity["reference_epoch"] == "J2016.0"
+        assert identity["fingerprint"]
     assert r["matches"] >= 30
     p = r["pairs"][0]
     assert abs(p["x"] - 1 - x[p["source"]]) < 1e-9
@@ -138,8 +158,6 @@ def test_threads_share_one_solver(solver, frame):
 
 
 def test_abstains_on_noise(solver):
-    import random
-
     rng = random.Random(1)
     x = [rng.uniform(0, SIZE) for _ in range(40)]
     y = [rng.uniform(0, SIZE) for _ in range(40)]
@@ -247,10 +265,10 @@ def test_long_header_keywords(solver, frame):
     assert r["priors"]["roll"] is not None
 
 
-def test_solver_keeps_working_after_chdir(frame, tmp_path, monkeypatch):
+def test_solver_keeps_working_after_chdir(frame, tmp_path, monkeypatch, catalog):
     x, y, flux = frame
-    monkeypatch.chdir(UCAC4.parent)
-    s = fayde.Solver(UCAC4.name)
+    monkeypatch.chdir(catalog[0].parent)
+    s = fayde.Solver(catalog[0].name)
     monkeypatch.chdir(tmp_path)
     assert s.solve(x, y, flux=flux, **PRIORS)["solved"]
 
@@ -320,7 +338,8 @@ def test_solve_image(solver, frame, with_trails):
 def test_sequence_mode_from_a_previous_frame(solver, frame):
     x, y, flux = frame
     cards = solver.solve(x, y, flux=flux, **PRIORS)["wcs_cards"]
-    bare = dict(width=SIZE, height=SIZE, epoch=2000.0, deadline=20.0)
+    # Keep the header shift but isolate the prediction from the catalog search.
+    bare = dict(width=SIZE, height=SIZE, epoch=2000.0, deadline=20.0, no_pointing=True)
     r = solver.solve(x, y, flux=flux, **bare)
     assert not r["solved"] and r["reason"].startswith("nothing to search")
     header = {"RA": CRVAL[0], "DEC": CRVAL[1]}

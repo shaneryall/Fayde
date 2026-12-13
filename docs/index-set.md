@@ -12,7 +12,10 @@ or Tycho-2, or for other image sizes.
 An index works only with a catalog of the same name and data release as the one it was built
 from, such as Gaia DR3 at any magnitude limit, or the same UCAC4. If you switch catalogs, for
 example from UCAC4 to Tycho-2, build new indexes. A catalog imported without `--release` pairs
-only with the indexes built from that file.
+only with the indexes built from that file. If you build directly from a text table, Fayde
+checks the file name without its extension and a fingerprint of the text. Rebuild indexes
+made from text tables before Fayde recorded this fingerprint. For a tier set, use a new
+output folder so that the old manifest doesn't conflict with the new catalog identifier.
 
 An index finds patterns best in images whose diagonal is about 1 to 2 times the field of view
 that it was built for. To cover a range of image sizes, build a tier set: one index, or tier, for
@@ -46,8 +49,10 @@ Replace `UCAC4_DIR` with the path to the UCAC4 directory, which contains `u4b`.
 has an edge shorter than 4% of the tier's field of view. The build writes each tier in format 3:
 it sorts batches of patterns in memory, writes each sorted batch (a run) beside the tier's file,
 and merges the runs into the file. It then removes the runs and adds the tier to the manifest.
-If the build stops, run the same command again. It keeps each tier that the manifest lists with
-the same options.
+If the build stops, run the same command again. Fayde keeps tiers built from the same catalog
+with the same options. For a text table, an `.fcat` file, or a tile set, Fayde also checks the
+source fingerprint and reference epoch. If an older manifest lacks the fingerprint, Fayde
+rebuilds those tiers.
 
 The table shows the results on a 32-core x86_64 Linux computer with 128 GB of memory. Peak
 memory use was 3.4 GB. While it builds the 0.707° tier, the folder also holds 1.8 GB of sorted
@@ -169,8 +174,8 @@ from the index when the command started.
 | `allsky-1.3.fidx` | 2 | 0.18 s | 66 MB |
 
 On the 32-core x86_64 computer, opening the recommended tier set took 0.01 s and
-4.5 MB of memory. Opening a set also checks each tier's file length and the content hash
-that the file states against the manifest.
+4.5 MB of memory. When you open a set, Fayde checks each tier's file length, field of view,
+and stored content hash against the manifest.
 
 The file cache grows as solves read the table. In the first minute of a run of real frames with
 pointing from the frame header and both format 2 indexes, the process read 14.1 GB of the

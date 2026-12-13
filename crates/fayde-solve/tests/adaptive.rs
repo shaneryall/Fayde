@@ -44,6 +44,28 @@ fn solved(out: Outcome) -> Box<Solution> {
 }
 
 #[test]
+fn empty_tiers_leave_the_catalog_search_available() {
+    let (cat, mut f) = field(CENTRE, 37.0, Parity::Negative, 1);
+    f.request.priors.scale.as_mut().unwrap().sigma = 0.13;
+    let mut mags: Vec<_> = cat.stars().iter().map(|s| s.mag.unwrap()).collect();
+    mags.sort_by(f32::total_cmp);
+    let indexes = [0.5f64.sqrt(), 1.0].map(|fov_deg| {
+        let params = BuildParams {
+            fov_deg,
+            region: Some([CENTRE.0, CENTRE.1, 1.6]),
+            mag_limit: Some(mags[2]),
+            ..BuildParams::default()
+        };
+        let index = build(cat.stars(), cat.id(), &params).unwrap();
+        assert_eq!(index.pattern_count(), 0);
+        index
+    });
+    let sol = solved(solve_auto(&f.request, &cat, &indexes).unwrap());
+    accurate(&sol, &f);
+    assert!(sol.search[0].stage.starts_with("catalog patterns"));
+}
+
+#[test]
 fn tight_priors_start_with_pair_seeds() {
     let (cat, f, idx) = setup();
     let sol = solved(solve_auto(&f.request, &cat, &idx).unwrap());

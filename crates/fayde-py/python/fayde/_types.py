@@ -52,7 +52,7 @@ class FaydeIdentity(TypedDict):
 
 
 class CatalogIdentity(TypedDict):
-    """Identifies the catalog by name, release, location, and reference epoch (J2000.0).
+    """The selected catalog and its reference epoch, such as J2016.0 or 'per star'.
 
     ``solve_epoch_julian_year`` gives the requested or inferred epoch as a Julian year.
     It is ``None`` when the report has no solve epoch.
@@ -61,6 +61,7 @@ class CatalogIdentity(TypedDict):
     name: str
     release: str
     location: str
+    fingerprint: Optional[str]
     reference_epoch: str
     solve_epoch_julian_year: Optional[float]
 

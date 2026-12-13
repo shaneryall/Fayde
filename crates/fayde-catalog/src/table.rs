@@ -129,20 +129,48 @@ fn norm(s: &str) -> String {
         .replace([' ', '*'], "")
 }
 
-fn split(line: &str, delimiter: char) -> Vec<&str> {
+fn split(line: &str, delimiter: char) -> Option<Vec<&str>> {
     if delimiter == ' ' {
-        return line.split_whitespace().collect();
+        return Some(line.split_whitespace().collect());
     }
-    line.split(delimiter)
-        .map(|f| f.trim().trim_matches('"').trim())
-        .collect()
+    if !line.contains('"') {
+        return Some(line.split(delimiter).map(str::trim).collect());
+    }
+    let mut quoted = false;
+    let fields = line.split(|c| {
+        if c == '"' {
+            quoted = !quoted;
+        }
+        !quoted && c == delimiter
+    });
+    let mut out = Vec::new();
+    for field in fields {
+        let value = field.trim();
+        if let Some(s) = value.strip_prefix('"') {
+            let inner = s.strip_suffix('"')?;
+            if inner.split("\"\"").any(|part| part.contains('"')) {
+                return None;
+            }
+            out.push(inner.trim());
+        } else if value.contains('"') {
+            return None;
+        } else {
+            out.push(value);
+        }
+    }
+    Some(out)
 }
 
 fn detect_delimiter(header: &str) -> char {
-    [',', '\t', ';', '|']
-        .into_iter()
-        .max_by_key(|d| header.matches(*d).count())
-        .filter(|d| header.contains(*d))
+    let mut quoted = false;
+    header
+        .chars()
+        .find(|&c| {
+            if c == '"' {
+                quoted = !quoted;
+            }
+            !quoted && matches!(c, ',' | '\t' | ';' | '|')
+        })
         .unwrap_or(' ')
 }
 
@@ -150,8 +178,9 @@ fn detect_delimiter(header: &str) -> char {
 pub fn layout(header: &str, user: &Columns) -> Result<Layout, String> {
     let delimiter = detect_delimiter(header);
     let names: Vec<String> = split(header, delimiter)
+        .ok_or("invalid quoted column name")?
         .into_iter()
-        .map(|n| n.trim_start_matches('#').trim().to_string())
+        .map(|n| n.trim_start_matches('#').trim().replace("\"\"", "\""))
         .collect();
     let normed: Vec<String> = names.iter().map(|n| norm(n)).collect();
     let find = |list: &[&str]| list.iter().find_map(|w| normed.iter().position(|n| n == w));
@@ -261,7 +290,10 @@ fn num(fields: &[&str], k: Option<usize>) -> f32 {
 impl Layout {
     /// One data line as a row, or None when its position does not parse.
     pub fn row(&self, line: &str, line_number: u64) -> Option<Row> {
-        let f = split(line, self.delimiter);
+        let f = split(line, self.delimiter)?;
+        if f.len() > self.names.len() {
+            return None;
+        }
         let ra = angle(f.get(self.ra)?, true)?;
         let dec = angle(f.get(self.dec)?, false)?;
         if !(-90.0..=90.0).contains(&dec) {
@@ -304,40 +336,79 @@ pub fn read(
     user: &Columns,
     visit: &mut dyn FnMut(Row),
 ) -> Result<(Layout, Summary), CatalogError> {
+    read_table(path, user, visit, None)
+}
+
+fn table_lines(
+    file: std::fs::File,
+    mut fingerprint: Option<&mut u64>,
+) -> impl Iterator<Item = std::io::Result<String>> + '_ {
+    BufReader::with_capacity(1 << 20, file)
+        .lines()
+        .inspect(move |line| {
+            if let (Some(hash), Ok(s)) = (fingerprint.as_deref_mut(), line) {
+                crate::fcat::fnv(hash, s.as_bytes());
+                crate::fcat::fnv(hash, b"\n");
+            }
+        })
+}
+
+fn read_table(
+    path: &Path,
+    user: &Columns,
+    visit: &mut dyn FnMut(Row),
+    fingerprint: Option<&mut u64>,
+) -> Result<(Layout, Summary), CatalogError> {
     let io = |source| CatalogError::Io {
         path: path.into(),
         source,
     };
     let file = std::fs::File::open(path).map_err(io)?;
-    let mut lines = BufReader::with_capacity(1 << 20, file).lines();
+    let mut lines = table_lines(file, fingerprint);
     let mut n = 0u64;
-    let header = loop {
-        let Some(line) = lines.next() else {
-            return Err(CatalogError::Malformed {
-                path: path.into(),
-                reason: "no header line naming the columns".into(),
-            });
-        };
-        let line = line.map_err(io)?;
-        n += 1;
-        let t = line.trim();
-        if !t.is_empty() && !t.starts_with('#') {
-            break line;
+    let mut next_record = || -> Result<Option<(u64, String)>, CatalogError> {
+        while let Some(line) = lines.next() {
+            let mut line = line.map_err(io)?;
+            n += 1;
+            if line.trim().is_empty() || line.trim_start().starts_with('#') {
+                continue;
+            }
+            let start = n;
+            let mut quoted = line.matches('"').count() % 2 == 1;
+            while quoted {
+                if line.len() > 1 << 20 {
+                    return Err(CatalogError::Malformed {
+                        path: path.into(),
+                        reason: format!("quoted record on line {start} exceeds 1 MiB"),
+                    });
+                }
+                let more = lines
+                    .next()
+                    .ok_or_else(|| CatalogError::Malformed {
+                        path: path.into(),
+                        reason: format!("unclosed quoted field on line {start}"),
+                    })?
+                    .map_err(io)?;
+                n += 1;
+                quoted ^= more.matches('"').count() % 2 == 1;
+                line.push('\n');
+                line.push_str(&more);
+            }
+            return Ok(Some((start, line)));
         }
+        Ok(None)
     };
+    let (_, header) = next_record()?.ok_or_else(|| CatalogError::Malformed {
+        path: path.into(),
+        reason: "no header line naming the columns".into(),
+    })?;
     let layout = layout(&header, user).map_err(|reason| CatalogError::Malformed {
         path: path.into(),
         reason,
     })?;
     let mut s = Summary::default();
-    for line in lines {
-        let line = line.map_err(io)?;
-        n += 1;
-        let t = line.trim();
-        if t.is_empty() || t.starts_with('#') {
-            continue;
-        }
-        match layout.row(t, n) {
+    while let Some((line_number, line)) = next_record()? {
+        match layout.row(&line, line_number) {
             Some(r) => {
                 s.rows += 1;
                 visit(r);
@@ -349,11 +420,21 @@ pub fn read(
 }
 
 pub fn catalog_id(path: &Path) -> CatalogId {
+    let mut hash = TABLE_HASH_START;
+    let result = std::fs::File::open(path)
+        .and_then(|file| table_lines(file, Some(&mut hash)).try_for_each(|line| line.map(|_| ())));
+    table_id(path, result.ok().map(|_| hash))
+}
+
+// FNV-1a over the text with line endings normalized to LF.
+const TABLE_HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
+
+fn table_id(path: &Path, hash: Option<u64>) -> CatalogId {
     CatalogId {
         name: path
             .file_stem()
             .map_or("table".into(), |s| s.to_string_lossy().into_owned()),
-        release: "table".into(),
+        release: hash.map_or_else(|| "table".into(), |h| format!("table-{h:016x}")),
         location: path.display().to_string(),
     }
 }
@@ -362,7 +443,8 @@ pub fn catalog_id(path: &Path) -> CatalogId {
 pub fn open(path: impl AsRef<Path>, user: &Columns) -> Result<DenseCatalog, CatalogError> {
     let path = path.as_ref();
     let mut rows = Vec::new();
-    let (layout, summary) = read(path, user, &mut |r| rows.push(r))?;
+    let mut hash = TABLE_HASH_START;
+    let (layout, summary) = read_table(path, user, &mut |r| rows.push(r), Some(&mut hash))?;
     if summary.rows == 0 {
         return Err(CatalogError::Malformed {
             path: path.into(),
@@ -374,7 +456,7 @@ pub fn open(path: impl AsRef<Path>, user: &Columns) -> Result<DenseCatalog, Cata
         });
     }
     Ok(DenseCatalog::new(
-        catalog_id(path),
+        table_id(path, Some(hash)),
         [layout.band, Band::Default, Band::Default],
         rows,
     ))
@@ -383,6 +465,31 @@ pub fn open(path: impl AsRef<Path>, user: &Columns) -> Result<DenseCatalog, Cata
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Catalog;
+
+    #[test]
+    fn quoted_fields_and_empty_columns_keep_their_places() {
+        let p = std::env::temp_dir().join(format!("columns-{}.csv", std::process::id()));
+        std::fs::write(
+            &p,
+            "\"name;type\",ra,dec,mag\n\"pair, 13\",42,17,8\n\"line\n#two, \"\"A\"\"\",43,18,9\n",
+        )
+        .unwrap();
+        let cat = open(&p, &Columns::default()).unwrap();
+        assert_eq!(cat.id(), catalog_id(&p));
+        assert_eq!(cat.len(), 2);
+        let r = cat.rows()[0];
+        assert_eq!((r.ra_deg, r.dec_deg, r.mags[0]), (42., 17., 8.));
+        assert_eq!((cat.rows()[1].id, cat.rows()[1].ra_deg), (3, 43.));
+        std::fs::write(&p, "label\tra\tdec\tmag\n\t42\t17\t8\n").unwrap();
+        let tsv = open(&p, &Columns::default()).unwrap();
+        assert_ne!(cat.id(), tsv.id());
+        let r = tsv.rows()[0];
+        assert_eq!((r.ra_deg, r.dec_deg, r.mags[0]), (42., 17., 8.));
+        std::fs::write(&p, "label,ra,dec\n\"pair,42,17\n").unwrap();
+        assert!(open(&p, &Columns::default()).is_err());
+        std::fs::remove_file(p).unwrap();
+    }
 
     #[test]
     fn finds_gaia_archive_columns() {

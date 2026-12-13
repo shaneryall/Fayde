@@ -16,6 +16,46 @@ fn fayde(args: &[&str]) -> std::process::Output {
 }
 
 #[test]
+fn index_build_preserves_the_catalogue() {
+    let d = scratch("index");
+    let table = d.join("stars.csv");
+    let contents = "ra,dec,mag\n42,17,8\n";
+    std::fs::write(&table, contents).unwrap();
+    for format in ["2", "3"] {
+        let r = fayde(&[
+            "index",
+            "build",
+            "--catalog",
+            table.to_str().unwrap(),
+            "--fov",
+            "1",
+            "--format",
+            format,
+            "-o",
+            d.join("./stars.csv").to_str().unwrap(),
+        ]);
+        assert!(!r.status.success());
+        assert!(String::from_utf8_lossy(&r.stderr).contains("is the catalogue"));
+        assert_eq!(std::fs::read_to_string(&table).unwrap(), contents);
+    }
+    let zone = d.join("z001");
+    std::fs::write(&zone, b"zone").unwrap();
+    let r = fayde(&[
+        "index",
+        "build",
+        "--catalog",
+        d.to_str().unwrap(),
+        "--fov",
+        "1",
+        "-o",
+        zone.to_str().unwrap(),
+    ]);
+    assert!(String::from_utf8_lossy(&r.stderr).contains("part of the catalogue"));
+    assert_eq!(std::fs::read(zone).unwrap(), b"zone");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn an_error_before_the_solve_removes_a_stale_output() {
     let d = scratch("stale");
     let out = d.join("frame.wcs");

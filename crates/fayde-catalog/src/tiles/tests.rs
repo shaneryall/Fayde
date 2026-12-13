@@ -226,6 +226,9 @@ fn a_fallback_answers_a_cone_beyond_the_tiles_from_the_main_catalog() {
         main: &whole,
     };
     assert_eq!(both.id().location, tiles.id().location);
+    assert_eq!(both.fingerprint(), Some(m.source_fingerprint.as_str()));
+    assert_eq!(both.fingerprint(), whole.fingerprint());
+    assert_eq!(both.reference_epoch(), Some(2016.0));
     let r = 1f64.to_radians();
     for dec in [25.0, -40.0, 21.0] {
         let c = SkyPos::from_degrees(40.0, dec).unwrap();

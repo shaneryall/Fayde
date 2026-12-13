@@ -179,6 +179,21 @@ fn a_pack_downloads_resumes_and_serves_solves_without_options() {
     }
 
     let url = file_url(&mirror);
+    let release = mirror.join("fayde-data.json");
+    let original = std::fs::read(&release).unwrap();
+    let mut wrong: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    wrong["packs"][0]["tiers"]["set"]["tiers"][0]["fov_deg"] = 0.4.into();
+    std::fs::write(&release, wrong.to_string()).unwrap();
+    let o = fayde(
+        &d.join("incorrect"),
+        &["data", "download", "--mirror", &url],
+    );
+    assert!(
+        !o.status.success() && text(&o.stderr).contains("field of view"),
+        "{}",
+        text(&o.stderr)
+    );
+    std::fs::write(&release, original).unwrap();
     let o = fayde(&data, &["data", "download", "--mirror", &url]);
     let err = text(&o.stderr);
     assert!(o.status.success(), "{err}");

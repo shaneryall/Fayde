@@ -368,7 +368,7 @@ fn check_index_catalog(
 ) -> Result<(), String> {
     let m = index.meta();
     let same_name = m.catalog_name.eq_ignore_ascii_case(&catalog.name);
-    let same_release = m.catalog_release.is_empty()
+    let same_release = (m.catalog_release.is_empty() && !catalog.release.starts_with("table-"))
         || catalog.release.is_empty()
         || m.catalog_release == catalog.release;
     if same_name && same_release {
@@ -780,7 +780,9 @@ impl Solver {
                 "name": id.name,
                 "release": id.release,
                 "location": id.location,
-                "reference_epoch": "J2000.0",
+                "fingerprint": catalog.fingerprint(),
+                "reference_epoch": catalog.reference_epoch().map_or_else(
+                    || "per star".to_string(), |year| format!("J{year:?}")),
                 "solve_epoch_julian_year": epoch.map(Epoch::year),
             },
             "indexes": self.index_paths.iter().zip(&self.indexes).take(n).map(|(path, i)| {
@@ -1280,7 +1282,11 @@ mod tests {
             path.to_string_lossy().into_owned()
         };
         let other = write("UCAC4", "2012");
-        let same = write("stars", "table");
+        for legacy in ["", "table"] {
+            let old = write("stars", legacy);
+            assert!(Solver::open(table.to_str().unwrap(), &[old]).is_err());
+        }
+        let same = write("stars", &fayde_catalog::table::catalog_id(&table).release);
         let e = Solver::open(table.to_str().unwrap(), &[other])
             .err()
             .unwrap();
@@ -1288,8 +1294,10 @@ mod tests {
             e.contains("built from the UCAC4 (2012) catalogue") && e.contains("fayde index build"),
             "{e}"
         );
-        let solver = Solver::open(table.to_str().unwrap(), &[same]).unwrap();
+        let solver = Solver::open(table.to_str().unwrap(), std::slice::from_ref(&same)).unwrap();
         assert_eq!(solver.catalog().id().name, "stars");
+        std::fs::write(&table, "ra,dec,mag\n110,33,9\n").unwrap();
+        assert!(Solver::open(table.to_str().unwrap(), &[same]).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

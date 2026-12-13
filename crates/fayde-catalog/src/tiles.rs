@@ -377,6 +377,14 @@ impl TileCatalog {
 }
 
 impl Catalog for TileCatalog {
+    fn fingerprint(&self) -> Option<&str> {
+        Some(&self.manifest.source_fingerprint)
+    }
+
+    fn reference_epoch(&self) -> Option<f64> {
+        Some(self.manifest.epoch)
+    }
+
     /// The name and release of the catalogue that the tiles were split from; when that file
     /// had no release, its fingerprint, so the tiles share the whole file's identity.
     fn id(&self) -> CatalogId {
