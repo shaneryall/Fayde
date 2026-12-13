@@ -62,6 +62,7 @@ position error at the sampled positions across the frame.
 | `retried_with_trail_prior` | Present when the solver searches with centers found by summing light along the supplied trail. `length_px` and `angle_deg` describe the path in pixels and degrees from +x toward +y. `count` gives the number of candidates, `first_census` describes the original detection and `solved` gives the retry result. |
 | `retried_with_masked_trails` | Present when the solver searches along the supplied trail after masking bright hits. It has the same fields as `retried_with_trail_prior`, plus `masked_pixels`, the number of pixels the filter replaced with the sky level. |
 | `detection.recentered_trails` | Present when the solution uses centers measured from both ends of trails in the original image. Counts all shifted stars, including those without a catalog match. The reported trail length still comes from the filtered image. |
+| `detection.fit_source_limit` | Present when a guided trail search selects a second fit using the strongest detections. It gives the number of leading candidates considered for fitting. Verification still uses the full ranked list, so `pairs` can include sources beyond this limit. |
 | `pairs[].original_trail` | After a clipping retry, `length_px` and `flux` estimate the trail length in pixels and the total signal above the background in original image units. Fayde considers up to the first 512 matches while time remains, skipping truncated sources and matches with `inlier_prob` at or below 0.5. It skips this step with charge-transfer correction. |
 | `detection.original_trail` | Present with at least three usable measurements on the original image. `length_px` gives their median and `measured` counts them. The filtered length remains in `detection.trail.length_px`. |
 
@@ -87,6 +88,11 @@ seconds. The mode is `trails`. The `trail` object gives the supplied length and 
 `origin` set to `supplied` and `fitted` set to zero. When the masked search succeeds,
 `detection` also includes `masked_pixels`. Look for the first detection's census in the
 retry's `first_census` field.
+
+When a guided search finds a linear solution with an RMS residual above 2 pixels, Fayde
+can spend one more hypothesis on a fit using the strongest detections. It keeps this fit
+only if the verification score increases and both `rms_px` and `loo_rms_px` decrease.
+The second fit must also pass the search priors and the verification threshold.
 
 If clipping leaves most sampled pixels at the same value, `detection.noise` can be zero.
 The guided filter then uses the median nonzero absolute deviation to scale pixels. It skips

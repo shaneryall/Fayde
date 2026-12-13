@@ -7,6 +7,9 @@ because the index files and their hashes date from 0.1.0.
 
 ## Unreleased
 
+- Guided trail searches can refit a solution when weak detections raise the position error.
+  The report adds `detection.fit_source_limit` when the second fit wins. Rust users can call
+  `fayde_solve::solve_auto_after_with_ranked_refit`.
 - For faint trails, give `fayde solve --image` or Python's `Solver.solve_image` the expected
   trail length and angle. If earlier searches fail, Fayde can sum light along that path and
   retry, even when clipping leaves most pixels at the same value. The report adds

@@ -5,8 +5,8 @@ use common::{field, Field, Rng};
 use fayde_catalog::memory::MemoryCatalog;
 use fayde_core::{to_arcsec, PixelPos};
 use fayde_solve::{
-    refine_wcs, solve, solve_auto, verify_wcs, Outcome, RollPrior, ScalePrior, Solution,
-    SolveMethod, Trail,
+    refine_wcs, solve, solve_auto, solve_auto_after_with_ranked_refit, verify_wcs, Outcome,
+    RollPrior, ScalePrior, Solution, SolveMethod, Trail,
 };
 use fayde_wcs::{Parity, Poly, Sip, TanWcs, Wcs};
 
@@ -31,6 +31,65 @@ fn grid_rms(wcs: &Wcs, truth: &Wcs) -> f64 {
 fn roll_of(w: &Wcs) -> f64 {
     let cd = w.cd();
     cd[0][1].patan2(cd[1][1])
+}
+
+#[test]
+fn ranked_fit_recovers_a_field_with_a_noisy_tail() {
+    let (cat, mut f) = field((150., 2.), 37., Parity::Negative, 31);
+    let req = &mut f.request;
+    req.policy.max_sip_order = 1;
+    req.sources = req
+        .sources
+        .iter()
+        .zip(&f.source_star)
+        .filter_map(|(s, id)| id.map(|_| *s))
+        .collect();
+    req.sources
+        .sort_by(|a, b| b.flux.unwrap().total_cmp(&a.flux.unwrap()));
+    req.sources.truncate(80);
+    assert_eq!(req.sources.len(), 80);
+    // Keep a clean star at the end to check verification outside the fit.
+    let mut rng = Rng(91);
+    for (i, s) in req.sources.iter_mut().enumerate() {
+        s.sigma_px = None;
+        s.flux = None;
+        if !(16..79).contains(&i) {
+            continue;
+        }
+        if i % 3 != 0 {
+            s.x = 1023. * rng.uniform();
+            s.y = 1023. * rng.uniform();
+        } else {
+            s.x += 4. + 4. * rng.normal();
+            s.y += 4. * rng.normal();
+        }
+    }
+    let initial = solved(solve_auto(req, &cat, &[]).unwrap());
+    let (out, limit) = solve_auto_after_with_ranked_refit(req, &cat, &[], 0).unwrap();
+    let fit = solved(out);
+    assert_eq!(limit, Some(16));
+    assert!(fit
+        .matches
+        .iter()
+        .any(|m| m.source == 79 && m.inlier_prob > 0.5));
+    assert!(fit.log_odds > initial.log_odds);
+    assert!(fit.rms_px < initial.rms_px);
+    assert!(fit.loo_rms_px.unwrap() < initial.loo_rms_px.unwrap());
+    assert!(grid_rms(&fit.wcs, &f.truth) < 1.);
+    assert!(grid_rms(&initial.wcs, &f.truth) > 3.);
+    assert_eq!(fit.hypotheses_tested, initial.hypotheses_tested + 1);
+    assert_eq!(
+        fit.search.iter().map(|s| s.hypotheses).sum::<u64>(),
+        fit.hypotheses_tested
+    );
+
+    let earlier = 7;
+    req.policy.max_hypotheses = earlier + initial.hypotheses_tested;
+    let (out, limit) = solve_auto_after_with_ranked_refit(req, &cat, &[], earlier).unwrap();
+    let limited = solved(out);
+    assert_eq!(limit, None);
+    assert_eq!(limited.hypotheses_tested, req.policy.max_hypotheses);
+    assert_eq!(limited.wcs, initial.wcs);
 }
 
 #[test]

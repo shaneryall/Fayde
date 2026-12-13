@@ -41,6 +41,7 @@ struct ImageAttempt {
     trail: Option<fayde_detect::FrameTrail>,
     saturation: Option<f64>,
     centers: Option<Vec<[f64; 2]>>,
+    guided: bool,
     built: Built,
     mode: FrameMode,
     wider_fwhm: Option<f64>,
@@ -414,12 +415,25 @@ impl ImageAttempt {
             trail: None,
             saturation: None,
             centers: None,
+            guided: true,
         }))
     }
 
     fn solve(&mut self, solver: &Solver, tested: u64) -> Result<Outcome, fayde_solve::SolveError> {
         let catalog = solver.catalog_for(&self.built);
         let req = &mut self.built.request;
+        if self.guided {
+            let (outcome, count) = fayde_solve::solve_auto_after_with_ranked_refit(
+                req,
+                &*catalog,
+                &solver.indexes,
+                tested,
+            )?;
+            if let Some(count) = count {
+                self.detection["fit_source_limit"] = json!(count);
+            }
+            return Ok(outcome);
+        }
         let Some(positions) = self.centers.take() else {
             return solve_auto_after(req, &*catalog, &solver.indexes, tested);
         };
@@ -501,6 +515,7 @@ impl ImageAttempt {
             }),
             saturation: detection.saturation,
             centers: detection.centers,
+            guided: false,
             built,
             mode: detection.mode,
             wider_fwhm: detection.wider_fwhm,

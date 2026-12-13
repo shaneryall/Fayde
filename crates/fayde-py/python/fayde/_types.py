@@ -333,6 +333,7 @@ class DetectReport(TypedDict, total=False):
     passes: int
     undefined_pixels: int
     masked_pixels: int
+    fit_source_limit: int
     seconds: float
     streaks: List[DetectedStreak]
     mode: Literal["points", "trails", "kernel", "refused"]

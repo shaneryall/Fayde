@@ -43,6 +43,8 @@ pub(crate) struct Hit {
 #[derive(Debug, Clone)]
 pub(crate) struct Assessment {
     pub log_odds: f64,
+    // Number of ranked sources through the first maximum of the cumulative score.
+    pub prefix_len: usize,
     pub hits: Vec<Hit>,
 }
 
@@ -79,6 +81,7 @@ pub(crate) fn assess_leave_one_out(
     let mut used = vec![false; refs.len()];
     let mut log_odds = 0.0;
     let mut best = f64::NEG_INFINITY;
+    let mut prefix_len = 0;
     let mut hits = Vec::new();
     let max_ref_sigma = refs.iter().map(|r| r.sigma_px).fold(0.0, f64::max);
     for (i, s) in sources.iter().enumerate() {
@@ -146,9 +149,13 @@ pub(crate) fn assess_leave_one_out(
             None if seed.contains(&i) => {}
             None => log_odds += s.distractor.max(1e-12).pln(),
         }
-        best = best.max(log_odds);
+        if log_odds > best {
+            best = log_odds;
+            prefix_len = i + 1;
+        }
     }
     Assessment {
+        prefix_len,
         log_odds: if sources.is_empty() { 0.0 } else { best },
         hits,
     }

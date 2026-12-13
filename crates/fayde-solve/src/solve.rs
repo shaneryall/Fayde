@@ -53,6 +53,8 @@ const SIP_CELL_MIN_SOURCES: usize = 6;
 const SIP_CELL_MIN_FRACTION: f64 = 0.25;
 const HELD_OUT_MARGIN: f64 = 1.05;
 const FINAL_FIT_MAX_ITERATIONS: usize = 20;
+const RANKED_REFIT_MIN_SOURCES: usize = 12;
+const RANKED_REFIT_MIN_RMS_PX: f64 = 2.;
 const TRUNCATED_SIGMA_FACTOR: f64 = 4.0;
 const SIMILARITY_TANGENT_PASSES: usize = 8;
 const PREVIOUS_RADII_PX: [f64; 4] = [24.0, 12.0, 6.0, 3.0];
@@ -89,8 +91,14 @@ struct CenterRefit<'a> {
     used: std::cell::Cell<bool>,
 }
 
+#[derive(Clone, Copy)]
+enum Refit<'a> {
+    Centers(&'a CenterRefit<'a>),
+    Ranked(&'a std::cell::Cell<Option<usize>>),
+}
+
 struct Ctx<'a> {
-    refit: Option<&'a CenterRefit<'a>>,
+    refit: Option<Refit<'a>>,
     req: &'a SolveRequest,
     catalog: &'a dyn Catalog,
     query: StarQuery,
@@ -502,10 +510,64 @@ impl<'a> Ctx<'a> {
             return None;
         }
         let mut solution = self.final_fit(set, distorted.unwrap_or(refined), seed_sources)?;
-        if let Some(refit) = self.refit {
-            self.try_centers(set, seed_sources, refit, &mut solution);
+        match self.refit {
+            Some(Refit::Ranked(used)) => {
+                let count = gated.prefix_len.max(RANKED_REFIT_MIN_SOURCES);
+                if let Some(candidate) =
+                    self.try_ranked(set, linear, seed_sources, count, &mut solution)
+                {
+                    used.set(Some(count));
+                    solution = candidate;
+                }
+            }
+            Some(Refit::Centers(refit)) => {
+                self.try_centers(set, seed_sources, refit, &mut solution)
+            }
+            None => {}
         }
         Some(Box::new(solution))
+    }
+
+    fn reserve_refit(&mut self, original: &mut Solution) -> bool {
+        // Only spend another trial if the original still passes with the larger trial count.
+        if self.out_of_budget()
+            || !passes(
+                original.log_odds,
+                self.tested + 1,
+                self.req.policy.accept_log_odds,
+            )
+        {
+            return false;
+        }
+        self.tested += 1;
+        original.hypotheses_tested = self.tested;
+        original.nfa = self.tested as f64 * (-original.log_odds).pexp();
+        true
+    }
+
+    fn try_ranked(
+        &mut self,
+        set: &RefSet,
+        linear: TanWcs,
+        seeds: &[usize],
+        count: usize,
+        original: &mut Solution,
+    ) -> Option<Solution> {
+        // The verification score can peak before faint detections start inflating
+        // the fitted scatter. Fit that prefix, but verify against every source.
+        let loo = original.loo_rms_px?;
+        if original.wcs.sip.is_some()
+            || original.rms_px <= RANKED_REFIT_MIN_RMS_PX
+            || count >= self.tests.len()
+            || !self.reserve_refit(original)
+        {
+            return None;
+        }
+        let candidate = self.final_fit_on(set, Wcs::from(linear), seeds, count)?;
+        (candidate.log_odds > original.log_odds
+            && candidate.rms_px < original.rms_px
+            && candidate.loo_rms_px? < loo)
+            .then_some(candidate)
     }
 
     fn try_centers(
@@ -515,26 +577,14 @@ impl<'a> Ctx<'a> {
         refit: &CenterRefit,
         original: &mut Solution,
     ) {
-        // Only spend another trial if the original still passes with the larger trial count.
-        if self.out_of_budget()
-            || !passes(
-                original.log_odds,
-                self.tested + 1,
-                self.req.policy.accept_log_odds,
-            )
-        {
-            return;
-        }
         // Truncated sources outside the image never entered the ranked list.
         if self.ranked.iter().any(|r| {
             let [x, y] = refit.positions[r.input];
             !(x > -0.5 && x < self.w - 0.5 && y > -0.5 && y < self.h - 0.5)
-        }) {
+        }) || !self.reserve_refit(original)
+        {
             return;
         }
-        self.tested += 1;
-        original.hypotheses_tested = self.tested;
-        original.nfa = self.tested as f64 * (-original.log_odds).pexp();
         // The search is over. Keep the same ranking, seed exclusions and catalog for both fits.
         for (r, test) in self.ranked.iter_mut().zip(&mut self.tests) {
             r.px = refit.positions[r.input];
@@ -551,13 +601,20 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    fn converge(&self, set: &RefSet, start: Wcs, seed_sources: &[usize]) -> Option<Converged> {
-        let fit = self.converge_with(set, start, seed_sources, false)?;
+    fn converge(
+        &self,
+        set: &RefSet,
+        start: Wcs,
+        seed_sources: &[usize],
+        count: usize,
+    ) -> Option<Converged> {
+        let fit = self.converge_with(set, start, seed_sources, false, count)?;
         let priors = &self.req.priors;
         if fit.wcs.sip.is_none() || (priors.scale.is_none() && priors.roll.is_none()) {
             return Some(fit);
         }
-        let Some(tan) = self.converge_with(set, Wcs::from(fit.wcs.tan), seed_sources, true) else {
+        let Some(tan) = self.converge_with(set, Wcs::from(fit.wcs.tan), seed_sources, true, count)
+        else {
             return Some(fit);
         };
         let area = self.w * self.h;
@@ -586,10 +643,11 @@ impl<'a> Ctx<'a> {
         start: Wcs,
         seed_sources: &[usize],
         free_linear: bool,
+        count: usize,
     ) -> Option<Converged> {
         let area = self.w * self.h;
         let tuned = start.sip.is_some();
-        let mut cap = if free_linear {
+        let mut cap = if free_linear || count < self.tests.len() {
             1
         } else {
             self.req.policy.max_sip_order
@@ -604,7 +662,7 @@ impl<'a> Ctx<'a> {
             let mut prior_inverse = None;
             for iteration in 0..FINAL_FIT_MAX_ITERATIONS {
                 let refs = self.refs(set, &wcs);
-                let a = assess(&self.tests, &refs, area, error_scale, seed_sources);
+                let a = assess(&self.tests[..count], &refs, area, error_scale, seed_sources);
                 let matched: Vec<(usize, usize)> = a
                     .hits
                     .iter()
@@ -693,6 +751,18 @@ impl<'a> Ctx<'a> {
                 seed_sources,
                 &leverage,
             );
+            if count < self.tests.len()
+                && assessment
+                    .hits
+                    .iter()
+                    .filter(|h| {
+                        h.source < count && !self.ranked[h.source].truncated && h.inlier_prob > 0.5
+                    })
+                    .count()
+                    < AFFINE_MIN_MATCHES
+            {
+                return None;
+            }
             let confident = assessment
                 .hits
                 .iter()
@@ -734,8 +804,18 @@ impl<'a> Ctx<'a> {
     }
 
     fn final_fit(&self, set: &RefSet, start: Wcs, seed_sources: &[usize]) -> Option<Solution> {
+        self.final_fit_on(set, start, seed_sources, self.tests.len())
+    }
+
+    fn final_fit_on(
+        &self,
+        set: &RefSet,
+        start: Wcs,
+        seed_sources: &[usize],
+        count: usize,
+    ) -> Option<Solution> {
         let accept = self.req.policy.accept_log_odds;
-        let best = self.converge(set, start, seed_sources);
+        let best = self.converge(set, start, seed_sources, count);
         let Converged {
             mut wcs,
             error_scale,
@@ -786,12 +866,17 @@ impl<'a> Ctx<'a> {
                 continue;
             };
             let w_fit = h.inlier_prob / h.sigma.ppowi(2) * error_scale.ppowi(2);
-            let lev = fit::leverage(
-                &covariance,
-                prior_inverse.as_deref(),
-                w_fit,
-                PixelPos::new(r.px[0], r.px[1]),
-            );
+            // A match outside the fitted prefix has no leverage on its own prediction.
+            let lev = if h.source >= count {
+                0.0
+            } else {
+                fit::leverage(
+                    &covariance,
+                    prior_inverse.as_deref(),
+                    w_fit,
+                    PixelPos::new(r.px[0], r.px[1]),
+                )
+            };
             if lev < 0.999 {
                 let res2 = (r.px[0] - px.x).ppowi(2) + (r.px[1] - px.y).ppowi(2);
                 loo.push(res2 / (1.0 - lev).ppowi(2));
@@ -1420,8 +1505,34 @@ pub fn solve_auto_after_with_centers(
         positions,
         used: std::cell::Cell::new(false),
     };
-    let outcome = search_after(req, catalog, indexes, already_tested, Some(&refit))?;
+    let outcome = search_after(
+        req,
+        catalog,
+        indexes,
+        already_tested,
+        Some(Refit::Centers(&refit)),
+    )?;
     Ok((outcome, refit.used.get()))
+}
+
+/// After a linear solution passes verification, try fitting the strongest sources if
+/// the RMS exceeds 2 pixels. Both fits use the full list for verification. Returns
+/// the number of leading sources considered for fitting if the second fit wins.
+pub fn solve_auto_after_with_ranked_refit(
+    req: &SolveRequest,
+    catalog: &dyn Catalog,
+    indexes: &[Index],
+    already_tested: u64,
+) -> Result<(Outcome, Option<usize>), SolveError> {
+    let used = std::cell::Cell::new(None);
+    let outcome = search_after(
+        req,
+        catalog,
+        indexes,
+        already_tested,
+        Some(Refit::Ranked(&used)),
+    )?;
+    Ok((outcome, used.get()))
 }
 
 fn search_after(
@@ -1429,7 +1540,7 @@ fn search_after(
     catalog: &dyn Catalog,
     indexes: &[Index],
     already_tested: u64,
-    refit: Option<&CenterRefit>,
+    refit: Option<Refit<'_>>,
 ) -> Result<Outcome, SolveError> {
     let started = Instant::now();
     let first = solve_auto_once(req, catalog, indexes, already_tested, refit)?;
@@ -1517,7 +1628,7 @@ fn solve_auto_once(
     catalog: &dyn Catalog,
     indexes: &[Index],
     already_tested: u64,
-    refit: Option<&CenterRefit>,
+    refit: Option<Refit<'_>>,
 ) -> Result<Outcome, SolveError> {
     let mut ctx = new_ctx(req, catalog, &req.priors, req.previous.as_ref())?;
     ctx.refit = refit;
