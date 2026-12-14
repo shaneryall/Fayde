@@ -12,6 +12,7 @@ keywords.workspace = true
 categories.workspace = true
 readme = "README.md"
 publish = false
+exclude = ["scripts/", "docs/"]
 
 [lib]
 name = "_native"

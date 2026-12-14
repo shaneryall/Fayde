@@ -51,7 +51,7 @@ jobs:
       - name: Crates package
         run: |
           cargo package --workspace --exclude fayde-py --locked
-          sh scripts/test_packaged_wcs.sh
+          sh scripts/test_packaged_fixtures.sh
 
   msrv:
     runs-on: ubuntu-latest

@@ -44,3 +44,7 @@ test = ["pytest", "numpy", "jsonschema"]
 python-source = "python"
 module-name = "fayde._native"
 features = ["extension-module"]
+include = [
+    { path = "scripts/benchmark_images.py", format = "sdist" },
+    { path = "docs/reference/solve-v1.schema.json", format = "sdist" },
+]

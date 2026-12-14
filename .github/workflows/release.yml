@@ -180,7 +180,10 @@ jobs:
           .venv-ci/bin/python -m pip install -q --require-hashes -r scripts/ci/build.txt
           .venv-ci/bin/python -m pip install -q --no-build-isolation --no-deps dist/fayde-*.tar.gz
           .venv-ci/bin/python -c "import fayde; print(fayde.__version__); assert fayde.__version__ == '${GITHUB_REF_NAME#v}'"
-          .venv-ci/bin/python -m pytest -q crates/fayde-py/tests
+          py="$PWD/.venv-ci/bin/python"
+          tar -xzf dist/fayde-*.tar.gz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/fayde-${GITHUB_REF_NAME#v}"
+          "$py" -m pytest -q crates/fayde-py/tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sdist

@@ -146,8 +146,8 @@ It also checks the 95th percentile of elapsed time and the median RMS and along-
 on frames with both measurements. By default, `--max-slowdown` allows a 25% time increase
 and `--max-error-increase` allows each median residual to increase by 0.1 pixel.
 
-Astropy generates the synthetic FITS fixtures in `tests/fixtures/fits/` and the TAN vectors
-in `crates/fayde-wcs/tests/fixtures/`. The vector fixture ships with the WCS crate.
+Astropy generates the synthetic FITS files in `crates/fayde-fits/tests/fixtures/fits/`
+and the TAN vectors in `crates/fayde-wcs/tests/fixtures/`. Each crate ships its own fixtures.
 
 Some tests compare Fayde with the real catalog. These tests use `#[ignore]` because the catalog
 isn't in the repository. To include them, follow these steps:

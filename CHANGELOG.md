@@ -7,6 +7,8 @@ because the index files and their hashes date from 0.1.0.
 
 ## Unreleased
 
+- The Python source distribution includes the benchmark script and solve report schema
+  used by its tests. The `fayde-fits` crate includes its synthetic FITS files.
 - Each CLI archive includes a CycloneDX inventory of the binary's Rust dependencies in
   `fayde.cdx.json`.
 - Validate JSON reports from `fayde solve` against `docs/reference/solve-v1.schema.json`.
