@@ -1,0 +1,1867 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Verified astrometric plate solving for FITS images.">
+      
+      
+        <meta name="author" content="Shane Ryall">
+      
+      
+        <link rel="canonical" href="https://shaneryall.github.io/Fayde/0.8/index-set/">
+      
+      
+        <link rel="prev" href="../python/">
+      
+      
+        <link rel="next" href="../troubleshoot/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Build pattern indexes - Fayde</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#build-pattern-indexes" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Fayde" class="md-header__button md-logo" aria-label="Fayde" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Fayde
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Build pattern indexes
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/shaneryall/Fayde" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    shaneryall/Fayde
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Fayde" class="md-nav__button md-logo" aria-label="Fayde" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Fayde
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/shaneryall/Fayde" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    shaneryall/Fayde
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/solve-a-star-field/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Solve a star field with Fayde
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How-to guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How-to guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install Fayde
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Download data for solving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../catalog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choose and connect a star catalog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use the command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use Fayde from Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build pattern indexes
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build pattern indexes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#build-the-recommended-all-sky-tier-set" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build the recommended all-sky tier set
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#build-an-index-for-wide-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build an index for wide fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#convert-an-index-to-format-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Convert an index to format 3
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#plan-for-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan for memory
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-a-content-hash" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check a content hash
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#index-build-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Index build options
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshoot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshoot a solve
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command-line reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../report-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Report and profile fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source list format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fcat/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Catalog file format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../versioning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Versioning
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Algorithm sources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explanation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Explanation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/plate-solver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plate solver design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/detection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Star detection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/streak-detection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trail and streak detection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../research/literature-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Literature review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#build-the-recommended-all-sky-tier-set" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build the recommended all-sky tier set
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#build-an-index-for-wide-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build an index for wide fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#convert-an-index-to-format-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Convert an index to format 3
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#plan-for-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan for memory
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-a-content-hash" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check a content hash
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#index-build-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Index build options
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="build-pattern-indexes">Build pattern indexes<a class="headerlink" href="#build-pattern-indexes" title="Permanent link">&para;</a></h1>
+<p>A pattern index lets Fayde solve a frame when the pointing or pixel scale is uncertain or
+unknown. If you know the pointing and have a precise pixel scale from a frame header or
+instrument profile, you need only the catalog.</p>
+<p><code>fayde data download</code> fetches a tier set already built from Gaia DR3, for square images 0.5° to
+4° wide, so you don't need to build one for those images. For more information, see
+<a href="../data/">Download data for solving</a>. Build indexes yourself for another catalog, such as UCAC4
+or Tycho-2, or for other image sizes.</p>
+<p>An index works only with a catalog of the same name and data release as the one it was built
+from, such as Gaia DR3 at any magnitude limit, or the same UCAC4. If you switch catalogs, for
+example from UCAC4 to Tycho-2, build new indexes. A catalog imported without <code>--release</code> pairs
+only with the indexes built from that file. If you build directly from a text table, Fayde
+checks the file name without its extension and a fingerprint of the text.</p>
+<p>When upgrading from 0.7, rebuild indexes made directly from text tables or from <code>.fcat</code>
+files with a named release. For a tier set, use a fresh output folder. Converting an index
+preserves the old catalog identifier, so conversion alone can't fix an identity mismatch.</p>
+<p>An index finds patterns best in images whose diagonal is about 1 to 2 times the field of view
+that it was built for. To cover a range of image sizes, build a tier set: one index, or tier, for
+each field of view in the range that is a whole power of √2 degrees, such as 0.707°, 1°, 1.414°,
+and 2°. The tiers are files in one folder, with a manifest named <code>index-set.json</code>. To solve with
+a tier set, pass the folder to <code>fayde solve</code> with <code>--index</code>. To use several indexes or tier sets,
+add <code>--index</code> once for each.</p>
+<p>When the pixel scale is known, Fayde first searches the index whose field of view is closest in
+ratio to the image diagonal divided by √2. Without a scale, it looks up each pattern of the image
+in every index, widest first, before it tries the next pattern.</p>
+<p><a id="build-the-recommended-indexes-for-fields-of-about-1"></a>
+<a id="build-the-recommended-all-sky-indexes"></a></p>
+<h2 id="build-the-recommended-all-sky-tier-set">Build the recommended all-sky tier set<a class="headerlink" href="#build-the-recommended-all-sky-tier-set" title="Permanent link">&para;</a></h2>
+<p>The recommended tier set covers the whole sky at epoch 2025.0 for images whose diagonal is 0.71°
+to 5.7°, such as square images from 0.5° to 4° wide. It holds five tiers, from 0.707° to
+2.828°, and takes 3.2 GB. You need the full UCAC4 catalog with all 900 zone files. Allow 4 GB
+of free memory and 4 GB of free disk space.</p>
+<p>To build the set in a folder named <code>allsky</code>, run:</p>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>index<span class="w"> </span>build<span class="w"> </span>--catalog<span class="w"> </span>UCAC4_DIR<span class="w"> </span>--fov<span class="w"> </span><span class="m">0</span>.7:3<span class="w"> </span>--stars-per-fov<span class="w"> </span><span class="m">23</span>.7<span class="w"> </span>--pattern-stars-per-fov<span class="w"> </span><span class="m">23</span>.7<span class="w"> </span>--mag-limit<span class="w"> </span><span class="m">15</span>.5<span class="w"> </span>--epoch<span class="w"> </span><span class="m">2025</span><span class="w"> </span>-o<span class="w"> </span>allsky
+</code></pre></div>
+<p>Replace <code>UCAC4_DIR</code> with the path to the UCAC4 directory, which contains <code>u4b</code>.</p>
+<p><code>--fov 0.7:3</code> selects the tiers whose field of view lies from 0.7° to 3°. No pattern in a tier
+has an edge shorter than 4% of the tier's field of view. The build writes each tier in format 3:
+it sorts batches of patterns in memory, writes each sorted batch (a run) beside the tier's file,
+and merges the runs into the file. It then removes the runs and adds the tier to the manifest.
+If the build stops, run the same command again. Fayde keeps tiers built from the same catalog
+with the same options. For a text table, an <code>.fcat</code> file, or a tile set, Fayde also checks the
+source fingerprint and reference epoch. If an older manifest lacks the fingerprint, Fayde
+rebuilds those tiers.</p>
+<p>The table shows the results on a 32-core x86_64 Linux computer with 128 GB of memory. Peak
+memory use was 3.4 GB. While it builds the 0.707° tier, the folder also holds 1.8 GB of sorted
+runs beside the tier's file.</p>
+<table>
+<thead>
+<tr>
+<th>Tier</th>
+<th style="text-align: right;">Stars</th>
+<th style="text-align: right;">Patterns</th>
+<th style="text-align: right;">File size</th>
+<th style="text-align: right;">Build time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tier-0.707.fidx</code></td>
+<td style="text-align: right;">6,100,907</td>
+<td style="text-align: right;">52,525,100</td>
+<td style="text-align: right;">1.68 GB</td>
+<td style="text-align: right;">1 min 25 s</td>
+</tr>
+<tr>
+<td><code>tier-1.000.fidx</code></td>
+<td style="text-align: right;">1,572,824</td>
+<td style="text-align: right;">26,262,650</td>
+<td style="text-align: right;">785 MB</td>
+<td style="text-align: right;">40 s</td>
+</tr>
+<tr>
+<td><code>tier-1.414.fidx</code></td>
+<td style="text-align: right;">1,572,824</td>
+<td style="text-align: right;">13,131,400</td>
+<td style="text-align: right;">430 MB</td>
+<td style="text-align: right;">30 s</td>
+</tr>
+<tr>
+<td><code>tier-2.000.fidx</code></td>
+<td style="text-align: right;">393,216</td>
+<td style="text-align: right;">6,565,800</td>
+<td style="text-align: right;">204 MB</td>
+<td style="text-align: right;">20 s</td>
+</tr>
+<tr>
+<td><code>tier-2.828.fidx</code></td>
+<td style="text-align: right;">393,216</td>
+<td style="text-align: right;">3,283,000</td>
+<td style="text-align: right;">114 MB</td>
+<td style="text-align: right;">17 s</td>
+</tr>
+<tr>
+<td>All five</td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;">101,767,950</td>
+<td style="text-align: right;">3.21 GB</td>
+<td style="text-align: right;">3 min 12 s</td>
+</tr>
+</tbody>
+</table>
+<p>For narrower images, lower the first <code>--fov</code> value, for example to <code>--fov 0.5:3</code>. Each tier
+takes about twice the disk space of the next wider tier.</p>
+<p>In a test of 171 real frames wider than 1° from public archives, with no pointing or scale,
+Fayde solved 161 with the recommended set. If you build the same tiers with <code>--oversampling 100</code>,
+they take 27.7 GB, and Fayde solved 166. If you keep the default oversampling and build with
+<code>--patterns-per-field 25</code>, they take 1.8 GB, and Fayde solved 157. In each run, one more answer
+differs from the reference solution by 49 arcseconds, on a frame whose reference solution itself
+fits poorly.</p>
+<h2 id="build-an-index-for-wide-fields">Build an index for wide fields<a class="headerlink" href="#build-an-index-for-wide-fields" title="Permanent link">&para;</a></h2>
+<p>Tycho-2 suits images wider than about 1.5°, such as those from a camera lens. To build an index
+for 12° fields from the <code>Tycho2</code> directory with the default pattern settings, run:</p>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>index<span class="w"> </span>build<span class="w"> </span>--catalog<span class="w"> </span>Tycho2<span class="w"> </span>--fov<span class="w"> </span><span class="m">12</span><span class="w"> </span>-o<span class="w"> </span>tycho2-12.fidx
+</code></pre></div>
+<p>For other images, set <code>--fov</code> to their width in degrees. <code>--catalog</code> also takes an imported
+Tycho-2 <code>.fcat</code> file. To download or import Tycho-2, see
+<a href="../catalog/#tycho-2">Choose and connect a star catalog</a>.</p>
+<p>On an Apple M4 Max computer, this build took 2.7 s and 0.32 GB of memory, and wrote a 7.5 MB
+file with 6,144 stars and 181,948 patterns. With that index, Fayde solved all 30 simulated
+12.8° × 12.8° frames, at 30 arcseconds per pixel, with no pointing or scale and after at most
+6 hypotheses. It found no solution in 30 frames of random stars. To run the same test, which
+alternates frames simulated from the catalog with frames of random stars:</p>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>bench<span class="w"> </span>--catalog<span class="w"> </span>Tycho2<span class="w"> </span>--index<span class="w"> </span>tycho2-12.fidx<span class="w"> </span>--frames<span class="w"> </span><span class="m">60</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">7</span><span class="w"> </span>--size<span class="w"> </span><span class="m">1536</span><span class="w"> </span>--scale<span class="w"> </span><span class="m">30</span>
+</code></pre></div>
+<p>In the report, <code>solved_correct</code> counts the simulated frames solved at their true position, and
+<code>random_solved</code> counts the frames of random stars that Fayde solved.</p>
+<h2 id="convert-an-index-to-format-3">Convert an index to format 3<a class="headerlink" href="#convert-an-index-to-format-3" title="Permanent link">&para;</a></h2>
+<p>You can keep using a format 2 index if its catalog identifier still matches. For a
+smaller file and faster lookups, convert it to format 3. Format 3 sorts patterns by shape and
+preserves the stars, patterns, and lookup results. The all-sky indexes <code>allsky-1.0.fidx</code> and
+<code>allsky-1.3.fidx</code> take about 40% as much disk space in format 3. To build an index for a
+version of Fayde that can only read the older format, build it with one <code>--fov</code> value and
+<code>--format 2</code>. A tier set is always format 3.</p>
+<p>To convert <code>allsky-1.0.fidx</code>, write the format 3 index to a separate file:</p>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>index<span class="w"> </span>convert<span class="w"> </span>allsky-1.0.fidx<span class="w"> </span>-o<span class="w"> </span>allsky-1.0-format3.fidx
+</code></pre></div>
+<p>Conversion leaves the input file intact. It sorts about 33.5 million patterns at a time, a run
+of about 1.3 GB of entries in memory, and writes each sorted run beside the output. Converting
+<code>allsky-1.0.fidx</code> took 1.45 GB of memory of its own. Fayde also maps the input, so the
+operating system caches as much of it as free memory allows.</p>
+<p>For <code>allsky-1.0.fidx</code>, allow 17 GB of free space on the output disk. The
+9.1 GB of run files stay beside the 7.09 GB output until the merge finishes. Fayde
+then removes the run directory.</p>
+<p>The table shows conversion and lookup times on the 20-core 64-bit Arm Linux computer described in
+<a href="#plan-for-memory">Plan for memory</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Index</th>
+<th style="text-align: right;">Format 2 file</th>
+<th style="text-align: right;">Format 3 file</th>
+<th style="text-align: right;">Conversion time</th>
+<th style="text-align: right;">Lookup, format 2</th>
+<th style="text-align: right;">Lookup, format 3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>allsky-1.0.fidx</code></td>
+<td style="text-align: right;">17.2 GB</td>
+<td style="text-align: right;">7.09 GB</td>
+<td style="text-align: right;">2 min 22 s</td>
+<td style="text-align: right;">17.9 ms</td>
+<td style="text-align: right;">3.0 ms</td>
+</tr>
+<tr>
+<td><code>allsky-1.3.fidx</code></td>
+<td style="text-align: right;">10.2 GB</td>
+<td style="text-align: right;">4.23 GB</td>
+<td style="text-align: right;">1 min 19 s</td>
+<td style="text-align: right;">10.6 ms</td>
+<td style="text-align: right;">1.8 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Each lookup time is the mean of 3,000 pattern lookups from 146 source lists of real frames. The
+benchmark used one core and no pixel scale. The first run read both files into the file cache.
+The table shows the second run. Both formats returned identical matches for 54,936 lookups from
+the same source lists.</p>
+<p>When the solver searches around a pointing prior, each lookup covers the pointing radius plus the
+index's field of view, which is as far from the pointing as a star of any match the solver accepts
+can lie. A format 3 lookup tests only the patterns whose first star lies in a sky cell that can
+reach that radius, found by a binary search on the cell order within each shape key. A format 2
+lookup tests its usual candidates. Both keep the patterns whose four stars lie within the radius,
+so they return the same matches.</p>
+<p>In a separate timing run of 3,000 format 3 lookups, a radius of 2 degrees around each frame's
+header pointing reduced the mean time per lookup from 2.7 ms to 0.084 ms in <code>allsky-1.0.fidx</code>
+and from 1.9 ms to 0.075 ms in <code>allsky-1.3.fidx</code>. For all 54,936 lookups,
+filtering the unrestricted matches to the region gave the same results as a lookup with that
+region.</p>
+<h2 id="plan-for-memory">Plan for memory<a class="headerlink" href="#plan-for-memory" title="Permanent link">&para;</a></h2>
+<p>Fayde maps the index file into memory. For format 3, opening reads the metadata and a few small
+fields that locate the file's parts; the star records, the k-d tree and the patterns stay in the
+mapped file. For format 2, opening also reads the star table into memory, and Fayde builds the
+k-d tree on first use. During a solve, Fayde reads the parts of the mapped file that it needs,
+and the operating system keeps those parts in its file cache, where every process that opens the
+same file shares them.</p>
+<p>The table shows how long <code>fayde index info</code> took to open each index and how much memory it used
+on a 20-core 64-bit Arm Linux computer with 128 GB of memory. The file cache contained no pages
+from the index when the command started.</p>
+<table>
+<thead>
+<tr>
+<th>Index</th>
+<th style="text-align: right;">Format</th>
+<th style="text-align: right;">Open time</th>
+<th style="text-align: right;">Memory after opening</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>allsky-1.0.fidx</code></td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0.01 s</td>
+<td style="text-align: right;">3 MB</td>
+</tr>
+<tr>
+<td><code>allsky-1.3.fidx</code></td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0.02 s</td>
+<td style="text-align: right;">3 MB</td>
+</tr>
+<tr>
+<td><code>allsky-1.0.fidx</code></td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0.17 s</td>
+<td style="text-align: right;">66 MB</td>
+</tr>
+<tr>
+<td><code>allsky-1.3.fidx</code></td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0.18 s</td>
+<td style="text-align: right;">66 MB</td>
+</tr>
+</tbody>
+</table>
+<p>On the 32-core x86_64 computer, opening the recommended tier set took 0.01 s and
+4.5 MB of memory. When you open a set, Fayde checks each tier's file length, field of view,
+and stored content hash against the manifest.</p>
+<p>The file cache grows as solves read the table. In the first minute of a run of real frames with
+pointing from the frame header and both format 2 indexes, the process read 14.1 GB of the
+27.4 GB in the two files. Two such runs at the same time shared those pages, and each process
+held 0.25 GB of memory of its own.</p>
+<p>A solve without a pixel scale looks up patterns in every tier of a set. For the fastest solves,
+leave enough free memory to cache every index that you use: 3.2 GB for the recommended tier
+set. If memory is short, the operating system drops cached pages, and a later lookup that needs
+them reads them from disk again.</p>
+<p>To replace an index that a running process uses, write the new file under another name and
+rename it over the old one, as <code>fayde index build -o</code> does. If another program truncates the
+file in place, for example <code>cp</code> over it, a running process that reads the lost part stops with
+a bus error.</p>
+<h2 id="check-a-content-hash">Check a content hash<a class="headerlink" href="#check-a-content-hash" title="Permanent link">&para;</a></h2>
+<p>Each index has a content hash, a 64-bit checksum that covers its stars, patterns, and build
+options. Fayde uses the hash to identify the index that produced a solution. The hash isn't a
+cryptographic signature. Fayde records each index's hash in the
+<code>identity.indexes[].content_hash</code> field of the solve report, and a tier set's manifest lists the
+hash of each tier.</p>
+<p>Opening an index doesn't compute the hash, because that reads the whole file. To check that the
+files aren't damaged and compare them with the expected hashes, follow these steps:</p>
+<ol>
+<li>Read every tier of the set and check its hash:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>fayde<span class="w"> </span>index<span class="w"> </span>info<span class="w"> </span>allsky<span class="w"> </span>--verify
+</code></pre></div>
+<p>On the 32-core x86_64 computer, checking the recommended set took 6 s. If a file is
+   damaged, the command prints an error. Otherwise the output includes <code>"verified": true</code>.</p>
+<ol>
+<li>Check that the output lists the five tiers in the following table, each with the same
+   <code>content_hash</code>.</li>
+</ol>
+<p>An index's bytes and hash don't depend on the platform or build profile. Fayde computes
+elementary functions with <code>fayde_core::Portable</code>, not the platform's math library. Building the
+recommended set with the command on this page produces these hashes:</p>
+<table>
+<thead>
+<tr>
+<th>Tier</th>
+<th><code>content_hash</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tier-0.707.fidx</code></td>
+<td><code>7d1eef539752f764</code></td>
+</tr>
+<tr>
+<td><code>tier-1.000.fidx</code></td>
+<td><code>cd6815fb5ab6cc5b</code></td>
+</tr>
+<tr>
+<td><code>tier-1.414.fidx</code></td>
+<td><code>f82d24f02123ad7a</code></td>
+</tr>
+<tr>
+<td><code>tier-2.000.fidx</code></td>
+<td><code>b3dd83a69cde1b12</code></td>
+</tr>
+<tr>
+<td><code>tier-2.828.fidx</code></td>
+<td><code>189dd0772527fd26</code></td>
+</tr>
+</tbody>
+</table>
+<p>To check a single index, give its file to <code>fayde index info --verify</code>. On the Arm computer,
+checking <code>allsky-1.0.fidx</code> took 19 s in format 3 and 43 s in format 2. Checking
+<code>allsky-1.3.fidx</code> took 11 s in format 3 and 26 s in format 2. The format 2 indexes from
+version 0.1.0 have these hashes, and converting them with <code>fayde index convert</code> gives the
+format 3 hashes:</p>
+<table>
+<thead>
+<tr>
+<th>Index</th>
+<th><code>content_hash</code>, format 2</th>
+<th><code>content_hash</code>, format 3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>allsky-1.0.fidx</code></td>
+<td><code>1ddf14fa50ad59dd</code></td>
+<td><code>7d108dc8019d7456</code></td>
+</tr>
+<tr>
+<td><code>allsky-1.3.fidx</code></td>
+<td><code>4ad74722223054e1</code></td>
+<td><code>3edd0db38254c3c1</code></td>
+</tr>
+</tbody>
+</table>
+<p>If a release changes the bytes, the release notes describe the change and this page lists the
+corresponding hashes.</p>
+<p>Continuous integration skips the recommended all-sky builds because of their memory and time
+requirements.</p>
+<h2 id="index-build-options">Index build options<a class="headerlink" href="#index-build-options" title="Permanent link">&para;</a></h2>
+<p>To list every option and its default value, run <code>fayde index build --help</code>. The table describes
+the pattern options used on this page, and <code>--region</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--fov</code></td>
+<td>The field of view that the index is built for, in degrees. <code>--fov LO:HI</code> builds a tier set with the tiers from <code>LO</code> to <code>HI</code> degrees</td>
+</tr>
+<tr>
+<td><code>-o</code></td>
+<td>The index file to write, or for a tier set, its folder</td>
+</tr>
+<tr>
+<td><code>--stars-per-fov</code></td>
+<td>The number of stars kept per field of view, selected uniformly over HEALPix cells</td>
+</tr>
+<tr>
+<td><code>--pattern-stars-per-fov</code></td>
+<td>The number of those stars, taken brightest first, that form patterns</td>
+</tr>
+<tr>
+<td><code>--mag-limit</code></td>
+<td>The faintest magnitude considered</td>
+</tr>
+<tr>
+<td><code>--epoch</code></td>
+<td>The epoch that the star positions are propagated to, as a Julian year</td>
+</tr>
+<tr>
+<td><code>--oversampling</code></td>
+<td>The mean number of lattice fields that cover each point of the sky</td>
+</tr>
+<tr>
+<td><code>--patterns-per-field</code></td>
+<td>The largest number of patterns formed in each lattice field</td>
+</tr>
+<tr>
+<td><code>--region RA,DEC,RADIUS</code></td>
+<td>Builds a regional index instead of an all-sky index, with <code>RA</code>, <code>DEC</code>, and <code>RADIUS</code> in degrees. Use a regional build to test a small area</td>
+</tr>
+</tbody>
+</table>
+<p>For more information about the algorithms, see <a href="../references/">References</a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  <script data-mkdocs-jupyter-mathjax="{&quot;url&quot;: &quot;https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-mml-chtml.js&quot;, &quot;version&quot;: 4}">
+/* Shared by full pages and Material's instant navigation. */
+(() => {
+  const config = JSON.parse(document.currentScript.dataset.mkdocsJupyterMathjax);
+  if (window.mkdocsJupyterMathJax) return;
+
+  let loading;
+  let queue = Promise.resolve();
+  let previous = [];
+
+  const ready = async () => {
+    if (!loading) {
+      loading = (async () => {
+        let math = window.MathJax;
+        if (!math?.typesetPromise) {
+          const url = new URL(config.url, document.baseURI).href;
+          const existing = Array.from(document.scripts).find(script =>
+            script.src && (script.src === url || script.id === 'MathJax-script' ||
+              (/mathjax/i.test(script.src) &&
+               /\/(?:MathJax|latest|(?:tex|mml)(?:-mml)?-(?:chtml|svg))\.js(?:[?#]|$)/i.test(script.src))));
+          if (existing) {
+            if (!math?.startup?.promise) {
+              await new Promise((resolve, reject) => {
+                existing.addEventListener('load', resolve, { once: true });
+                existing.addEventListener('error', reject, { once: true });
+              });
+            }
+          } else {
+            // Keep site macros, delimiters and startup hooks when supplied.
+            const options = math || {};
+            window.MathJax = {
+              ...options,
+              loader: {
+                ...options.loader,
+                load: Array.from(new Set(['ui/safe', ...(options.loader?.load || [])]))
+              },
+              startup: { typeset: false, ...options.startup },
+              tex: {
+                tags: 'ams',
+                useLabelIds: true,
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true,
+                processEnvironments: true,
+                ...options.tex
+              }
+            };
+            await new Promise((resolve, reject) => {
+              const script = document.createElement('script');
+              script.src = config.url;
+              script.id = 'MathJax-script';
+              script.async = true;
+              script.onload = resolve;
+              script.onerror = reject;
+              document.head.appendChild(script);
+            });
+          }
+        }
+        math = window.MathJax;
+        await math.startup.promise;
+        return math;
+      })();
+    }
+    const math = await loading;
+    // A site owner can extend the v3 queue again on each navigation.
+    await math.startup.promise;
+    return math;
+  };
+
+  const unrendered = node => {
+    if (node.matches('mjx-container')) return [];
+    if (!node.querySelector('mjx-container')) return [node];
+    // In v3, scanning generated assistive MathML again produces nested output.
+    return Array.from(node.children).flatMap(unrendered);
+  };
+
+  const refresh = () => {
+    // A separate chain also serializes v3, without changing v4's startup promise.
+    queue = queue.then(async () => {
+      const notebooks = Array.from(document.querySelectorAll('.jupyter-wrapper'));
+      if (!notebooks.length && !previous.length) return;
+      if (notebooks.length === previous.length &&
+          notebooks.every((node, index) => node === previous[index])) return;
+      const math = await ready();
+      if (previous.length) {
+        math.typesetClear(previous);
+        math.texReset();
+      }
+      previous = notebooks.filter(node => node.isConnected);
+      const pending = previous.flatMap(unrendered);
+      if (pending.length) await math.typesetPromise(pending);
+    }).catch(error => console.error('mkdocs-jupyter: MathJax rendering failed', error));
+    return queue;
+  };
+
+  window.mkdocsJupyterMathJax = { refresh };
+  const start = () => {
+    if (typeof document$ !== 'undefined') document$.subscribe(refresh);
+    else refresh();
+  };
+  // Theme bundles and user-provided MathJax scripts can follow notebook content.
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else start();
+})();
+
+</script>
+</body>
+</html>
