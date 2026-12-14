@@ -5,146 +5,83 @@ Versioning rules: `docs/versioning.md`.
 Versions up to 0.2.1 were development versions and were not published; their notes are kept
 because the index files and their hashes date from 0.1.0.
 
-## Unreleased
+## 0.8.0 (2026-12-13)
 
-- The Python source distribution includes the benchmark script and solve report schema
-  used by its tests. The `fayde-fits` crate includes its synthetic FITS files.
+### Added
+
 - Each CLI archive includes a CycloneDX inventory of the binary's Rust dependencies in
   `fayde.cdx.json`.
 - Validate JSON reports from `fayde solve` against `docs/reference/solve-v1.schema.json`.
-- `solve` and `refit` protect catalog and pattern index files inside input folders when
-  writing or removing a WCS file. Charge-transfer calibration also protects the input catalog.
-- When an image retry searches but finds no solution, the report gives the reason from the
-  last search. The Python report types include the measurements from the original image and
-  the fields for guided searches.
-- Guided trail searches can refit a solution when weak detections raise the position error.
-  The report adds `detection.fit_source_limit` when the second fit wins. Rust users can call
+- `fayde data download` installs a star catalog and its pattern indexes. Use `fayde data` to
+  inspect the data folder and `fayde data pack` to prepare files for a mirror. In Python,
+  `fayde.data_dir()` gives the folder.
+- `fayde catalog split` divides an `.fcat` catalog into bands of declination. To download only
+  the deeper Gaia DR3 bands around a target, use
+  `fayde data download gaia-dr3-g17 --around RA,DEC,RADIUS` with angles in degrees.
+  For example, `fayde data download gaia-dr3-g17 --around 0,-88,0.2 --verify`
+  downloads and checks the band containing the field at RA 0°, Dec −88°.
+- `fayde index build --fov LO:HI` builds a set of pattern indexes for a range of image sizes.
+  Pass the folder to `--index` or Python's `Solver(indexes=[folder])`. For Rust users, see
+  `fayde_index::set`.
+- With a pointing, Fayde can build patterns from nearby catalog stars for field sizes that
+  the loaded indexes don't cover. For narrow fields it can use a deeper catalog of the same
+  release and fall back to the main catalog outside the downloaded bands.
+- After a failed image search, Fayde can retry with a wider filter or limit isolated bright
+  hits along parallel trails. The report records `retried_with_wider_filter` and
+  `retried_after_clipping` when those searches run.
+- For faint trails, supply `--trail-length` in pixels and `--trail-angle` in degrees from +x
+  toward +y, or `trail_length` and `trail_angle` in Python. The solver can sum light along
+  that path and retry with bright hits masked. See `retried_with_trail_prior` and
+  `retried_with_masked_trails`.
+- After clipping, Fayde can refine centers using both ends of a trail and estimate lengths and
+  fluxes on the original pixels. See `detection.recentered_trails`, `detection.original_trail`
+  and `pairs[].original_trail` in the report.
+- Guided searches can fit the strongest detections and verify the result against the full list.
+  The report gives `detection.fit_source_limit` when that fit wins. Rust users can call
   `fayde_solve::solve_auto_after_with_ranked_refit`.
-- For faint trails, give `fayde solve --image` or Python's `Solver.solve_image` the expected
-  trail length and angle. If earlier searches fail, Fayde can sum light along that path and
-  retry, even when clipping leaves most pixels at the same value. The report adds
-  `retried_with_trail_prior`. Rust users can call `fayde_detect::guided_trails`.
-- When bright hits obscure faint trails, Fayde can mask the hits and search again along the
-  supplied trail. The report adds `retried_with_masked_trails`. Rust users can select
-  `GuidedFilter::Mask` with `fayde_detect::filter_guided_trails`.
-- Image solves can stop during a retry's trail detection when the search deadline expires.
-  The report names the interrupted stage. Rust users can set a deadline with
-  `fayde_detect::detect_until`.
-- After clipping, image solves estimate trail lengths and fluxes from the original image
-  for suitable matches. See `pairs[].original_trail` and `detection.original_trail`. Rust users
-  can call `FrameTrail::original_photometry`.
-- After solving a filtered image, Fayde can refine long trail centers from both ends in the
-  original image. The report counts the shifts in `detection.recentered_trails`. For Rust
-  users, see `Detection::recenter_clipped_trails` and `solve_auto_after_with_centers`.
-- When many bright spots hide the direction of star trails, `fayde solve --image` and Python's
-  `Solver.solve_image` can retry on a filtered copy. The report adds `retried_after_clipping`.
-  Rust users can apply the filter with `fayde_detect::suppress_trail_clutter`.
-- When short trails or sharp spots interfere with star detection, `fayde solve --image` and
-  Python's `Solver.solve_image` can retry with a wider filter after a failed search. The retry
-  uses the remaining time and hypothesis budget. The report adds `retried_with_wider_filter`.
-- Breaking change. Rebuild indexes made directly from text tables. Fayde now checks the table
-  contents as well as the file name to avoid using an index from a different table.
-- The table reader keeps columns aligned when a quoted field contains a separator or a line
-  break, or when the first field in a tab-separated row is empty. Import affected tables again
-  and rebuild their indexes.
-- `fayde index build` refuses to overwrite catalog files. When you resume a tier build, it
-  checks the catalog fingerprint and reference epoch if available. Fayde rejects tiers whose
-  field of view differs from the manifest and skips indexes with no patterns during a solve.
-- Solve reports give the catalog's reference epoch and include its fingerprint when available.
-  The Rust `Catalog` trait adds default methods `reference_epoch` and `fingerprint`.
-- Opening a pattern index takes less than a second and about 66 MB of memory, because Fayde
-  maps the pattern table from the file instead of copying it. Processes that use the same index
-  share it in the operating system's file cache. On a 20-core 64-bit Arm Linux computer, opening
-  `allsky-1.0.fidx` took 0.17 s instead of 84 s and 18.8 GB. Solutions are unchanged, and a
-  lookup takes 2 to 3% longer.
-- Opening an index no longer recomputes its content hash. `fayde index info FILE --verify`
-  reads the whole file and checks it. For Rust users: `Index::open` and `Index::verify` are
-  new, `PatternTable::slots` and `probe` yield `Slot` values, and `slot_count` and `slot` are
-  new.
-- Breaking change. `fayde index build` defaults to format 3, which changes index bytes and hashes.
-  Earlier Fayde versions can't read format 3; for them, build with `--format 2`. You can keep
-  using format 2 indexes or convert them with `fayde index convert <file> -o <file>`. Format 3
-  sorts patterns by shape and preserves the stars, patterns, and matches. `allsky-1.0.fidx` takes
-  6.05 GB instead of 17.2 GB, and on one core its mean lookup time is 3.2 ms instead of 18.4 ms
-  (about 5.7 times faster). Format 3 stores the k-d tree in the index. Fayde reads the stars
-  and the tree directly from the mapped file. Opening `allsky-1.0.fidx` took 0.01 s and used
-  3 MB in format 3. In format 2, it took 0.17 s and used 66 MB. For sizes, times, and hashes,
-  see `docs/index-set.md`. In Rust, `Index::table` returns an `Option` and gives `None` for
-  format 3. `BuildError` adds the `File` variant. `Index::stars` now returns a `StarTable` in
-  place of a slice. `Index::star_tree` now returns a `StarTree` in place of a reference to a
-  `KdTree`. The new APIs are `Index::sorted`, `Index::sorted_patterns`, `Index::pattern_count`,
-  `build_sorted_from_catalog`, and `write_sorted`.
-- With a pointing prior, a format 3 lookup skips patterns far from the pointing and returns the
-  same matches inside the lookup region. A pointing radius of 2 degrees reduced the mean lookup
-  time on one core from 2.7 ms to 0.08 ms in `allsky-1.0.fidx`. In 150 solves using the header
-  pointing, no scale prior, and both all-sky indexes, the pattern-hash stages averaged 0.56 s per
-  frame, down from 2.58 s. All solutions stayed the same. For Rust users: `Index::lookup_in` and
-  `Region` are new.
-- A blind solve could accept a wrong field when a few sources with very small position errors,
-  such as hot pixels, fixed the fit by themselves. Fayde now scores each match on its
-  leave-one-out offset. On 400 real frames, the same frames solved at the same centers, with and
-  without hints. Frames with only four stars and no roll prior solve less often.
-- Tier sets. `fayde index build --fov LO:HI -o FOLDER` builds one index for each field of view
-  from LO to HI degrees that is a whole power of √2 degrees, with a manifest (`index-set.json`).
-  Run again, it keeps each tier that the manifest lists with the same options. `fayde solve
-  --index FOLDER` and Python's `Solver(indexes=[FOLDER])` load every tier. `docs/index-set.md`
-  recommends an all-sky set from 0.707° to 2.828° (3.2 GB) in place of `allsky-1.0.fidx` and
-  `allsky-1.3.fidx`. For Rust users, `fayde_index::set` is new.
-- Several indexes are searched together. With a pixel scale, the index whose field of view is
-  nearest in ratio to the image diagonal divided by √2 goes first, instead of the one nearest the
-  diagonal. Without one, each image pattern is looked up in every index before the next, instead
-  of one index after another, widest first. On 400 real frames with no pointing or scale and a
-  set of five indexes, the median search for a solved frame took 6.1 ms instead of 65 ms, and 389
-  frames solved instead of 384.
-- Smaller pattern indexes. `fayde index build` defaults to `--oversampling 10` instead of 100,
-  and a blind search forms patterns from the 32 best-ranked sources instead of 16. The
-  recommended all-sky set takes 3.2 GB and builds in about 3 minutes with 3.4 GB of memory;
-  built with `--oversampling 100`, it takes 27.7 GB and 32 minutes with 35 GB. On 171 real
-  frames wider than 1°, the default set solved 161, and the set built with `--oversampling 100`
-  solved 166. A build without `--oversampling` gives new content hashes; indexes built before
-  keep working.
-- `fayde data download` fetches a catalog and the pattern tier set built from it in one command,
-  into Fayde's data folder: `FAYDE_DATA`, else the platform's folder for user data. With no
-  `--catalog` or `FAYDE_CATALOG`, commands use that catalog, and `fayde solve` and Python's
-  `fayde.Solver()` add its tier sets unless given `--index`, `--no-index` or `indexes=[]`. The
-  default download, 4.1 GB, holds Gaia DR3 to G = 15 and tiers for square images 0.5° to 4°
-  wide; on 171 real frames wider than 1° it solved 159, against 161 with UCAC4 and the same
-  tiers. Gaia data are CC BY-NC 3.0 IGO: the download prints the license and credit before it
-  downloads any file and saves them beside the files. It resumes, and keeps a file only once its
-  length and a hash of every byte match the release; `--verify` reads the files already there
-  again. `fayde data` shows what the folder holds, and `fayde data pack` writes a release for a
-  mirror. For Rust users, `fayde_api::data`, `Solver::open_with_data` and
-  `FcatCatalog::verify` are new; in Python, `fayde.data_dir()` is new and `Solver`'s `indexes`
-  defaults to `None`.
-- Narrow images. A frame with a pointing and a diagonal of 0.125° to 5.7° needs no pattern
-  index for its size: after the pair seeds and the loaded indexes, the solve builds patterns from
-  the catalog around the pointing for the field sizes from 0.125° to 2.83° that no loaded index
-  serves, when the pointing radius is at most 15 times the field. The data release adds
-  `gaia-dr3-g17`, Gaia DR3 to G = 17 in 36 tiles of 5° of declination (3.9 GB);
-  `fayde data download gaia-dr3-g17 --around RA,DEC,RADIUS` fetches the bands around a target.
-  A frame with a pointing whose diagonal is at most 1°, or of unknown size, uses that deeper
-  catalog when it holds the region around the pointing, and the default catalog answers any
-  search beyond the downloaded bands. On 71 public frames with diagonals of 0.22° to 0.63°,
-  Fayde solved 66 with the pointing and scale, against 55 with G = 15 alone, and 63 with the
-  pointing only; none of the solutions that had a reference was wrong. For Rust users, `Catalog`
-  gains `covers` and `mag_limit`, and `fayde_catalog::Fallback` is new.
-- `fayde catalog split FILE.fcat -o FOLDER` writes a catalog as tiles, one `.fcat` file per band
-  of declination, with a manifest (`catalog-set.json`), and `--catalog` takes the folder. A
-  search reads only the bands it touches. A cone search that needs a missing band fails, naming
-  the command that downloads it for tiles from a data pack, and a search of the whole sky needs
-  every band. Tiles keep every star's identifier. `fayde data pack` packs such a folder for a
-  release. For Rust users, `fayde_catalog::tiles` is new.
-- Breaking change for pattern indexes built from `.fcat` files. An `.fcat` file's identity is its
-  name and data release, such as Gaia DR3, instead of its fingerprint, so indexes built from one
-  file serve the same release at another magnitude limit or in tiles. Rebuild indexes built from
-  an `.fcat` file that has a release; a file imported without `--release` still pairs by its
-  fingerprint.
-- A regional pattern index (`fayde index build --region`) builds about 30 times faster with
-  about a fortieth of the memory, and the same patterns: a 1° region of a 0.177° tier from Gaia
-  DR3 to G = 15 took 0.04 s and 9 MB instead of 1.38 s and 400 MB.
-- `fayde data download` refuses a data release whose pack or file names aren't portable names,
-  whose text holds control characters, or that gives two packs one name, before it prints any of
-  them.
+- Solve reports include the catalog reference epoch and its fingerprint when available. Rust
+  users can implement `Catalog::reference_epoch` and `Catalog::fingerprint` for custom catalogs.
+
+### Changed
+
+- Breaking change. `fayde index build` writes format 3 by default. Older versions can't read
+  it. Use `--format 2` for a single index that older versions must read. Fayde can still use
+  compatible format 2 indexes. To convert one, run `fayde index convert INPUT -o OUTPUT`.
+- Breaking change. Rebuild indexes made directly from text tables and from `.fcat` files
+  with a named release. Use a fresh output folder for a tier set. Text tables match by name
+  and content. Catalogs with a named release can share indexes across magnitude limits and tiles.
+- Breaking change for Rust users. `Index::table` returns an `Option`. Use `Index::sorted_patterns`
+  for format 3. `Index::stars` and `Index::star_tree` return `StarTable` and `StarTree`.
+  `PatternTable::slots` and `probe` yield `Slot` values. Handle the `BuildError::File` variant.
+- The default index oversampling falls from 100 to 10. Rebuilding with the defaults changes
+  the content hashes. See `docs/index-set.md` for the build options and hashes of the
+  recommended all-sky tier set. Blind searches use up to 32 sources for patterns by default.
+- Opening an index maps the pattern data into memory. Format 3 stores the star table and
+  search tree in the file and can restrict lookups to the pointing region. To check the full
+  content hash, run `fayde index info FILE --verify`.
+- The CLI and Python solver can use the catalog and matching tier sets in the data folder.
+  To skip automatic index selection, pass `--no-index` or `indexes=[]`. For Rust users, see
+  `Solver::open_with_data` and `fayde_api::data`.
+- Final verification uses leave-one-out offsets to reduce false matches from a few sources
+  with small position errors. Fields with only four stars and no roll prior may solve less often.
+
+### Fixed
+
+- The Python source distribution includes the benchmark script and solve report schema
+  used by its tests. The `fayde-fits` crate includes its synthetic FITS files.
+- The table reader preserves column alignment across quoted separators, quoted line breaks
+  and empty first fields in tab-separated rows. Import affected tables again before rebuilding
+  their indexes.
+- Resuming a tier build checks the catalog fingerprint and reference epoch when available.
+  Fayde rejects tiers whose field of view conflicts with the manifest and skips empty indexes
+  during searches.
+- Index builds, image solves, refits and charge-transfer calibration protect catalog files
+  inside input folders. Solves also protect the index manifest and its tier files.
+- Image retries share the search deadline and hypothesis budget. On failure the report names
+  the last search or the detection stage that ran out of time. Rust users can limit detection
+  time with `fayde_detect::detect_until`.
+- The data downloader rejects duplicate pack names, nonportable file names and control
+  characters in data release descriptions before displaying them.
 
 ## 0.7.0 (2026-12-05)
 
